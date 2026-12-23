@@ -226,7 +226,11 @@ class Sentinel1Detector(SkylightDetector):
         return bool((spot > self.quiet_below * sea).any())
 
     def prepare(self, pixels: Pixels) -> Tensor:
-        """Takes VV and VH of the image, then VV and VH of the earlier one."""
+        """Takes VV and VH of the image, then VV and VH of the earlier one if there is one."""
+        if len(pixels) == 2:
+            # An empty earlier image finds as many ships, with more false alarms. Repeating
+            # the image itself would make the model take every ship for a fixed object.
+            pixels = np.concatenate([pixels, np.zeros_like(pixels)])
         return torch.from_numpy(np.clip(pixels / 250, 0, 4))
 
 

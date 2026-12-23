@@ -106,3 +106,11 @@ def test_quiet_sea_is_skipped_but_a_faint_ship_is_not():
     earlier_only = sea.copy()
     earlier_only[2, 100:103, 200:203] *= 9
     assert not detector.may_hold_ship(earlier_only)
+
+
+def test_a_radar_image_without_an_earlier_one_gets_an_empty_one():
+    detector = Sentinel1Detector.__new__(Sentinel1Detector)
+    tile = detector.prepare(np.full((2, 8, 8), 250, np.float32))
+    assert tile.shape == (4, 8, 8)
+    assert tile[:2].min() == 1
+    assert tile[2:].max() == 0

@@ -32,6 +32,32 @@ Whole Sentinel-2 images, against the ships Ai2 published for them. "Same" is wit
 Published lists are themselves model output, not ground truth. This table shows that the pipeline
 behaves like the original, not how many ships it finds.
 
+Sentinel-1, on 80 areas of 10 by 10 km from 22 images of the Gulf, the Arabian Sea and the Red
+Sea, against 400 ships marked by Ai2 (`vessel-detection-sentinels`). A detection within 100 m of a
+marked ship is right. Marks were first shifted, by one distance per image, to fit the image.
+
+| | Marked ships found | Detections that are marked ships |
+|---|---|---|
+| With an earlier image | 74 % | 80 % |
+| Without | 86 % | 67 % |
+| With an earlier image, repeated spots set aside | 90 % | 79 % |
+| Without, repeated spots set aside | 90 % | 63 % |
+
+85 of the 400 marks have something bright at the same spot weeks earlier. In the area with most of
+them, nearly every spot is in both images, so these are fixed structures and the detector is right
+to skip them. The set-aside rows leave those marks out. This also leaves out any ship that lay
+where another ship had been, which the detector can miss. The marks are not complete, and the
+detector may have been trained on some of these images, so take these numbers as an indication.
+
+Without an earlier image the detector gets an empty one. Giving it the same image twice finds
+only 26 %, because every ship then looks like a fixed object.
+
+On a processor, OpenVINO does the heavy part. On the self-test images it gives the same 47 and 22
+ships as PyTorch, within 0.005 pixels and 0.0003 in score.
+
+Radar tiles without a single bright spot are skipped. This was checked on 329
+detections from the first areas: none was in a skipped tile.
+
 ## Sentinel-1 positions near mountains
 
 The map points inside a Sentinel-1 product lie on the terrain, about 20 km apart. The published

@@ -24,7 +24,10 @@ def _detect(args: argparse.Namespace) -> None:
     product = recognise(args.product)
     earlier = recognise(args.earlier) if args.earlier else None
     if product.satellite == "S1" and earlier is None:
-        raise ProductError("This detector needs an earlier Sentinel-1 image of the same place.")
+        print(
+            "Without an earlier image, platforms and other fixed objects are also reported.",
+            file=sys.stderr,
+        )
     choice = choose_device(allow_gpu=not args.cpu)
     print(choice.reason, file=sys.stderr)
     detector = load_detector(product.satellite, args.models, choice.device, args.threads)
