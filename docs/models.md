@@ -27,8 +27,23 @@ Whole Sentinel-2 images, against the ships Ai2 published for them. "Same" is wit
 | Image | Published | Ours | Same |
 |---|---|---|---|
 | S2B 2020-05-16 T39PUR | 64 | 69 | 60 |
+| S2B 2024-12-21 T39PVS | 72 | 66 | 61 |
 
 Published lists are themselves model output, not ground truth. This table shows that the pipeline
 behaves like the original, not how many ships it finds.
 
-Not checked yet: a whole real Sentinel-1 image, and a whole real Landsat image.
+## Sentinel-1 positions near mountains
+
+The map points inside a Sentinel-1 product lie on the terrain, about 20 km apart. The published
+pipeline uses them as they are, so a mountain behind the coast also moves the sea in front of it.
+Ours first moves every point to sea level (`at_sea_level` in `scenes.py`). Checked on the image of
+2024-12-23 off Yemen by matching the coast with the Sentinel-2 image taken two days earlier:
+
+| Stretch of coast | Published way | Ours |
+|---|---|---|
+| Tile column 9500, row 2400 | 400 m W, 200 m S | 140 m E, 20 m S |
+| Tile column 4000, row 3700 | 400 m E, 120 m N | 20 m W, 20 m N |
+
+A straight coast shows a shift across it well and a shift along it poorly. A third stretch did not
+change; there the wide sand beach is as dark as the sea in the radar image, so the coast line
+itself cannot be compared.

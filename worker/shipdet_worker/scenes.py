@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from types import TracebackType
 from typing import Self
+from xml.etree.ElementTree import Element, SubElement, tostring
 
 import numpy as np
 import rasterio
 from numpy.typing import NDArray
 from pyproj import CRS, Transformer
+from rasterio.control import GroundControlPoint
 from rasterio.enums import Resampling
 from rasterio.errors import RasterioIOError
 from rasterio.transform import Affine
@@ -195,6 +197,38 @@ def utm_zone(lon: float, lat: float) -> CRS:
     return CRS.from_epsg((32600 if lat >= 0 else 32700) + min(int((lon + 180) // 6) + 1, 60))
 
 
+def at_sea_level(points: list[GroundControlPoint], width: int) -> list[GroundControlPoint]:
+    """Moves control points that lie on high ground to where the sea would be.
+
+    The points of a radar product follow the terrain. On a mountain they are off to
+    the side of the sea-level position by height / tan(incidence angle), away from
+    the satellite. A coast with mountains behind it then pulls nearby ships as much
+    as several hundred metres out of place, because points are 20 km apart.
+    """
+    lines: dict[float, list[GroundControlPoint]] = {}
+    for point in points:
+        lines.setdefault(point.row, []).append(point)
+    moved = []
+    for line in lines.values():
+        line.sort(key=lambda p: p.col)
+        first, last = line[0], line[-1]
+        span = last.col - first.col
+        if not span:
+            return points
+        # Degrees across one 10 m pixel. Columns run away from the satellite.
+        step_x, step_y = (last.x - first.x) / span, (last.y - first.y) / span
+        for p in line:
+            # The incidence angle of IW products grows from about 30 to 46 degrees.
+            angle = np.radians(30 + 16 * p.col / width)
+            columns = (p.z or 0) / np.tan(angle) / 10
+            moved.append(
+                GroundControlPoint(
+                    row=p.row, col=p.col, x=p.x - columns * step_x, y=p.y - columns * step_y, z=0
+                )
+            )
+    return moved
+
+
 class Sentinel1Scene(Scene):
     """Radar image, with an earlier image of the same place if there is one.
 
@@ -232,9 +266,11 @@ class Sentinel1Scene(Scene):
         self._warped += [self._align(self._bend(self._source(path), zone)) for path in others]
 
     def _bend(self, source: rasterio.DatasetReader, zone: CRS) -> WarpedVRT:
-        if not source.gcps[0]:
+        points, crs = source.gcps
+        if not points or crs is None:
             self.close()
             raise ProductError("A Sentinel-1 band has no control points.")
+        source = self._with_points(source, at_sea_level(points, source.width), crs)
         # Do not pass a grid or a source projection here: rasterio then ignores the
         # control points without a word. -1 selects a thin plate spline, which
         # passes through every control point.
@@ -245,6 +281,23 @@ class Sentinel1Scene(Scene):
         # Closed before the file it reads, because the list is emptied from the end.
         self._open.append(bent)
         return bent
+
+    def _with_points(
+        self, source: rasterio.DatasetReader, points: list[GroundControlPoint], crs: CRS
+    ) -> rasterio.DatasetReader:
+        """The same image with other control points, as a small description in memory."""
+        root = Element("VRTDataset", rasterXSize=str(source.width), rasterYSize=str(source.height))
+        gcps = SubElement(root, "GCPList", Projection=crs.to_wkt())
+        gcps.set("dataAxisToSRSAxisMapping", "2,1")
+        for number, p in enumerate(points):
+            place = {"Pixel": p.col, "Line": p.row, "X": p.x, "Y": p.y, "Z": p.z}
+            SubElement(gcps, "GCP", Id=str(number), **{k: repr(float(v)) for k, v in place.items()})
+        band = SubElement(root, "VRTRasterBand", dataType="UInt16", band="1")
+        SubElement(band, "NoDataValue").text = "0"
+        simple = SubElement(band, "SimpleSource")
+        SubElement(simple, "SourceFilename", relativeToVRT="0").text = source.name
+        SubElement(simple, "SourceBand").text = "1"
+        return self._source(tostring(root, encoding="unicode"))
 
     def _align(self, bent: WarpedVRT) -> WarpedVRT:
         aligned = WarpedVRT(

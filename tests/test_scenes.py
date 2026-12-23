@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
+from rasterio.control import GroundControlPoint
 from shipdet_worker.products import ProductError, recognise
-from shipdet_worker.scenes import footprint, open_scene
+from shipdet_worker.scenes import at_sea_level, footprint, open_scene
 from shipdet_worker.tiling import Tile
 
 from .conftest import make_sentinel1, ramp
@@ -64,3 +65,19 @@ def test_footprints(sentinel1, sentinel2, landsat):
         ring = footprint(recognise(path))["coordinates"][0]
         assert ring[0] == ring[-1] and len(ring) == 5
         assert all(49.9 < lon < 50.2 and 14.8 < lat < 15.5 for lon, lat in ring)
+
+
+@pytest.mark.parametrize("eastwards", [1, -1])
+def test_radar_points_on_mountains_are_moved_to_sea_level(eastwards):
+    """A 500 m mountain displaces points by 500 / tan(angle), away from the satellite."""
+    width, degrees = 1000, 1e-4 * eastwards  # one 10 m pixel
+    points, sea = [], []
+    for row in (0, 500):
+        for col in (0, 500, 1000):
+            height = 500 if (row, col) == (500, 500) else 0
+            shift = height / np.tan(np.radians(38)) / 10 * degrees
+            sea.append((50 + col * degrees, 15 - row * 1e-4))
+            points.append(GroundControlPoint(row, col, sea[-1][0] + shift, sea[-1][1], height))
+    moved = at_sea_level(points, width)
+    np.testing.assert_allclose([(p.x, p.y) for p in moved], sea, atol=1e-9)
+    assert abs(points[4].x - sea[4][0]) > 60e-4
