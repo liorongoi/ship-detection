@@ -1,0 +1,317 @@
+"""Reads pieces of a product as the pixel values the models expect (PER-9).
+
+Nothing here loads a whole image. Each scene has one pixel grid, in the UTM zone
+of the image, and `read` returns any window of that grid with zeros where there
+is no data.
+"""
+
+from __future__ import annotations
+
+from types import TracebackType
+from typing import Self
+
+import numpy as np
+import rasterio
+from numpy.typing import NDArray
+from pyproj import CRS, Transformer
+from rasterio.enums import Resampling
+from rasterio.errors import RasterioIOError
+from rasterio.transform import Affine
+from rasterio.vrt import WarpedVRT
+from rasterio.windows import Window
+from shipdet_contracts.detector import Satellite
+
+from .products import Product, ProductError
+from .tiling import Tile
+
+Pixels = NDArray[np.float32]
+
+
+def read_window(
+    source: rasterio.DatasetReader, column: int, row: int, width: int, height: int
+) -> NDArray:
+    """Reads one band. Parts outside the image are zero."""
+    result = np.zeros((height, width), dtype=source.dtypes[0])
+    left, top = max(column, 0), max(row, 0)
+    right, bottom = min(column + width, source.width), min(row + height, source.height)
+    if right > left and bottom > top:
+        window = Window(left, top, right - left, bottom - top)
+        result[top - row : bottom - row, left - column : right - column] = source.read(
+            1, window=window
+        )
+    return result
+
+
+def read_coarse(
+    source: rasterio.DatasetReader, factor: int, column: int, row: int, size: int
+) -> NDArray:
+    """Reads a band whose pixels are `factor` times larger, by nearest pixel."""
+    if factor == 1:
+        return read_window(source, column, row, size, size)
+    first_column, first_row = column // factor, row // factor
+    count = size // factor + 2
+    coarse = read_window(source, first_column, first_row, count, count)
+    rows = np.arange(row, row + size) // factor - first_row
+    columns = np.arange(column, column + size) // factor - first_column
+    return coarse[np.ix_(rows, columns)]
+
+
+class Scene:
+    """An open image. Use it in a `with` block."""
+
+    satellite: Satellite
+    width: int
+    height: int
+    transform: Affine
+    crs: CRS
+
+    def __init__(self) -> None:
+        self._open: list[rasterio.DatasetReader] = []
+
+    def _source(self, path: str) -> rasterio.DatasetReader:
+        try:
+            source = rasterio.open(path)
+        except RasterioIOError as error:
+            self.close()
+            raise ProductError(
+                f"{path.rsplit('/', 1)[-1]} cannot be read. Copy the product again."
+            ) from error
+        self._open.append(source)
+        return source
+
+    def read(self, tile: Tile) -> Pixels:
+        raise NotImplementedError
+
+    def close(self) -> None:
+        while self._open:
+            self._open.pop().close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def lonlat(self, column: float, row: float) -> tuple[float, float]:
+        grid = self.transform  # always north up, so no rotation terms
+        return self._to_degrees.transform(grid.a * column + grid.c, grid.e * row + grid.f)
+
+    def _set_grid(self, crs: CRS, transform: Affine, width: int, height: int) -> None:
+        self.crs, self.transform = crs, transform
+        self.width, self.height = width, height
+        self._to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+
+
+class OpticalScene(Scene):
+    """Shared by Sentinel-2 and Landsat, whose bands come in two pixel sizes."""
+
+    order: tuple[str, ...]
+    finest: str
+
+    def __init__(self, product: Product) -> None:
+        super().__init__()
+        self.satellite = product.satellite
+        sources = {band: self._source(product.bands[band]) for band in self.order}
+        fine = sources[self.finest]
+        if fine.crs is None:
+            self.close()
+            raise ProductError(f"{product.name} has no map position.")
+        self._set_grid(CRS.from_user_input(fine.crs), fine.transform, fine.width, fine.height)
+        self._bands = [
+            (source, round(source.transform.a / fine.transform.a)) for source in sources.values()
+        ]
+
+    def raw(self, tile: Tile) -> NDArray:
+        return np.stack(
+            [
+                read_coarse(source, factor, tile.column, tile.row, tile.size)
+                for source, factor in self._bands
+            ]
+        )
+
+
+class Sentinel2Scene(OpticalScene):
+    order = ("B04", "B03", "B02", "B05", "B06", "B07", "B08", "B11", "B12")
+    finest = "B04"
+
+    def __init__(self, product: Product) -> None:
+        super().__init__(product)
+        self._offset = -product.offset
+
+    def read(self, tile: Tile) -> Pixels:
+        pixels = self.raw(tile)
+        if self._offset:
+            # Remove the brightness offset of newer products, as the published
+            # recipe does (DET-3). A valid pixel never becomes 0, which means "no data".
+            valid = pixels > 0
+            pixels = np.clip(pixels, self._offset, None) - self._offset
+            pixels[(pixels == 0) & valid] = 1
+        return pixels.astype(np.float32)
+
+
+class LandsatScene(OpticalScene):
+    """The panchromatic band has 15 m pixels and the others 30 m."""
+
+    order = ("B2", "B3", "B4", "B5", "B6", "B7", "B8")
+    finest = "B8"
+
+    def __init__(self, product: Product) -> None:
+        super().__init__(product)
+        # The 30 m bands start half a 30 m pixel further out than the 15 m band,
+        # so their pixels do not line up with it exactly.
+        fine = self._bands[-1][0].transform
+        self._shift = []
+        for source, _ in self._bands:
+            coarse = source.transform
+            self._shift.append(
+                (round((fine.c - coarse.c) / fine.a, 3), round((fine.f - coarse.f) / fine.e, 3))
+            )
+
+    def raw(self, tile: Tile) -> NDArray:
+        layers = []
+        for (source, factor), (dx, dy) in zip(self._bands, self._shift, strict=True):
+            columns = np.floor((np.arange(tile.size) + tile.column + 0.5 + dx) / factor).astype(int)
+            rows = np.floor((np.arange(tile.size) + tile.row + 0.5 + dy) / factor).astype(int)
+            block = read_window(
+                source,
+                columns[0],
+                rows[0],
+                columns[-1] - columns[0] + 1,
+                rows[-1] - rows[0] + 1,
+            )
+            layers.append(block[np.ix_(rows - rows[0], columns - columns[0])])
+        return np.stack(layers)
+
+    def read(self, tile: Tile) -> Pixels:
+        return self.raw(tile).astype(np.float32)
+
+
+def utm_zone(lon: float, lat: float) -> CRS:
+    return CRS.from_epsg((32600 if lat >= 0 else 32700) + min(int((lon + 180) // 6) + 1, 60))
+
+
+class Sentinel1Scene(Scene):
+    """Radar image, with an earlier image of the same place if there is one.
+
+    The product has no map grid, only control points. As in the published pipeline,
+    GDAL first bends each band to a UTM grid of its own through those points, and
+    then moves it to the exact 10 m grid shared by all bands.
+    """
+
+    satellite = Satellite.SENTINEL_1
+    pixel_m = 10.0
+
+    def __init__(self, product: Product, earlier: Product | None = None) -> None:
+        super().__init__()
+        first = self._source(product.bands["VV"])
+        points, crs = first.gcps
+        if not points or crs is None:
+            self.close()
+            raise ProductError(f"{product.name} has no control points to place it on the map.")
+        lons, lats = [p.x for p in points], [p.y for p in points]
+        zone = utm_zone((min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2)
+        bent = self._bend(first, zone)
+        left = np.floor(bent.bounds.left / self.pixel_m) * self.pixel_m
+        top = np.ceil(bent.bounds.top / self.pixel_m) * self.pixel_m
+        self._set_grid(
+            zone,
+            Affine(self.pixel_m, 0, left, 0, -self.pixel_m, top),
+            int(np.ceil((bent.bounds.right - left) / self.pixel_m)),
+            int(np.ceil((top - bent.bounds.bottom) / self.pixel_m)),
+        )
+        self.has_earlier = earlier is not None
+        others = [product.bands["VH"]]
+        if earlier is not None:
+            others += [earlier.bands["VV"], earlier.bands["VH"]]
+        self._warped = [self._align(bent)]
+        self._warped += [self._align(self._bend(self._source(path), zone)) for path in others]
+
+    def _bend(self, source: rasterio.DatasetReader, zone: CRS) -> WarpedVRT:
+        if not source.gcps[0]:
+            self.close()
+            raise ProductError("A Sentinel-1 band has no control points.")
+        # Do not pass a grid or a source projection here: rasterio then ignores the
+        # control points without a word. -1 selects a thin plate spline, which
+        # passes through every control point.
+        with rasterio.Env():
+            bent = WarpedVRT(
+                source, crs=zone.to_wkt(), resampling=Resampling.cubic, MAX_GCP_ORDER="-1"
+            )
+        # Closed before the file it reads, because the list is emptied from the end.
+        self._open.append(bent)
+        return bent
+
+    def _align(self, bent: WarpedVRT) -> WarpedVRT:
+        aligned = WarpedVRT(
+            bent,
+            crs=self.crs.to_wkt(),
+            transform=self.transform,
+            width=self.width,
+            height=self.height,
+            resampling=Resampling.cubic,
+        )
+        self._open.append(aligned)
+        return aligned
+
+    def read(self, tile: Tile) -> Pixels:
+        return np.stack(
+            [
+                read_window(band, tile.column, tile.row, tile.size, tile.size)
+                for band in self._warped
+            ]
+        ).astype(np.float32)
+
+
+def open_scene(product: Product, earlier: Product | None = None) -> Scene:
+    if product.satellite == Satellite.SENTINEL_1:
+        if earlier is not None:
+            if earlier.satellite != Satellite.SENTINEL_1:
+                raise ProductError("The earlier image must also be from Sentinel-1.")
+            if earlier.orbit_direction != product.orbit_direction:
+                raise ProductError("The earlier image was taken in the other orbit direction.")
+            if earlier.time >= product.time:
+                raise ProductError("The earlier image is not older than the image to process.")
+        return Sentinel1Scene(product, earlier)
+    if product.satellite == Satellite.SENTINEL_2:
+        return Sentinel2Scene(product)
+    return LandsatScene(product)
+
+
+def footprint(product: Product) -> dict:
+    """The outline of the image as a GeoJSON polygon, read without loading pixels."""
+    path = product.bands[
+        {Satellite.SENTINEL_1: "VV", Satellite.SENTINEL_2: "B04"}.get(product.satellite, "B8")
+    ]
+    try:
+        with rasterio.open(path) as source:
+            points, crs = source.gcps
+            if points and crs is not None:
+                spots = {(p.row, p.col): (p.x, p.y) for p in points}
+                rows, columns = sorted({r for r, _ in spots}), sorted({c for _, c in spots})
+                corners = [
+                    spots.get((r, c))
+                    for r, c in (
+                        (rows[0], columns[0]),
+                        (rows[0], columns[-1]),
+                        (rows[-1], columns[-1]),
+                        (rows[-1], columns[0]),
+                    )
+                ]
+                if None in corners:
+                    raise ProductError(f"{product.name} has an incomplete set of control points.")
+                ring = [(x, y) for x, y in corners]
+            else:
+                if source.crs is None:
+                    raise ProductError(f"{product.name} has no map position.")
+                crs, (left, bottom, right, top) = source.crs, source.bounds
+                ring = [(left, top), (right, top), (right, bottom), (left, bottom)]
+    except RasterioIOError as error:
+        raise ProductError(f"{product.name} cannot be read. Copy the product again.") from error
+    to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    outline = [[round(v, 6) for v in to_degrees.transform(x, y)] for x, y in ring]
+    return {"type": "Polygon", "coordinates": [[*outline, outline[0]]]}

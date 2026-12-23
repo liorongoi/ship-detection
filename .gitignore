@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+# Large or private files never belong in the repository
+*.ckpt
+*.safetensors
+*.tif
+*.tiff
+*.TIF
+*.jp2
+*.SAFE
+*.zip
+*.tar
+.env
+test-results/
+playwright-report/

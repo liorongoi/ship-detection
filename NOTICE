@@ -1,0 +1,16 @@
+Ship detection
+
+The network layouts in worker/shipdet_worker/nets.py, the pixel recipes in
+worker/shipdet_worker/detectors.py and scenes.py, and the duplicate rule in
+worker/shipdet_worker/tiling.py follow these projects of the Allen Institute for
+AI (Ai2), released under the Apache License, Version 2.0:
+
+  rslearn            https://github.com/allenai/rslearn
+  rslearn_projects   https://github.com/allenai/rslearn_projects
+
+They were rewritten here without the training framework. The model weights come
+from the same projects and are not stored in this repository. A copy of the
+licence is at https://www.apache.org/licenses/LICENSE-2.0
+
+interface/mockup shows Copernicus Sentinel data 2020-2024, changed in size and
+contrast, and ship positions published by Ai2.

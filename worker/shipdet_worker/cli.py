@@ -1,0 +1,85 @@
+"""Command line for the worker: recognise a product, or find its ships."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .products import ProductError, recognise
+
+
+def _detect(args: argparse.Namespace) -> None:
+    # Imported here so that `recognise` does not wait for PyTorch to start.
+    import torch
+
+    from .detect import detect
+    from .detectors import load_detector
+    from .device import choose_device
+    from .scenes import open_scene
+
+    if args.threads:
+        torch.set_num_threads(args.threads)
+    product = recognise(args.product)
+    earlier = recognise(args.earlier) if args.earlier else None
+    if product.satellite == "S1" and earlier is None:
+        raise ProductError("This detector needs an earlier Sentinel-1 image of the same place.")
+    choice = choose_device(allow_gpu=not args.cpu)
+    print(choice.reason, file=sys.stderr)
+    detector = load_detector(product.satellite, args.models, choice.device)
+    with open_scene(product, earlier) as scene:
+        run = detect(
+            scene,
+            detector,
+            args.batch_size,
+            args.cutoff,
+            progress=lambda done, total: print(f"\r{done}/{total}", end="", file=sys.stderr),
+        )
+    print(f"\n{len(run.ships)} ships in {run.seconds:.0f} s", file=sys.stderr)
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [ship.lon, ship.lat]},
+            "properties": {"score": ship.score, "column": ship.column, "row": ship.row},
+        }
+        for ship in run.ships
+    ]
+    args.output.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+
+
+def _recognise(args: argparse.Namespace) -> None:
+    product = recognise(args.product)
+    print(f"{product.satellite} {product.product_type} {product.time.isoformat()} {product.name}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="shipdet-worker", description=__doc__)
+    commands = parser.add_subparsers(required=True)
+
+    command = commands.add_parser("recognise", help="say what a product is")
+    command.add_argument("product", type=Path)
+    command.set_defaults(run=_recognise)
+
+    command = commands.add_parser("detect", help="find ships and write them as GeoJSON")
+    command.add_argument("product", type=Path)
+    command.add_argument("output", type=Path)
+    command.add_argument("--models", type=Path, required=True)
+    command.add_argument("--earlier", type=Path, help="older Sentinel-1 image of the same place")
+    command.add_argument("--cutoff", type=float)
+    command.add_argument("--batch-size", type=int, default=2)
+    command.add_argument("--threads", type=int, help="limit on processor use")
+    command.add_argument("--cpu", action="store_true", help="do not use the graphics card")
+    command.set_defaults(run=_detect)
+
+    args = parser.parse_args()
+    try:
+        args.run(args)
+    except ProductError as error:
+        print(error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,70 @@
+"""Keeps other computers and other web pages out of the local service (SEC-1).
+
+The service listens on 127.0.0.1 only. That still leaves web pages open in the
+same browser, which may send requests to any address. So every call must carry a
+secret made at this start, name this computer as its host, and come from our own
+page.
+"""
+
+from __future__ import annotations
+
+import secrets
+from http.cookies import CookieError, SimpleCookie
+
+from starlette.datastructures import Headers
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+COOKIE = "shipdet_session"
+HEADER = "x-shipdet-session"
+
+
+def new_secret() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _cookie(headers: Headers) -> str:
+    try:
+        jar = SimpleCookie(headers.get("cookie", ""))
+    except CookieError:
+        return ""
+    return jar[COOKIE].value if COOKIE in jar else ""
+
+
+class LocalOnly:
+    """Refuses every /api request that does not come from our own page."""
+
+    def __init__(self, app: ASGIApp, secret: str, port: int) -> None:
+        self.app = app
+        self.secret = secret
+        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        self.origins = {f"http://{host}" for host in self.hosts}
+
+    def _refusal(self, scope: Scope) -> str | None:
+        headers = Headers(scope=scope)
+        # A page elsewhere can point its own name at 127.0.0.1, so check the name used.
+        if headers.get("host") not in self.hosts:
+            return "This address is not allowed."
+        if not scope["path"].startswith("/api/"):
+            return None
+        origin = headers.get("origin")
+        if origin is not None and origin not in self.origins:
+            return "Requests from other web pages are not allowed."
+        if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            return "Requests from other web pages are not allowed."
+        given = headers.get(HEADER) or _cookie(headers)
+        if not secrets.compare_digest(given.encode(), self.secret.encode()):
+            return "Open the app from its own icon to sign in."
+        return None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        refusal = self._refusal(scope)
+        if refusal is None:
+            await self.app(scope, receive, send)
+        elif scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+        else:
+            await JSONResponse({"message": refusal}, status_code=403)(scope, receive, send)

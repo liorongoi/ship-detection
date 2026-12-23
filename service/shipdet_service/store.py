@@ -1,0 +1,48 @@
+"""The project database. Only the service opens it, one short transaction at a time."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from importlib.resources import files
+from pathlib import Path
+
+VERSION = 1
+
+
+class StoreError(Exception):
+    """The database cannot be used. The message is written for the operator."""
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._open()) as db:
+            found = db.execute("PRAGMA user_version").fetchone()[0]
+            if found > VERSION:
+                raise StoreError("This library was made by a newer version of the app. Update it.")
+            # Write-ahead logging survives a power cut and lets the map read while a job writes.
+            db.execute("PRAGMA journal_mode = WAL")
+            if found == 0:
+                schema = files("shipdet_contracts").joinpath("schema.sql").read_text("utf-8")
+                db.executescript(f"BEGIN;\n{schema}\nCOMMIT;")
+
+    def _open(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=10, autocommit=True)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Saves everything done in the block, or nothing."""
+        with closing(self._open()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")

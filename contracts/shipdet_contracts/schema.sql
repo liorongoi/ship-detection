@@ -1,0 +1,142 @@
+-- The project database, one SQLite file per project (DAT-1).
+-- Times are UTC text such as 2026-12-23T14:05:09Z. Positions are WGS 84 degrees.
+-- Only the local service writes here; the worker never does.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE image (
+    id              TEXT PRIMARY KEY,
+    checksum        TEXT NOT NULL UNIQUE,            -- finds an image added twice (IMP-7)
+    name            TEXT NOT NULL,                   -- also names the shapefile (OUT-1)
+    satellite       TEXT NOT NULL CHECK (satellite IN ('S1', 'S2', 'L8', 'L9')),
+    product_type    TEXT NOT NULL,
+    time_utc        TEXT NOT NULL,
+    orbit_direction TEXT CHECK (orbit_direction IN ('ASCENDING', 'DESCENDING')),
+    footprint       TEXT NOT NULL,                   -- GeoJSON polygon
+    path            TEXT NOT NULL,
+    in_library      INTEGER NOT NULL CHECK (in_library IN (0, 1)),
+    usable_area     TEXT,                            -- GeoJSON, after detection (FLT-6)
+    added_utc       TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE job (
+    id               TEXT PRIMARY KEY,
+    image_id         TEXT NOT NULL REFERENCES image (id) ON DELETE CASCADE,
+    earlier_image_id TEXT REFERENCES image (id) ON DELETE SET NULL,
+    state            TEXT NOT NULL CHECK (state IN
+                         ('queued', 'running', 'paused', 'stopped', 'failed', 'done')),
+    position         INTEGER NOT NULL,               -- order in the queue (JOB-10)
+    stage            TEXT,
+    progress         REAL NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1),
+    seconds_used     REAL NOT NULL DEFAULT 0,
+    -- Frozen when the job starts, so that a resumed job gives the same result (JOB-5).
+    settings         TEXT NOT NULL,                  -- JSON
+    detector         TEXT NOT NULL,
+    detector_version TEXT NOT NULL,
+    error            TEXT,
+    created_utc      TEXT NOT NULL,
+    finished_utc     TEXT
+) STRICT;
+CREATE INDEX job_queue ON job (state, position);
+
+CREATE TABLE detection (
+    number        INTEGER PRIMARY KEY,               -- links to the location index
+    id            TEXT NOT NULL UNIQUE,
+    image_id      TEXT NOT NULL REFERENCES image (id) ON DELETE CASCADE,
+    job_id        TEXT REFERENCES job (id) ON DELETE CASCADE, -- empty if drawn by hand
+    source        TEXT NOT NULL CHECK (source IN ('auto', 'manual')),
+    lon           REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+    lat           REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    outline       TEXT,                              -- GeoJSON polygon
+    score         REAL,                              -- empty if drawn by hand
+    confidence    REAL,
+    length_m      REAL,
+    width_m       REAL,
+    heading_deg   REAL,
+    speed_kn      REAL,
+    ship_type     TEXT,
+    motion        TEXT NOT NULL CHECK (motion IN ('moving', 'standing')),
+    motion_by     TEXT NOT NULL CHECK (motion_by IN
+                      ('wake', 'no_wake', 'no_search', 'bands', 'ais', 'operator')),
+    review        TEXT NOT NULL DEFAULT 'unreviewed' CHECK (review IN
+                      ('unreviewed', 'accepted', 'edited', 'declined')),
+    filter_reason TEXT,                              -- why a filter removed it (FLT-4)
+    flags         TEXT NOT NULL DEFAULT '',
+    zone          TEXT NOT NULL,
+    ais_status    TEXT CHECK (ais_status IN
+                      ('matched', 'ambiguous', 'no_match', 'unreliable', 'no_coverage')),
+    crop_path     TEXT,
+    CHECK ((source = 'manual') = (job_id IS NULL)),
+    CHECK ((source = 'manual') = (score IS NULL))
+) STRICT;
+CREATE INDEX detection_image ON detection (image_id, review);
+
+-- Finds the ships in view of the map without reading all of them.
+CREATE VIRTUAL TABLE detection_place USING rtree (number, min_lon, max_lon, min_lat, max_lat);
+CREATE TRIGGER detection_added AFTER INSERT ON detection BEGIN
+    INSERT INTO detection_place VALUES (new.number, new.lon, new.lon, new.lat, new.lat);
+END;
+CREATE TRIGGER detection_moved AFTER UPDATE OF lon, lat ON detection BEGIN
+    UPDATE detection_place
+       SET min_lon = new.lon, max_lon = new.lon, min_lat = new.lat, max_lat = new.lat
+     WHERE number = new.number;
+END;
+CREATE TRIGGER detection_removed AFTER DELETE ON detection BEGIN
+    DELETE FROM detection_place WHERE number = old.number;
+END;
+
+CREATE TABLE wake (
+    id           TEXT PRIMARY KEY,
+    image_id     TEXT NOT NULL REFERENCES image (id) ON DELETE CASCADE,
+    detection_id TEXT REFERENCES detection (id) ON DELETE CASCADE, -- empty: no visible ship
+    line         TEXT NOT NULL,                      -- GeoJSON line, from the ship backwards
+    confidence   REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1)
+) STRICT;
+
+CREATE TABLE ais_layer (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,
+    source_path    TEXT NOT NULL,
+    column_mapping TEXT NOT NULL,                    -- JSON
+    first_utc      TEXT,                             -- empty: shown but never matched (AIS-4)
+    last_utc       TEXT
+) STRICT;
+
+CREATE TABLE ais_position (
+    id          INTEGER PRIMARY KEY,
+    layer_id    TEXT NOT NULL REFERENCES ais_layer (id) ON DELETE CASCADE,
+    mmsi        TEXT NOT NULL,
+    time_utc    TEXT,
+    lon         REAL NOT NULL,
+    lat         REAL NOT NULL,
+    speed_kn    REAL,
+    course_deg  REAL,
+    length_m    REAL,
+    rejected_as TEXT                                 -- why it is not believed (AIS-5)
+) STRICT;
+CREATE INDEX ais_time ON ais_position (layer_id, time_utc);
+
+CREATE TABLE ais_match (
+    detection_id TEXT PRIMARY KEY REFERENCES detection (id) ON DELETE CASCADE,
+    position_id  INTEGER NOT NULL REFERENCES ais_position (id) ON DELETE CASCADE,
+    distance_m   REAL NOT NULL,
+    made_by      TEXT NOT NULL CHECK (made_by IN ('automatic', 'operator'))
+) STRICT;
+
+-- Every review step, in order. Rows are only ever added (REV-11).
+CREATE TABLE decision (
+    id           INTEGER PRIMARY KEY,
+    detection_id TEXT NOT NULL,                      -- kept after the detection is gone
+    time_utc     TEXT NOT NULL,
+    field        TEXT NOT NULL,
+    old_value    TEXT,
+    new_value    TEXT
+) STRICT;
+CREATE TRIGGER decision_is_final BEFORE UPDATE ON decision BEGIN
+    SELECT RAISE(ABORT, 'the decision log cannot be changed');
+END;
+CREATE TRIGGER decision_is_kept BEFORE DELETE ON decision BEGIN
+    SELECT RAISE(ABORT, 'the decision log cannot be changed');
+END;
+
+PRAGMA user_version = 1;

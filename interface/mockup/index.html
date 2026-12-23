@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ship finder mock-up</title>
+<meta name="claude:search" content="Clickable mock-up of a desktop app that finds ships in satellite images. Four screens: Home over a coastal satellite photo, Map with footprints and ship markers, Gallery for accepting or declining ship pictures, and Settings. Every screen fits the window without scrolling. Deep sea blue, teal and sand colours.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav aria-label="Main">
+  <button data-act="go" data-id="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</button>
+  <button data-act="go" data-id="map"><svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"/></svg>Map</button>
+  <button data-act="go" data-id="gallery"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Gallery</button>
+  <button data-act="go" data-id="options"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+  <button id="mode" data-act="mode"></button>
+</nav>
+<main id="screen" tabindex="-1"></main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
