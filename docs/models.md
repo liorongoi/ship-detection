@@ -55,8 +55,8 @@ only 26 %, because every ship then looks like a fixed object.
 On a processor, OpenVINO does the heavy part. On the self-test images it gives the same 47 and 22
 ships as PyTorch, within 0.005 pixels and 0.0003 in score.
 
-Radar tiles without a single bright spot are skipped. This was checked on 329
-detections from the first areas: none was in a skipped tile.
+Radar tiles without a single bright spot are skipped. None of the 1142
+detections in the 80 areas, with and without an earlier image, was in a skipped tile.
 
 ## Sentinel-1 positions near mountains
 

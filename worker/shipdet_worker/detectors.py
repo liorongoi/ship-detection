@@ -209,8 +209,8 @@ class Sentinel1Detector(SkylightDetector):
     description = SENTINEL_1
 
     # Smallest brightness of a spot, against the sea around it, that is worth a look.
-    # The weakest of 324 ships the model found in test images measured 2.2.
-    quiet_below = 1.9
+    # The weakest of 1142 detections in the test images measured 1.99.
+    quiet_below = 1.95
 
     def __init__(self, models: Path, device: torch.device) -> None:
         super().__init__(ShipNet(channels=2, dates=2, fpn_channels=256), models, device)
