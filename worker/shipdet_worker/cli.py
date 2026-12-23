@@ -1,4 +1,4 @@
-"""Command line for the worker: recognise a product, or find its ships."""
+"""Command line for the worker: recognise a product, find its ships, or test this computer."""
 
 from __future__ import annotations
 
@@ -53,6 +53,15 @@ def _recognise(args: argparse.Namespace) -> None:
     print(f"{product.satellite} {product.product_type} {product.time.isoformat()} {product.name}")
 
 
+def _selftest(args: argparse.Namespace) -> int:
+    from .selftest import run
+
+    passed, report = run(args.models, allow_gpu=not args.cpu)
+    if args.report:
+        args.report.write_text(report, "utf-8")
+    return 0 if passed else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="shipdet-worker", description=__doc__)
     commands = parser.add_subparsers(required=True)
@@ -72,13 +81,18 @@ def main() -> int:
     command.add_argument("--cpu", action="store_true", help="do not use the graphics card")
     command.set_defaults(run=_detect)
 
+    command = commands.add_parser("selftest", help="check results, speed and memory here")
+    command.add_argument("--models", type=Path, required=True)
+    command.add_argument("--report", type=Path, help="also save the result as a text file")
+    command.add_argument("--cpu", action="store_true", help="do not use the graphics card")
+    command.set_defaults(run=_selftest)
+
     args = parser.parse_args()
     try:
-        args.run(args)
+        return args.run(args) or 0
     except ProductError as error:
         print(error, file=sys.stderr)
         return 2
-    return 0
 
 
 if __name__ == "__main__":
