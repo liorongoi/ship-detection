@@ -6,7 +6,7 @@ import torch
 from shipdet_contracts.detector import RawDetection
 from shipdet_worker import detect as detect_module
 from shipdet_worker.detect import detect
-from shipdet_worker.detectors import DESCRIPTIONS, ModelError, load_weights
+from shipdet_worker.detectors import DESCRIPTIONS, ModelError, Sentinel1Detector, load_weights
 from shipdet_worker.tiling import merge_duplicates, plan_tiles
 
 
@@ -39,6 +39,9 @@ class BrightPixels:
 
     def prepare(self, pixels):
         return torch.from_numpy(pixels)
+
+    def may_hold_ship(self, pixels):
+        return True
 
     def predict(self, tiles):
         if len(tiles) > self.largest_group:
@@ -76,7 +79,7 @@ def test_each_ship_is_found_once(monkeypatch, batch, largest):
     steps = []
     run = detect(sea, detector, batch, progress=lambda done, total: steps.append((done, total)))
     assert {(s.column - 0.5, s.row - 0.5) for s in run.ships} == set(sea.ships)
-    assert run.tiles_empty == 1
+    assert run.tiles_skipped == 1
     assert steps[-1] == (run.tiles_total, run.tiles_total)
 
 
@@ -87,3 +90,19 @@ def test_only_the_approved_weights_are_loaded(tmp_path):
     (tmp_path / file.name).write_bytes(b"something else")
     with pytest.raises(ModelError, match="not the approved one"):
         load_weights(tmp_path, file)
+
+
+def test_quiet_sea_is_skipped_but_a_faint_ship_is_not():
+    detector = Sentinel1Detector.__new__(Sentinel1Detector)  # no weights needed
+    rng = np.random.default_rng(1)
+    # Speckle of a real product, which averages about five looks.
+    speckle = np.sqrt(rng.gamma(5, 1 / 5, (4, 512, 512))).astype(np.float32)
+    sea = speckle * np.array([90, 30, 90, 30], np.float32)[:, None, None]
+    assert not detector.may_hold_ship(sea)
+    for band in (0, 1):
+        ship = sea.copy()
+        ship[band, 100:103, 200:203] *= 2.5
+        assert detector.may_hold_ship(ship)
+    earlier_only = sea.copy()
+    earlier_only[2, 100:103, 200:203] *= 9
+    assert not detector.may_hold_ship(earlier_only)

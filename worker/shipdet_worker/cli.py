@@ -36,7 +36,11 @@ def _detect(args: argparse.Namespace) -> None:
             args.cutoff,
             progress=lambda done, total: print(f"\r{done}/{total}", end="", file=sys.stderr),
         )
-    print(f"\n{len(run.ships)} ships in {run.seconds:.0f} s", file=sys.stderr)
+    print(
+        f"\n{len(run.ships)} ships in {run.seconds:.0f} s, "
+        f"{run.tiles_skipped} of {run.tiles_total} tiles skipped",
+        file=sys.stderr,
+    )
     features = [
         {
             "type": "Feature",

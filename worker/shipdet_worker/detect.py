@@ -25,15 +25,16 @@ LOWEST_SCORE = 0.05
 class DetectionRun:
     ships: list[ShipDetection]
     tiles_total: int
-    tiles_empty: int
+    tiles_skipped: int
     batch_size: int
     seconds: float
 
 
 def _load(scene: Scene, detector: SkylightDetector, tile: Tile) -> Tensor | None:
-    """A prepared tile, or None if the image has no data there (PER-11)."""
+    """A prepared tile, or None if it has no data or cannot hold a ship (PER-11)."""
     pixels = scene.read(tile)
-    if not pixels[: len(detector.description.bands)].any():
+    seen = pixels[: len(detector.description.bands)]
+    if not seen.any() or not detector.may_hold_ship(pixels):
         return None
     return detector.prepare(pixels)
 
@@ -107,10 +108,10 @@ def detect(
         scene.width, scene.height, about.tile_size, about.overlap if overlap is None else overlap
     )
     found: list[RawDetection] = []
-    empty = done = 0
+    skipped = done = 0
     for group in _groups(scene, detector, tiles, batch_size):
         full = [(tile, pixels) for tile, pixels in group if pixels is not None]
-        empty += len(group) - len(full)
+        skipped += len(group) - len(full)
         if full:
             results = _predict(detector, torch.stack([pixels for _, pixels in full]))
             for (tile, _), ships in zip(full, results, strict=True):
@@ -125,7 +126,7 @@ def detect(
     return DetectionRun(
         ships=[_on_map(scene, ship) for ship in ships],
         tiles_total=len(tiles),
-        tiles_empty=empty,
+        tiles_skipped=skipped,
         batch_size=batch_size,
         seconds=time.perf_counter() - started,
     )
