@@ -7,6 +7,7 @@ from shipdet_contracts.detector import RawDetection
 from shipdet_worker import detect as detect_module
 from shipdet_worker.detect import detect
 from shipdet_worker.detectors import DESCRIPTIONS, ModelError, Sentinel1Detector, load_weights
+from shipdet_worker.scenes import Scene
 from shipdet_worker.tiling import merge_duplicates, plan_tiles
 
 
@@ -52,7 +53,7 @@ class BrightPixels:
         ]
 
 
-class Sea:
+class Sea(Scene):
     width, height = 1400, 1000
 
     def __init__(self):

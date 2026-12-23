@@ -32,11 +32,10 @@ class DetectionRun:
 
 def _load(scene: Scene, detector: SkylightDetector, tile: Tile) -> Tensor | None:
     """A prepared tile, or None if it has no data or cannot hold a ship (PER-11)."""
-    pixels = scene.read(tile)
-    seen = pixels[: len(detector.description.bands)]
-    if not seen.any() or not detector.may_hold_ship(pixels):
+    seen = scene.look(tile)
+    if not seen.any() or not detector.may_hold_ship(seen):
         return None
-    return detector.prepare(pixels)
+    return detector.prepare(scene.complete(tile, seen))
 
 
 def _groups(

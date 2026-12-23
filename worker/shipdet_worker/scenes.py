@@ -84,6 +84,14 @@ class Scene:
     def read(self, tile: Tile) -> Pixels:
         raise NotImplementedError
 
+    def look(self, tile: Tile) -> Pixels:
+        """Enough bands to see whether the tile is worth a full read."""
+        return self.read(tile)
+
+    def complete(self, tile: Tile, seen: Pixels) -> Pixels:
+        """What `read` gives, without reading again what `look` already gave."""
+        return seen
+
     def close(self) -> None:
         while self._open:
             self._open.pop().close()
@@ -311,13 +319,21 @@ class Sentinel1Scene(Scene):
         self._open.append(aligned)
         return aligned
 
-    def read(self, tile: Tile) -> Pixels:
+    def _read(self, tile: Tile, bands: list[WarpedVRT]) -> Pixels:
         return np.stack(
-            [
-                read_window(band, tile.column, tile.row, tile.size, tile.size)
-                for band in self._warped
-            ]
+            [read_window(band, tile.column, tile.row, tile.size, tile.size) for band in bands]
         ).astype(np.float32)
+
+    def read(self, tile: Tile) -> Pixels:
+        return self._read(tile, self._warped)
+
+    def look(self, tile: Tile) -> Pixels:
+        return self._read(tile, self._warped[:2])
+
+    def complete(self, tile: Tile, seen: Pixels) -> Pixels:
+        if not self.has_earlier:
+            return seen
+        return np.concatenate([seen, self._read(tile, self._warped[2:])])
 
 
 def open_scene(product: Product, earlier: Product | None = None) -> Scene:

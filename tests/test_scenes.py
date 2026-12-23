@@ -41,6 +41,8 @@ def test_sentinel1_bright_point_lands_on_its_control_points(sentinel1, tmp_path)
         pixels = scene.read(Tile(0, 0, max(scene.width, scene.height)))
         row, column = np.unravel_index(pixels[0].argmax(), pixels[0].shape)
         lon, lat = scene.lonlat(column + 0.5, row + 0.5)
+        tile = Tile(0, 0, 64)
+        np.testing.assert_array_equal(scene.complete(tile, scene.look(tile)), scene.read(tile))
     assert pixels.shape[0] == 4
     # Control points sit on pixel corners; the bright pixel's centre is half a pixel on.
     assert lon == pytest.approx(50.0 + 100.5 * 9.3e-5 + 100.5 * 1e-5, abs=1e-4)
