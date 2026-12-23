@@ -86,12 +86,8 @@ class ShipNet(nn.Module):
                 maps.append(x.permute(0, 3, 1, 2))
         return maps
 
-    def forward(self, tiles: Tensor) -> list[dict[str, Tensor]]:
-        """Takes tiles shaped (batch, dates * channels, height, width).
-
-        Height and width must be multiples of 32. Returns, per tile, `boxes`
-        in pixels (x1, y1, x2, y2), `scores` and `labels`.
-        """
+    def features(self, tiles: Tensor) -> tuple[Tensor, ...]:
+        """The heavy part: feature maps of a batch, from fine to coarse."""
         batch, _, height, width = tiles.shape
         if height % 32 or width % 32:
             raise ValueError("tile sides must be multiples of 32")
@@ -99,11 +95,23 @@ class ShipNet(nn.Module):
         if self.dates > 1:
             # Put the features of the dates of one place side by side.
             maps = [m.reshape(batch, self.dates * m.shape[1], *m.shape[2:]) for m in maps]
-        features = self.fpn(OrderedDict(zip(LEVELS, maps, strict=True)))
-        images = ImageList(tiles, [(height, width)] * batch)
+        return tuple(self.fpn(OrderedDict(zip(LEVELS, maps, strict=True))).values())
+
+    def ships(self, tiles: Tensor, maps: tuple[Tensor, ...]) -> list[dict[str, Tensor]]:
+        """The light part: ships from the feature maps."""
+        features = OrderedDict(zip(LEVELS, maps, strict=True))
+        images = ImageList(tiles, [tuple(tiles.shape[2:])] * len(tiles))
         proposals, _ = self.rpn(images, features)
         results, _ = self.roi_heads(features, proposals, images.image_sizes)
         return results
+
+    def forward(self, tiles: Tensor) -> list[dict[str, Tensor]]:
+        """Takes tiles shaped (batch, dates * channels, height, width).
+
+        Height and width must be multiples of 32. Returns, per tile, `boxes`
+        in pixels (x1, y1, x2, y2), `scores` and `labels`.
+        """
+        return self.ships(tiles, self.features(tiles))
 
 
 class ShipClassifier(nn.Module):

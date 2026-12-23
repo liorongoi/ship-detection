@@ -1,0 +1,46 @@
+"""Makes the OpenVINO files that speed up detection on a processor.
+
+Run it once when making a model package, then copy the printed checksums to
+`worker/shipdet_worker/detectors.py`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sys
+from pathlib import Path
+
+import torch
+from shipdet_contracts.detector import Satellite
+from shipdet_worker.detectors import load_detector
+
+# The converter reports its use to Google Analytics unless this package is absent.
+sys.modules["openvino_telemetry"] = None  # type: ignore[assignment]
+import openvino  # noqa: E402
+
+
+class Features(torch.nn.Module):
+    def __init__(self, net: torch.nn.Module) -> None:
+        super().__init__()
+        self.net = net
+
+    def forward(self, tiles: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        return self.net.features(tiles)
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("models", type=Path, help="holds the weights, and receives the files")
+args = parser.parse_args()
+
+for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_8):
+    detector = load_detector(satellite, args.models, torch.device("cpu"), fast=False)
+    about = detector.description
+    side = about.tile_size
+    example = torch.zeros(1, detector.net.dates * detector.net.channels, side, side)
+    with torch.no_grad():
+        exported = torch.export.export(Features(detector.net).eval(), (example,))
+    path = args.models / f"{about.name}-cpu.xml"
+    openvino.save_model(openvino.convert_model(exported), path)
+    for file in (path, path.with_suffix(".bin")):
+        print(file.name, hashlib.sha256(file.read_bytes()).hexdigest(), flush=True)

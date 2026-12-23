@@ -11,6 +11,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "fastapi>=0.115",
     "numpy>=2.1",
+    "openvino>=2026.4",
     "psutil>=6",
     "pydantic>=2.9",
     "pyproj>=3.7",

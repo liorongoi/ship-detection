@@ -133,6 +133,8 @@ def _check_model(
         say(f"  FAILED  {'; '.join(problems[:5])}")
     else:
         say(f"  Passed  found the same {len(sample.ships)} ships as the reference")
+    if device.type == "cpu":
+        say(f"  Calculated with {'OpenVINO' if detector.fast else 'PyTorch, the slow way'}")
 
     best = 0.0
     for size in (1, 2, 4, 8, 16) if device.type == "cuda" else (1, 2):

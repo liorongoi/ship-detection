@@ -23,6 +23,7 @@ from shipdet_contracts.detector import (
 from torch import Tensor
 from torch.nn.functional import avg_pool2d
 
+from .fast_cpu import FastFeatures
 from .nets import ShipClassifier, ShipNet
 from .scenes import Pixels
 
@@ -99,6 +100,40 @@ LANDSAT = DetectorDescription(
 )
 DESCRIPTIONS = (SENTINEL_1, SENTINEL_2, LANDSAT)
 
+# Made from the weights above by tools/make_fast_models.py.
+FAST_FILES = {
+    "skylight-s1": (
+        WeightsFile(
+            "skylight-s1-cpu.xml",
+            "fb23b110a66da9839a1d64ca63445e65549fdfddb2f09e1fc179ef78016840ac",
+        ),
+        WeightsFile(
+            "skylight-s1-cpu.bin",
+            "1641fd14f40d9d1e72c1883e0311f87ca3edfa731a45dfc9423eacb6c441bffd",
+        ),
+    ),
+    "skylight-s2": (
+        WeightsFile(
+            "skylight-s2-cpu.xml",
+            "c72d58ab9090251669cc13bb0ea3cf8e5bd02baa52d782f57bdeb211845212bf",
+        ),
+        WeightsFile(
+            "skylight-s2-cpu.bin",
+            "89734f8e6aeaa0b2462585019673f77365372ca6f809e6d588a2ccf80446637f",
+        ),
+    ),
+    "skylight-landsat": (
+        WeightsFile(
+            "skylight-landsat-cpu.xml",
+            "d4a9665891df3ab96a9268be942ae6caa4636b631d74fcd6855ebf788ddb24c7",
+        ),
+        WeightsFile(
+            "skylight-landsat-cpu.bin",
+            "210829fc530b95898d198a311f2fba019e198d65d6202abcc3b81475d72cb074",
+        ),
+    ),
+}
+
 
 class ModelError(Exception):
     """A model cannot be used. The message is written for the operator."""
@@ -108,8 +143,8 @@ def describe(satellite: Satellite) -> DetectorDescription:
     return next(d for d in DESCRIPTIONS if satellite in d.satellites)
 
 
-def load_weights(folder: Path, file: WeightsFile) -> dict[str, Tensor]:
-    """Loads weights only if they are exactly the approved file (SEC-4)."""
+def read_approved(folder: Path, file: WeightsFile) -> bytes:
+    """Reads a model file only if it is exactly the approved one (SEC-4)."""
     path = folder / file.name
     if not path.is_file():
         raise ModelError(f"The model file {file.name} is missing. Install the model package.")
@@ -117,11 +152,17 @@ def load_weights(folder: Path, file: WeightsFile) -> dict[str, Tensor]:
     # The checked bytes are the loaded bytes, so the file cannot change in between.
     if hashlib.sha256(data).hexdigest() != file.sha256:
         raise ModelError(f"The model file {file.name} is not the approved one and was not loaded.")
-    return load(data)
+    return data
+
+
+def load_weights(folder: Path, file: WeightsFile) -> dict[str, Tensor]:
+    return load(read_approved(folder, file))
 
 
 class SkylightDetector:
     description: DetectorDescription
+    # Set when OpenVINO does the heavy part, which it can only do on the processor.
+    fast: FastFeatures | None = None
 
     def __init__(self, net: ShipNet, models: Path, device: torch.device) -> None:
         net.load_state_dict(load_weights(models, self.description.weights[0]))
@@ -135,10 +176,25 @@ class SkylightDetector:
         """A quick look that saves running the model on tiles that cannot hold a ship."""
         return True
 
+    def speed_up(self, models: Path, threads: int | None = None) -> None:
+        """Hands the heavy part to OpenVINO if its files are in the model package."""
+        model, weights = FAST_FILES[self.description.name]
+        if not (models / model.name).is_file():
+            return
+        self.fast = FastFeatures(
+            read_approved(models, model), read_approved(models, weights), threads
+        )
+        # OpenVINO has its own copy of these weights.
+        self.net.backbone = self.net.fpn = None
+
     @torch.inference_mode()
     def predict(self, tiles: Tensor) -> list[list[RawDetection]]:
         found = []
-        for result in self.net(tiles.to(self.device, non_blocking=True)):
+        if self.fast:
+            results = self.net.ships(tiles, self.fast(tiles))
+        else:
+            results = self.net(tiles.to(self.device, non_blocking=True))
+        for result in results:
             boxes, scores = result["boxes"].cpu().tolist(), result["scores"].cpu().tolist()
             found.append(
                 [
@@ -210,9 +266,20 @@ class LandsatDetector(SkylightDetector):
         return self.checker(panchromatic_first.to(self.device)).cpu().tolist()
 
 
-def load_detector(satellite: Satellite, models: Path, device: torch.device) -> SkylightDetector:
+def load_detector(
+    satellite: Satellite,
+    models: Path,
+    device: torch.device,
+    threads: int | None = None,
+    fast: bool = True,
+) -> SkylightDetector:
+    detector: SkylightDetector
     if satellite == Satellite.SENTINEL_1:
-        return Sentinel1Detector(models, device)
-    if satellite == Satellite.SENTINEL_2:
-        return Sentinel2Detector(models, device)
-    return LandsatDetector(models, device)
+        detector = Sentinel1Detector(models, device)
+    elif satellite == Satellite.SENTINEL_2:
+        detector = Sentinel2Detector(models, device)
+    else:
+        detector = LandsatDetector(models, device)
+    if fast and device.type == "cpu":
+        detector.speed_up(models, threads)
+    return detector

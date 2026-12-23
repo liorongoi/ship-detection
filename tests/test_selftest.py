@@ -33,6 +33,7 @@ def test_sample_with_a_hidden_program_is_refused(tmp_path):
 
 
 class Stub:
+    fast = None
     device = torch.device("cpu")
 
     def prepare(self, pixels):

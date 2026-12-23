@@ -27,7 +27,7 @@ def _detect(args: argparse.Namespace) -> None:
         raise ProductError("This detector needs an earlier Sentinel-1 image of the same place.")
     choice = choose_device(allow_gpu=not args.cpu)
     print(choice.reason, file=sys.stderr)
-    detector = load_detector(product.satellite, args.models, choice.device)
+    detector = load_detector(product.satellite, args.models, choice.device, args.threads)
     with open_scene(product, earlier) as scene:
         run = detect(
             scene,
