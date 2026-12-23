@@ -1,0 +1,14 @@
+Ship detection: offline test kit
+
+1. Copy this folder to the computer's own disk. It needs about 8 GB.
+2. Double-click run-test.cmd.
+3. Wait until it says RESULT. This takes a few minutes with an NVIDIA card,
+   and longer without one.
+4. Bring back result.txt.
+
+The kit installs nothing, changes no settings and does not use a network.
+To remove it, delete the folder.
+
+result.txt holds the Windows version, the processor, the graphics card, the
+memory, the speed and whether the right ships were found. It holds no user
+name, computer name, folder names or images.
