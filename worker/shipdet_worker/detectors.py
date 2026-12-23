@@ -11,6 +11,7 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
+import psutil
 import torch
 from safetensors.torch import load
 from shipdet_contracts.detector import (
@@ -184,6 +185,10 @@ class SkylightDetector:
         self.fast = FastFeatures(
             read_approved(models, model), read_approved(models, weights), threads
         )
+        # PyTorch waits for all its threads, so with one for every core it stalls for
+        # seconds whenever another thread, such as the one reading the image, needs a core.
+        half = max(1, (psutil.cpu_count(logical=False) or 2) // 2)
+        torch.set_num_threads(min(half, torch.get_num_threads()))
         # OpenVINO has its own copy of these weights.
         self.net.backbone = self.net.fpn = None
 
