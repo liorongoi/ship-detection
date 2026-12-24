@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-import rasterio
 from rasterio.errors import RasterioError
 from rasterio.windows import Window
 
 from .products import NotRecognised, Product, ProductError, recognise
+from .rasters import open_raster
 from .scenes import footprint
 
 MOST_PRODUCTS = 1000
@@ -27,7 +27,7 @@ def _check_bands(product: Product) -> None:
     """Reads the last pixels of every band, which are missing if a copy was cut short."""
     for band, path in product.bands.items():
         try:
-            with rasterio.open(path) as source:
+            with open_raster(path) as source:
                 side = min(16, source.width, source.height)
                 source.read(1, window=Window(source.width - side, source.height - side, side, side))
         except RasterioError as error:

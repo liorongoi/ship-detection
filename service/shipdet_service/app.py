@@ -115,6 +115,18 @@ class Service:
         self.checkup = Checkup(store, folder, models, self.library_changed, worker)
         self.ships = Ships(store, self.shapefiles, self.library_changed)
 
+    def try_out(self, folder: Path) -> None:
+        """Reads a library that is about to be restored in every way that the page will."""
+        other = Service(folder, self.models, self.area, self.library.worker, False, False)
+        other.library.images()
+        other.jobs.jobs()
+        other.orthophotos.all()
+        other.ais.layers()
+        other.ais.on_map()
+        other.ships.wakes()
+        other.ships.on_map(None)
+        other.ships.check_all()
+
     def changed(self) -> None:
         self.change += 1
 
@@ -260,7 +272,7 @@ def create_app(
     @app.post("/api/restore", status_code=204, responses=problems)
     def restore(request: RestoreRequest) -> None:
         """Gets a backup ready. It takes the place of this library at the next start."""
-        backup.prepare(service.folder, Path(request.path))
+        backup.prepare(service.folder, Path(request.path), service.library.worker, service.try_out)
 
     @app.post("/api/training", responses=problems)
     def export_training_data(request: TrainingRequest) -> TrainingExport:

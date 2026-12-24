@@ -16,13 +16,13 @@ import re
 from dataclasses import dataclass
 
 import numpy as np
-import rasterio
 from numpy.typing import NDArray
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
 from rasterio.transform import Affine
 
 from .products import Container, Product, mask_outlines
+from .rasters import open_raster
 from .scenes import Scene
 from .tiling import Tile
 
@@ -52,7 +52,7 @@ class Strips:
         self._step = scene.width / STRIPS_SIDE
         container = Container(product.path)
         for name in container.find(r"MSK_DETFOO_B04\.jp2"):
-            with rasterio.open(container.gdal_path(name)) as source:
+            with open_raster(container.gdal_path(name)) as source:
                 self._map = source.read(1, out_shape=shape, resampling=Resampling.nearest)
         for name in container.find(r"MSK_DETFOO_B04\.gml"):
             numbered = [

@@ -20,7 +20,7 @@ from shipdet_worker.descriptions import describe
 from .jobs import UNFINISHED, JobProblem, _earlier_image, now
 from .processes import QUIET, WORKER, inspect
 from .shapefiles import file_name, remove
-from .store import Store
+from .store import Store, own
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ class Library:
 
     def _views(self, row: sqlite3.Row) -> list[str]:
         names = VIEWS.get(row["satellite"], OPTICAL_VIEWS)
-        return [v for v in names if (self.cache / row["id"] / f"{v}.tif").is_file()]
+        return [v for v in names if (own(self.cache, row["id"]) / f"{v}.tif").is_file()]
 
     def _record(self, db: sqlite3.Connection, row: sqlite3.Row) -> Image:
         state = row["job_state"] or "new"
@@ -269,8 +269,8 @@ class Library:
                     "Its shapefile is open in another program. Close it there, then try again."
                 ) from error
             db.execute("DELETE FROM image WHERE id = ?", (image_id,))
-        shutil.rmtree(self.cache / image_id, ignore_errors=True)
-        shutil.rmtree(self.images_folder / image_id, ignore_errors=True)
+        shutil.rmtree(own(self.cache, image_id), ignore_errors=True)
+        shutil.rmtree(own(self.images_folder, image_id), ignore_errors=True)
         self._changed()
 
     # ---- pictures for the map ----
@@ -300,7 +300,7 @@ class Library:
         path = self.path(image_id)
         if path is None:
             return
-        folder = self.cache / image_id
+        folder = own(self.cache, image_id)
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / "picture.log").open("wb") as log:
             process = subprocess.Popen(  # noqa: S603

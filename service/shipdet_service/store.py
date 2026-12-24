@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -63,6 +64,13 @@ STEPS = {
         CREATE INDEX IF NOT EXISTS wake_ship ON wake (detection_id);
     """,
 }
+
+
+def own(folder: Path, number: str) -> Path:
+    """The folder of one image, job or picture. A number from outside may be a path, so check it."""
+    if not re.fullmatch(r"[0-9a-f]{32}", number):
+        raise ValueError("not a number of this app")
+    return folder / number
 
 
 class StoreError(Exception):

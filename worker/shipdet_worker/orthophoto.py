@@ -14,13 +14,16 @@ from rasterio.windows import Window
 from .picture import BLOCK, save_for_map
 from .priority import lower_priority
 from .products import ProductError
+from .rasters import open_raster
+
+MOST_PIXELS = 4 * 10**9
 
 
 def make_orthophoto(path: Path, folder: Path) -> list[float]:
     """Writes `picture.tif` and returns its west, south, east and north."""
     lower_priority()
     try:
-        with rasterio.open(path, driver=_format(path)) as source:
+        with open_raster(path, (_format(path),), MOST_PIXELS) as source:
             if source.crs is None:
                 raise ProductError(f"{path.name} does not say where on the map it belongs.")
             if source.count < 1 or source.colorinterp[0] == ColorInterp.palette:

@@ -32,7 +32,7 @@ from shipdet_worker.land import LandMap
 from .places import distance_m, judge, zone
 from .processes import QUIET, WORKER
 from .shapefiles import ShapefileWriter
-from .store import Store
+from .store import Store, own
 
 log = logging.getLogger("shipdet.jobs")
 SHARES = {"half": 2, "quarter": 4}  # of the cores
@@ -233,7 +233,7 @@ class JobManager:
             (image["id"],),
         ).fetchall():
             db.execute("DELETE FROM job WHERE id = ?", (old["id"],))
-            shutil.rmtree(self.folder / old["id"], ignore_errors=True)
+            shutil.rmtree(own(self.folder, old["id"]), ignore_errors=True)
         about = describe(image["satellite"])
         job_id = uuid.uuid4().hex
         settings = {
@@ -330,7 +330,7 @@ class JobManager:
 
     def _forget(self, job_id: str) -> None:
         """Drops saved progress and the ships found so far."""
-        shutil.rmtree(self.folder / job_id, ignore_errors=True)
+        shutil.rmtree(own(self.folder, job_id), ignore_errors=True)
         with self.store.transaction() as db:
             db.execute("DELETE FROM detection WHERE job_id = ?", (job_id,))
             db.execute(
@@ -339,7 +339,7 @@ class JobManager:
             )
 
     def _remove(self, job_id: str) -> None:
-        shutil.rmtree(self.folder / job_id, ignore_errors=True)
+        shutil.rmtree(own(self.folder, job_id), ignore_errors=True)
         with self.store.transaction() as db:
             row = db.execute(
                 """SELECT image.id, image.name, job.state FROM job JOIN image
@@ -412,7 +412,7 @@ class JobManager:
             self._changed()
 
     def _run(self, job: sqlite3.Row, live: Live) -> None:
-        folder = self.folder / job["id"]
+        folder = own(self.folder, job["id"])
         if shutil.disk_usage(self.folder).free < LEAST_FREE_BYTES:
             self._end(
                 job["id"], "failed", "The disk is almost full. Free at least 2 GB, then try again."
@@ -633,7 +633,7 @@ class JobManager:
 
     def _keep_partial(self, job_id: str) -> None:
         """Shows what a stopped job had found, marked incomplete, without a shapefile (JOB-6)."""
-        folder = self.folder / job_id
+        folder = own(self.folder, job_id)
         if not (folder / "order.json").is_file():
             return
         with contextlib.suppress(subprocess.TimeoutExpired):  # then there is nothing to show

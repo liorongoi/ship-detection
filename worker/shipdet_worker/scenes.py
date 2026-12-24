@@ -24,6 +24,7 @@ from rasterio.windows import Window
 from shipdet_contracts.detector import Satellite
 
 from .products import Product, ProductError
+from .rasters import IMAGES, open_raster
 from .tiling import Tile
 
 Pixels = NDArray[np.float32]
@@ -70,9 +71,9 @@ class Scene:
     def __init__(self) -> None:
         self._open: list[rasterio.DatasetReader] = []
 
-    def _source(self, path: str) -> rasterio.DatasetReader:
+    def _source(self, path: str, formats: tuple[str, ...] = IMAGES) -> rasterio.DatasetReader:
         try:
-            source = rasterio.open(path)
+            source = open_raster(path, formats)
         except RasterioIOError as error:
             self.close()
             raise ProductError(
@@ -320,9 +321,10 @@ class Sentinel1Scene(Scene):
         band = SubElement(root, "VRTRasterBand", dataType="UInt16", band="1")
         SubElement(band, "NoDataValue").text = "0"
         simple = SubElement(band, "SimpleSource")
-        SubElement(simple, "SourceFilename", relativeToVRT="0").text = source.name
+        # The prefix makes GDAL read it as a TIFF again, and as nothing else.
+        SubElement(simple, "SourceFilename", relativeToVRT="0").text = f"GTIFF_DIR:1:{source.name}"
         SubElement(simple, "SourceBand").text = "1"
-        return self._source(tostring(root, encoding="unicode"))
+        return self._source(tostring(root, encoding="unicode"), ("VRT",))
 
     def _align(self, bent: WarpedVRT) -> WarpedVRT:
         aligned = WarpedVRT(
@@ -374,7 +376,7 @@ def footprint(product: Product) -> dict:
         {Satellite.SENTINEL_1: "VV", Satellite.SENTINEL_2: "B04"}.get(product.satellite, "B8")
     ]
     try:
-        with rasterio.open(path) as source:
+        with open_raster(path) as source:
             points, crs = source.gcps
             if points and crs is not None:
                 spots = {(p.row, p.col): (p.x, p.y) for p in points}

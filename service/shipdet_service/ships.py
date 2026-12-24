@@ -15,12 +15,11 @@ from .places import bearing, box, distance_m, fixed_objects_at, zone
 from .shapefiles import ShapefileWriter
 from .store import Store
 
-ONE = """
+ALL = """
     SELECT d.*, p.mmsi, m.distance_m AS ais_distance_m,
            m.made_by IS 'operator' AS ais_by_operator FROM detection d
       LEFT JOIN ais_match m ON m.detection_id = d.id
       LEFT JOIN ais_position p ON p.id = m.position_id
-     WHERE d.id = ?
 """
 
 
@@ -71,9 +70,15 @@ class Ships:
         with self.store.transaction() as db:
             return self._record(self._row(db, ship_id))
 
+    def check_all(self) -> None:
+        """Fails if there is a ship that the app could not show."""
+        with self.store.transaction() as db:
+            for row in db.execute(ALL):
+                self._record(row)
+
     @staticmethod
     def _row(db: sqlite3.Connection, ship_id: str) -> sqlite3.Row:
-        row = db.execute(ONE, (ship_id,)).fetchone()
+        row = db.execute(ALL + " WHERE d.id = ?", (ship_id,)).fetchone()
         if row is None:
             raise JobProblem("This ship no longer exists.")
         return row

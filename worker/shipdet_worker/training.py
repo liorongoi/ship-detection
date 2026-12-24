@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import uuid
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -45,7 +46,7 @@ def export(images: Iterable[dict], folder: Path) -> tuple[int, int]:
                         column, row = scene.pixel(ship["lon"], ship["lat"])
                         corner = int(column) - SIDE // 2, int(row) - SIDE // 2
                         pixels = scene.read(Tile(*corner, SIDE))
-                        name = f"crops/{ship['id']}.tif"
+                        name = f"crops/{uuid.UUID(ship['id'])}.tif"  # and never a path
                         place = shifted(Window(*corner, SIDE, SIDE), scene.transform)
                         _save(folder / name, pixels, scene.crs.to_wkt(), place, bands)
                         table.writerow(

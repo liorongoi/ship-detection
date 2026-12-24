@@ -7,11 +7,11 @@ import math
 from pathlib import Path
 
 import numpy as np
-import rasterio
 from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.windows import Window
 from shipdet_worker.land import BLOCK, LandMap, block_name
+from shipdet_worker.rasters import open_raster
 
 SIDE = 512
 CROP = 256  # pixels, at least
@@ -32,7 +32,7 @@ def piece(path: Path, z: int, x: int, y: int) -> bytes | None:
         return None
     size = 2 * HALF / 2**z
     left, top = x * size - HALF, HALF - y * size
-    with rasterio.open(path) as source:
+    with open_raster(path, ("GTiff",)) as source:
         # The part of this tile that the picture covers, in tile pixels and picture pixels.
         # A read beyond the edge would be simpler, but it skips the smaller copies.
         scale = source.transform.a * SIDE / size  # tile pixels for each picture pixel
@@ -68,7 +68,7 @@ def crop(path: Path, lon: float, lat: float, metres: float) -> bytes | None:
     x = math.radians(lon) * HALF / math.pi
     y = math.asinh(math.tan(math.radians(lat))) * HALF / math.pi
     side = metres / math.cos(math.radians(lat))  # the map stretches with the latitude
-    with rasterio.open(path) as source:
+    with open_raster(path, ("GTiff",)) as source:
         window = source.window(x - side / 2, y - side / 2, x + side / 2, y + side / 2)
         part = source.read(window=window, boundless=True, fill_value=0)
         if not part[-1].any():
@@ -115,7 +115,7 @@ def _water(path: Path, across: np.ndarray, up: np.ndarray) -> np.ndarray:
     """Whether each place in a block is water. Positions are degrees from its corner."""
     if not path.is_file():
         return np.ones((len(up), len(across)), bool)
-    with rasterio.open(path) as source:
+    with open_raster(path, ("GTiff",)) as source:
         side = source.width / BLOCK
         columns = np.clip(across * side, 0, source.width - 1)
         rows = np.clip((BLOCK - up) * side, 0, source.height - 1)

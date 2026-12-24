@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 
 import numpy as np
-import rasterio
 from numpy.typing import NDArray
 from pyproj import Transformer
 from rasterio.enums import Resampling
@@ -20,6 +19,7 @@ from rasterio.transform import Affine, from_origin
 from shipdet_contracts.detector import Satellite
 
 from .products import Container, Product, ProductError, mask_outlines
+from .rasters import open_raster
 from .scenes import Scene
 
 CELL_M = 60
@@ -110,7 +110,7 @@ def read_clouds(product: Product, scene: Scene) -> Clouds | None:
         else:
             thick, thin = _raster(product.clouds, product.satellite, (height, width))
         band = "B04" if product.satellite == Satellite.SENTINEL_2 else "B4"
-        with rasterio.open(product.bands[band]) as source:
+        with open_raster(product.bands[band]) as source:
             seen = source.read(1, out_shape=(height, width), resampling=Resampling.nearest) > 0
     except RasterioIOError as error:
         raise ProductError(
@@ -120,7 +120,7 @@ def read_clouds(product: Product, scene: Scene) -> Clouds | None:
 
 
 def _raster(path: str, satellite: Satellite, shape: tuple[int, int]) -> tuple[NDArray, NDArray]:
-    with rasterio.open(path) as source:
+    with open_raster(path) as source:
         if satellite == Satellite.SENTINEL_2:  # layers: thick, cirrus, snow
             layers = source.read((1, 2), out_shape=(2, *shape), resampling=Resampling.nearest)
             return layers[0] > 0, layers[1] > 0

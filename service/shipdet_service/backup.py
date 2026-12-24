@@ -6,17 +6,24 @@ place, and keeps what was there in a folder named `before restore …`.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import sqlite3
+import time
 import zipfile
 import zlib
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
+from shipdet_contracts.api import Orthophoto
+
+from . import orthophotos
 from .jobs import JobProblem
+from .processes import WORKER
 from .store import Store, StoreError
 
 DATABASE = "project.db"
@@ -34,6 +41,10 @@ TABLES = (
     "ais_ship",
     "decision",
 )
+# What this app gives to the rows whose numbers it uses as names.
+HEX, UUID = r"[0-9a-f]{32}", r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+NUMBERS = {"image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID, "wake": UUID}
+LONGEST_S = 1800
 BAD = "This file is not a backup of this app, or it is damaged."
 
 
@@ -73,8 +84,17 @@ def _pack(file: zipfile.ZipFile, path: Path, place: str) -> None:
             file.write(part, f"{place}/{part.relative_to(path.parent).as_posix()}")
 
 
-def prepare(folder: Path, source: Path) -> None:
-    """Checks a backup and gets it ready for the next start. Nothing changes before that."""
+def prepare(
+    folder: Path,
+    source: Path,
+    worker: Sequence[str] = WORKER,
+    try_out: Callable[[Path], None] = lambda _: None,
+) -> None:
+    """Checks a backup and gets it ready for the next start. Nothing changes before that.
+
+    Anyone may have made the file. `try_out` reads the new library as the app will, so that what
+    the app cannot use is refused now.
+    """
     draft, ready = folder / DRAFT, folder / READY
     shutil.rmtree(draft, ignore_errors=True)
     draft.mkdir()
@@ -89,8 +109,13 @@ def prepare(folder: Path, source: Path) -> None:
                 with file.open(entry) as part, target.open("wb") as copy:
                     shutil.copyfileobj(part, copy, 1 << 20)
         os.replace(draft / DATABASE, draft / "received.db")
+        _only_tables(draft / "received.db")
         _rebuild(draft, folder)
         (draft / "received.db").unlink()
+        _pictures_anew(draft, worker)
+        try_out(draft)
+        with closing(sqlite3.connect(draft / DATABASE)) as db:
+            db.execute("PRAGMA journal_mode = DELETE")  # so that the file is complete by itself
         shutil.rmtree(ready, ignore_errors=True)
         os.replace(draft, ready)
     except StoreError as error:
@@ -103,8 +128,10 @@ def prepare(folder: Path, source: Path) -> None:
         sqlite3.Error,
         OSError,
         NotImplementedError,
-        KeyError,
+        LookupError,
+        TypeError,
         ValueError,
+        RecursionError,
     ) as error:
         raise JobProblem(BAD) from error
     finally:
@@ -126,13 +153,89 @@ def _place(name: str) -> Path:
     return Path(*parts)
 
 
+def _only_tables(received: Path) -> None:
+    """Refuses a view in the place of a table, which could go on for ever, and drops triggers."""
+    with closing(sqlite3.connect(received, autocommit=True)) as db:
+        db.execute("PRAGMA trusted_schema = OFF")
+        kinds = dict(db.execute("SELECT name, type FROM sqlite_schema WHERE type <> 'index'"))
+        for name, kind in kinds.items():
+            if kind == "trigger":
+                db.execute('DROP TRIGGER "{}"'.format(name.replace('"', '""')))
+            elif kind == "view":
+                raise ValueError("a view")
+        for table in kinds.keys() & set(TABLES):
+            [sql] = db.execute("SELECT sql FROM sqlite_schema WHERE name = ?", (table,)).fetchone()
+            computed = any(row[6] for row in db.execute(f"PRAGMA table_xinfo({table})"))
+            if computed or not sql.upper().startswith("CREATE TABLE"):
+                raise ValueError("not a plain table")
+
+
+def _pictures_anew(draft: Path, worker: Sequence[str]) -> None:
+    """Orthophotos are written again by the worker, because the service opens them later."""
+    received, made = draft / "orthophotos", draft / "made"
+    made.mkdir()
+    for place in received.glob("*"):
+        about = Orthophoto.model_validate_json((place / "about.json").read_text("utf-8"))
+        orthophotos.make(place / "picture.tif", about.name, made, place.name, worker)
+    shutil.rmtree(received, ignore_errors=True)
+    os.replace(made, received)
+
+
+def _check_rows(db: sqlite3.Connection) -> None:
+    """Numbers become names of folders, and shapes go to the map, so both must be what they say."""
+    for table, form in NUMBERS.items():
+        for (number,) in db.execute(f"SELECT id FROM main.{table}"):  # noqa: S608
+            if not re.fullmatch(form, number):
+                raise ValueError("a number that this app did not make")
+    for footprint, usable in db.execute("SELECT footprint, usable_area FROM main.image"):
+        _check_shape(json.loads(footprint), "Polygon", 1)
+        if usable:
+            hidden = json.loads(usable)
+            float(hidden["share"])
+            _check_shape(hidden["outline"], "MultiPolygon", 2)
+    for (settings,) in db.execute("SELECT settings FROM main.job"):
+        if area := json.loads(settings)["area"]:
+            _check_shape(area, "Polygon", 1)
+    for (line,) in db.execute("SELECT line FROM main.wake"):
+        _check_shape(json.loads(line), "LineString", 0)
+    for (before,) in db.execute(
+        "SELECT before_ais FROM main.detection WHERE before_ais IS NOT NULL"
+    ):
+        if not isinstance(json.loads(before), dict):
+            raise ValueError("not what a match with AIS replaced")
+    if db.execute(
+        "SELECT 1 FROM main.detection WHERE lon NOT BETWEEN -180 AND 180"
+        " OR lat NOT BETWEEN -90 AND 90"
+    ).fetchone():
+        raise ValueError("a ship that is not on the earth")
+
+
+def _check_shape(shape: dict, kind: str, depth: int) -> None:
+    if shape["type"] != kind:
+        raise ValueError(f"not a {kind}")
+    parts = shape["coordinates"]
+    for _ in range(depth):
+        parts = [part for whole in parts for part in whole]
+    for lon, lat, *_ in parts:
+        if not (abs(float(lon)) <= 360 and abs(float(lat)) <= 90):
+            raise ValueError("not on the earth")
+    if kind != "MultiPolygon" and len(parts) < (4 if kind == "Polygon" else 2):
+        raise ValueError("too few corners")
+
+
 def _rebuild(draft: Path, folder: Path) -> None:
     """Copies the rows into a new database, so that nothing else in the file is taken over."""
     received = draft / "received.db"
+    known = _known_paths(folder)
     Store(received)  # brings an earlier version up to date
     Store(draft / DATABASE)
     with closing(sqlite3.connect(draft / DATABASE, autocommit=True)) as db:
         db.execute("PRAGMA trusted_schema = OFF")
+        end = time.monotonic() + LONGEST_S
+        db.set_progress_handler(lambda: time.monotonic() > end, 100_000)
+        [size] = db.execute("PRAGMA page_size").fetchone()
+        most = 10_000 + 3 * received.stat().st_size // size
+        db.execute(f"PRAGMA max_page_count = {most}")
         db.execute("ATTACH ? AS received", (str(received),))
         db.execute("BEGIN")
         for table in TABLES:
@@ -142,6 +245,7 @@ def _rebuild(draft: Path, folder: Path) -> None:
             db.execute(
                 f"INSERT INTO main.{table} ({names}) SELECT {names} FROM received.{table}"  # noqa: S608
             )
+        _check_rows(db)
         # Saved progress is not in a backup, so unfinished jobs begin again.
         db.execute("DELETE FROM main.job WHERE state IN ('queued', 'running', 'paused')")
         db.execute(
@@ -157,11 +261,25 @@ def _rebuild(draft: Path, folder: Path) -> None:
                 "UPDATE main.image SET path = ?, in_library = 1 WHERE id = ?",
                 (str(path), place.name),
             )
+        # Opening a path on a network tells its owner who asks, so only known ones are kept.
+        for number, path in db.execute("SELECT id, path FROM main.image").fetchall():
+            if re.match(r"[/\\]{2}", path) and path not in known:
+                away = folder / "images" / number / "files not in the backup"
+                db.execute("UPDATE main.image SET path = ? WHERE id = ?", (str(away), number))
         if db.execute("PRAGMA main.foreign_key_check").fetchone():
             raise sqlite3.IntegrityError("rows point to nothing")
         db.execute("COMMIT")
         db.execute("DETACH received")
         db.execute("PRAGMA journal_mode = DELETE")  # so that the file is complete by itself
+
+
+def _known_paths(folder: Path) -> set[str]:
+    """Where the images of the present library are."""
+    try:
+        with closing(sqlite3.connect(f"{(folder / DATABASE).as_uri()}?mode=ro", uri=True)) as db:
+            return {path for (path,) in db.execute("SELECT path FROM image")}
+    except sqlite3.Error:
+        return set()
 
 
 def finish(folder: Path) -> None:
