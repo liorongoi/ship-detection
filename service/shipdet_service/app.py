@@ -26,6 +26,8 @@ from shipdet_contracts.api import (
     JobPlace,
     JobRequest,
     Now,
+    Orthophoto,
+    OrthophotoRequest,
     Problem,
     Ship,
     ShipChange,
@@ -37,6 +39,7 @@ from . import tiles
 from .choose import choose
 from .jobs import JobManager, JobProblem
 from .library import Library
+from .orthophotos import Orthophotos
 from .places import load_fixed_objects
 from .processes import WORKER
 from .security import COOKIE, LocalOnly, same_secret
@@ -68,11 +71,12 @@ class Service:
         store = Store(folder / "project.db")
         with store.transaction() as db:
             load_fixed_objects(db, area / "fixed_objects.json")
-        self.shapefiles = ShapefileWriter(store, folder / "output", self.changed)
+        self.shapefiles = ShapefileWriter(store, folder / "output", self.library_changed)
         self.library = Library(store, folder, self.library_changed, worker, pictures)
         self.jobs = JobManager(
             store, folder / "jobs", models, area, self.shapefiles, self.changed, worker
         )
+        self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
         self.ships = Ships(store, self.shapefiles, self.library_changed)
 
     def changed(self) -> None:
@@ -118,6 +122,16 @@ class Service:
                 for satellite in about.satellites
             ],
         )
+
+
+def _picture(path: Path | None, z: int, x: int, y: int) -> Response:
+    content = tiles.piece(path, z, x, y) if path and path.is_file() else None
+    # An empty answer is normal: the picture does not reach this piece of the map.
+    if content is None:
+        return Response(status_code=204)
+    return Response(
+        content, media_type="image/webp", headers={"cache-control": "private, max-age=86400"}
+    )
 
 
 def create_app(
@@ -241,14 +255,7 @@ def create_app(
     def tile(image_id: str, view: str, z: int, x: int, y: int) -> Response:
         if view not in ("true", "nir", "vv", "vh") or not image_id.isalnum():
             return Response(status_code=404)
-        path = library.cache / image_id / f"{view}.tif"
-        content = tiles.piece(path, z, x, y) if path.is_file() else None
-        # An empty answer is normal: the picture does not reach this piece of the map.
-        if content is None:
-            return Response(status_code=204)
-        return Response(
-            content, media_type="image/webp", headers={"cache-control": "private, max-age=86400"}
-        )
+        return _picture(library.cache / image_id / f"{view}.tif", z, x, y)
 
     @app.get(
         "/api/land/{theme}/{z}/{x}/{y}",
@@ -305,6 +312,24 @@ def create_app(
         """The coarse map of the world, as GeoJSON."""
         path = service.area / BACKGROUND
         return FileResponse(path) if path.is_file() else Response(status_code=404)
+
+    @app.get("/api/orthophotos", responses=problems)
+    def orthophotos() -> list[Orthophoto]:
+        return service.orthophotos.all()
+
+    @app.post("/api/orthophotos", status_code=204, responses=problems)
+    def add_orthophoto(request: OrthophotoRequest) -> None:
+        service.orthophotos.add(Path(request.path))
+
+    @app.delete("/api/orthophotos/{number}", status_code=204, responses=problems)
+    def remove_orthophoto(number: str) -> None:
+        service.orthophotos.remove(number)
+
+    @app.get(
+        "/api/orthophotos/{number}/tiles/{z}/{x}/{y}", response_class=Response, responses=problems
+    )
+    def orthophoto_tile(number: str, z: int, x: int, y: int) -> Response:
+        return _picture(service.orthophotos.picture(number), z, x, y)
 
     @app.get("/open", include_in_schema=False)
     def open_page(key: str) -> Response:

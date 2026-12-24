@@ -1,14 +1,18 @@
 import json
+import math
 import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 import httpx
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from shipdet_service.app import Service, create_app
 from shipdet_service.store import Store, StoreError
+
+from .conftest import save
 
 HOST = "http://127.0.0.1:8123"
 
@@ -186,3 +190,33 @@ def test_the_app_starts_once_and_closes_cleanly(tmp_path):
         first.kill()
         first.stdout.close()
     assert not (tmp_path / "library" / "session.json").exists()
+
+
+@pytest.mark.parametrize("deep", [False, True])
+def test_an_orthophoto_lies_under_the_map(client, tmp_path, deep):
+    pixels = np.random.default_rng(1).integers(0, 200, (600, 500), "uint16")
+    save(tmp_path / "my photo.tif", pixels * (50 if deep else 1), 10)
+    path = str(tmp_path / "my photo.tif")
+    assert client.post("/api/orthophotos", json={"path": path}).status_code == 204
+    [photo] = client.get("/api/orthophotos").json()
+    west, south, east, north = photo["bounds"]
+    assert photo["name"] == "my photo" and 0.03 < east - west < 0.06 and 0.04 < north - south < 0.07
+    x = int(((west + east) / 2 + 180) / 360 * 2**12)
+    middle = math.radians((south + north) / 2)
+    y = int((1 - math.asinh(math.tan(middle)) / math.pi) / 2 * 2**12)
+    tile = client.get(f"/api/orthophotos/{photo['id']}/tiles/12/{x}/{y}")
+    assert tile.status_code == 200 and tile.content[8:12] == b"WEBP"
+    assert client.get(f"/api/orthophotos/{photo['id']}/tiles/12/1/1").status_code == 204
+    assert client.delete(f"/api/orthophotos/{photo['id']}").status_code == 204
+    assert client.get("/api/orthophotos").json() == []
+
+
+def test_an_unusable_orthophoto_is_refused(client, tmp_path):
+    save(tmp_path / "nowhere.tif", np.ones((9, 9), "uint16"), 10, crs=None)
+    (tmp_path / "words.tif").write_text("no picture")
+    # This format could make the app open any other file or address.
+    (tmp_path / "trick.tif").write_text('<VRTDataset rasterXSize="1" rasterYSize="1"/>')
+    for name, words in {"nowhere": "belongs", "words": "cannot be read", "trick": "read"}.items():
+        answer = client.post("/api/orthophotos", json={"path": str(tmp_path / f"{name}.tif")})
+        assert answer.status_code == 409 and words in answer.json()["message"]
+    assert client.get("/api/orthophotos").json() == []

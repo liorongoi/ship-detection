@@ -87,6 +87,17 @@ def _picture(args: argparse.Namespace) -> None:
     make_picture(recognise(args.product), args.output)
 
 
+def _orthophoto(args: argparse.Namespace) -> int:
+    from .orthophoto import make_orthophoto
+
+    try:
+        print(json.dumps({"bounds": make_orthophoto(args.picture, args.folder)}))
+    except ProductError as error:
+        print(json.dumps({"problem": str(error)}))
+        return 1
+    return 0
+
+
 def _selftest(args: argparse.Namespace) -> int:
     from .selftest import run
 
@@ -127,6 +138,11 @@ def main() -> int:
     command.add_argument("product", type=Path)
     command.add_argument("output", type=Path)
     command.set_defaults(run=_picture)
+
+    command = commands.add_parser("orthophoto", help="make a copy of a GeoTIFF for the map")
+    command.add_argument("picture", type=Path)
+    command.add_argument("folder", type=Path)
+    command.set_defaults(run=_orthophoto)
 
     command = commands.add_parser("selftest", help="check results, speed and memory here")
     command.add_argument("--models", type=Path, required=True)

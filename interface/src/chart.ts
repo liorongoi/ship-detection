@@ -1,14 +1,14 @@
 // The map itself: MapLibre with only local data. React tells it what to show.
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { Image, Polygon } from './api';
+import type { Image, Orthophoto, Polygon } from './api';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
 maplibregl.setWorkerUrl(workerUrl);
 
 export type Tool = 'move' | 'area' | 'ruler';
-export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'background';
+export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'orthophotos' | 'background';
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
 const COLOURS = {
@@ -17,6 +17,7 @@ const COLOURS = {
 };
 const LAYERS: Record<LayerName, string[]> = {
   background: ['world-land', 'coast', 'world-lake', 'world-border', 'world-place', 'world-sea'],
+  orthophotos: [], // one for each picture
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
   ships: ['groups', 'group-count', 'ships'],
@@ -43,6 +44,7 @@ export class Chart {
   private ready = false;
   private waiting: (() => void)[] = [];
   private picture = '';
+  private photos: string[] = [];
   private from: maplibregl.LngLat | null = null;
 
   constructor(host: HTMLElement, theme: 'light' | 'dark', heard: Heard) {
@@ -204,7 +206,7 @@ export class Chart {
   setLayers(layers: Layers) {
     this.when(() => {
       for (const [name, { on, strength }] of Object.entries(layers) as [LayerName, Layers[LayerName]][]) {
-        for (const id of LAYERS[name]) {
+        for (const id of name === 'orthophotos' ? this.photos : LAYERS[name]) {
           const layer = this.map.getLayer(id);
           if (!layer) continue;
           this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
@@ -252,6 +254,25 @@ export class Chart {
         this.map.setPaintProperty('picture', 'raster-contrast', contrast / 100);
         this.map.setPaintProperty('picture', 'raster-brightness-min', Math.max(0, contrast) / 400);
       }
+    });
+  }
+
+  /** The operator's own pictures, over the map background and under the satellite image. */
+  setOrthophotos(photos: Orthophoto[]) {
+    this.when(() => {
+      for (const id of this.photos) {
+        this.map.removeLayer(id);
+        this.map.removeSource(id);
+      }
+      this.photos = photos.map(({ id, bounds }) => {
+        const name = `photo-${id}`;
+        this.map.addSource(name, {
+          type: 'raster', tileSize: 512, maxzoom: 19, bounds: bounds as [number, number, number, number],
+          tiles: [`${location.origin}/api/orthophotos/${id}/tiles/{z}/{x}/{y}`],
+        });
+        this.map.addLayer({ id: name, type: 'raster', source: name, paint: { 'raster-fade-duration': 0 } }, 'world-border');
+        return name;
+      });
     });
   }
 

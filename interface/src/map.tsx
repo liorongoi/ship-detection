@@ -11,10 +11,11 @@ const START: Layers = {
   footprints: { on: true, strength: 1 },
   ships: { on: true, strength: 1 },
   removed: { on: false, strength: 1 },
+  orthophotos: { on: true, strength: 1 },
   background: { on: true, strength: 1 },
 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', background: 'Map background',
+  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', orthophotos: 'Orthophotos', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
   area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.',
@@ -48,7 +49,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
   }, [dark]);
 
   const ships = app.ships;
-  useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id]);
+  useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
+  useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id, app.orthophotos]);
   useEffect(() => chart?.setImages(app.images, app.imageId, (id) => {
     const job = app.jobOf(id);
     return job && ['running', 'paused'].includes(job.state) ? ` ${Math.floor(job.progress * 100)}%` : '';
@@ -109,7 +111,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         </div>
         {layersOpen ? (
           <div className="card top">
-            {(Object.keys(START) as LayerName[]).map((name) => (
+            {(Object.keys(START) as LayerName[]).filter((name) => name !== 'orthophotos' || app.orthophotos.length > 0).map((name) => (
               <div className="layer" key={name}>
                 <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
                 <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}

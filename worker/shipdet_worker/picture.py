@@ -85,20 +85,25 @@ def make_picture(product: Product, folder: Path) -> None:
             for file in files.values():
                 file.close()
     for view in views:
-        new = folder / f"{view}.new.tif"
-        copy(
-            drafts[view],
-            new,
-            driver="COG",
-            TILING_SCHEME="GoogleMapsCompatible",
-            COMPRESS="JPEG",
-            QUALITY="88",
-            WARP_RESAMPLING="BILINEAR",
-            OVERVIEW_RESAMPLING="AVERAGE",
-            BIGTIFF="IF_SAFER",
-        )
-        drafts[view].unlink()
-        os.replace(new, folder / f"{view}.tif")
+        save_for_map(drafts[view], folder / f"{view}.tif")
+
+
+def save_for_map(draft: Path, target: Path) -> None:
+    """Moves a picture to the map's grid, with smaller copies inside, and deletes the draft."""
+    new = target.with_suffix(".new.tif")
+    copy(
+        draft,
+        new,
+        driver="COG",
+        TILING_SCHEME="GoogleMapsCompatible",
+        COMPRESS="JPEG",
+        QUALITY="88",
+        WARP_RESAMPLING="BILINEAR",
+        OVERVIEW_RESAMPLING="AVERAGE",
+        BIGTIFF="IF_SAFER",
+    )
+    draft.unlink()
+    os.replace(new, target)
 
 
 def _draft(path: Path, scene: Scene, colours: int) -> rasterio.io.DatasetWriter:

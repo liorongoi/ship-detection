@@ -125,6 +125,17 @@ test('a dropped folder is sent file by file', async ({ page }) => {
   expect(service.asked).toEqual(['POST drops', `PUT drops/${'0'.repeat(32)}/a product.zip one`, `POST drops/${'0'.repeat(32)}`]);
 });
 
+test('an orthophoto is added and removed', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  const line = page.locator('.set:has-text("Orthophotos")');
+  await line.locator('text=Add').click();
+  await expect.poll(() => service.asked.at(-1)).toBe('POST orthophotos {"path":"C:\\\\images\\\\bad.zip"}');
+  await line.locator('text=Remove').click();
+  await page.click('dialog button:text-is("Remove")');
+  await expect.poll(() => service.asked.at(-1)).toBe(`DELETE orthophotos/${'f'.repeat(32)}`);
+});
+
 test('an empty library invites to add images', async ({ page }) => {
   await service.close();
   service = await serve(records(0));

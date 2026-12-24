@@ -247,11 +247,13 @@ class ShapefileWriter:
                 "SELECT id, name, shapefile_due FROM image WHERE shapefile_due <> 0"
             ).fetchall()
         before = dict(self.locked)
+        news = False
         for image in due:
             try:
                 if image["shapefile_due"] < 0:
                     remove(self.output, image["name"])
                 else:
+                    news |= not (self.output / f"{file_name(image['name'])}.shp").exists()
                     self.write(image["id"], image["name"])
             except (Locked, OSError):
                 self.locked[image["id"]] = image["name"]
@@ -265,7 +267,7 @@ class ShapefileWriter:
                 )
         waiting = {image["id"] for image in due}
         self.locked = {k: v for k, v in self.locked.items() if k in waiting}
-        if self.locked != before:
+        if news or self.locked != before:
             self._changed()
 
     def write(self, image_id: str, image_name: str) -> None:

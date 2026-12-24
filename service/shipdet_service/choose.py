@@ -34,6 +34,11 @@ def main() -> None:
     if sys.argv[1] == "files":
         types = [("Satellite products", ENDINGS), ("All files", "*.*")]
         chosen = filedialog.askopenfilenames(parent=window, title="Add images", filetypes=types)
+    elif sys.argv[1] == "orthophoto":
+        types = [("GeoTIFF or MBTiles", "*.tif *.tiff *.mbtiles"), ("All files", "*.*")]
+        chosen = filedialog.askopenfilenames(
+            parent=window, title="Add an orthophoto", filetypes=types
+        )
     else:
         folder = filedialog.askdirectory(
             parent=window, title="Choose a product folder, or a folder with several", mustexist=True

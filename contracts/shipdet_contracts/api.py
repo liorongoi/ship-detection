@@ -136,7 +136,19 @@ class JobPlace(Record):
 
 
 class Choice(Record):
-    kind: Literal["files", "folder"]
+    kind: Literal["files", "folder", "orthophoto"]
+
+
+class Orthophoto(Record):
+    """A picture of the operator's own, under everything else on the map (MAP-3)."""
+
+    id: str
+    name: str
+    bounds: list[float] = Field(description="West, south, east, north")
+
+
+class OrthophotoRequest(Record):
+    path: str
 
 
 class Now(Record):

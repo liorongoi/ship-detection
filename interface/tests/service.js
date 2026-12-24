@@ -28,7 +28,8 @@ export function records(count = 24) {
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
     properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto' },
   })));
-  return { images, jobs, ships };
+  const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
+  return { images, jobs, ships, orthophotos };
 }
 
 export async function serve(data = records()) {
@@ -60,6 +61,7 @@ export async function serve(data = records()) {
       return request.on('close', () => open.delete(answer));
     }
     if (call === 'GET /api/images') return json(data.images);
+    if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
     if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/')) {
       const ship = data.ships.find((s) => path.endsWith(s.properties.id));
