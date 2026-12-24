@@ -334,7 +334,7 @@ def create_app(
         ships.set_cutoff(image_id, change.cutoff)
 
     @app.get("/api/ships/{ship_id}/crop", response_class=Response, responses=problems)
-    def crop(ship_id: str, metres: Annotated[float, Query(ge=100, le=20_000)] = 1200) -> Response:
+    def crop(ship_id: str, metres: Annotated[float, Query(ge=100, le=20_000)] = 800) -> Response:
         """The ship in the middle of a small picture."""
         ship = ships.one(ship_id)
         for view in ("vv", "true"):
