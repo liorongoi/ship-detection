@@ -39,6 +39,7 @@ from .land import LandMap
 from .priority import lower_priority
 from .products import Product, ProductError, recognise
 from .scenes import Scene, open_scene
+from .surf import SEEN_ABOVE, looks_like_wave
 from .tiling import Tile, merge_duplicates, plan_tiles
 
 ORDER, TILES, RESULT = "order.json", "tiles.jsonl", "result.json"
@@ -257,6 +258,7 @@ def run_job(
             found = finish(scene, detector, progress.found, _cutoff(detector, order), True)
             ships = _keep_inside(found, order)
             result = _result(ships, clouds, progress, len(tiles), _ran_on(detector, choice))
+            _mark_waves(scene, order, result["ships"])
             if not _describe(scene, product, order, choice.device, result["ships"], say, paused):
                 return False
             write_whole(folder / RESULT, json.dumps(result))
@@ -310,6 +312,18 @@ def _search(
         if paused.is_set() and progress.done < len(tiles):
             return False
     return True
+
+
+def _mark_waves(scene: Scene, order: Order, ships: list[dict]) -> None:
+    """Gives breaking waves near the shore their reason (FLT-7)."""
+    if not order.land:
+        return
+    land = LandMap(Path(order.land))
+    for ship in ships:
+        if "reason" not in ship and ship["score"] >= SEEN_ABOVE:
+            if looks_like_wave(scene, land, ship["column"], ship["row"], ship["score"]):
+                ship["reason"] = "shore_wave"
+    land.close()
 
 
 def _describe(
