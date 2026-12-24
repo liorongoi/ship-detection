@@ -19,6 +19,7 @@ from shipdet_service.store import Store
 from .conftest import save
 
 RING = [[50, 15], [51, 15], [51, 16], [50, 16], [50, 15]]
+DISK = "D:/images/x" if os.name == "nt" else "/images/x"
 SETTINGS = '{"area": null, "cutoff": 0.5, "allow_gpu": true}'
 SHAPE = json.dumps({"type": "Polygon", "coordinates": [RING]})
 A, B, SHIP = "a" * 32, "b" * 32, str(uuid.uuid4())
@@ -57,10 +58,10 @@ def restore(tmp_path):
 
 
 def test_an_honest_one_is_restored(restore):
-    service = restore((IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, SETTINGS)), (DRAWN, (SHIP, A)))
+    service = restore((IMAGE, (A, SHAPE, DISK)), (JOB, (B, A, SETTINGS)), (DRAWN, (SHIP, A)))
     [image] = service.library.images()
     assert (image.id, image.ships) == (A, 1)
-    assert service.library.path(A).as_posix() == "/images/x"
+    assert service.library.path(A).as_posix() == DISK
 
 
 @pytest.mark.parametrize("number", ("/home/me/documents", "..\\..", "C:\\Users", "A" * 32, "a\n"))
