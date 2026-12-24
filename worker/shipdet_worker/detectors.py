@@ -6,8 +6,10 @@ comes from.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 from functools import partial
+from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
@@ -101,37 +103,18 @@ LANDSAT = DetectorDescription(
 )
 DESCRIPTIONS = (SENTINEL_1, SENTINEL_2, LANDSAT)
 
-# Made from the weights above by tools/make_fast_models.py.
-FAST_FILES = {
-    "skylight-s1": (
-        WeightsFile(
-            "skylight-s1-cpu.xml",
-            "868e87fac08a6e9f437a9e16b0c45998c95e17ac4f5ea5076f2940eb53f64b30",
-        ),
-        WeightsFile(
-            "skylight-s1-cpu.bin",
-            "1641fd14f40d9d1e72c1883e0311f87ca3edfa731a45dfc9423eacb6c441bffd",
-        ),
+# The weights above in OpenVINO's form, made by tools/make_fast_models.py. They belong
+# to the network descriptions in the folder `networks`.
+FAST_WEIGHTS = {
+    "skylight-s1": WeightsFile(
+        "skylight-s1-cpu.bin", "1641fd14f40d9d1e72c1883e0311f87ca3edfa731a45dfc9423eacb6c441bffd"
     ),
-    "skylight-s2": (
-        WeightsFile(
-            "skylight-s2-cpu.xml",
-            "67099a39bdd87f361888c19620aa91266999263ae8b869339e0584f56b274981",
-        ),
-        WeightsFile(
-            "skylight-s2-cpu.bin",
-            "89734f8e6aeaa0b2462585019673f77365372ca6f809e6d588a2ccf80446637f",
-        ),
+    "skylight-s2": WeightsFile(
+        "skylight-s2-cpu.bin", "89734f8e6aeaa0b2462585019673f77365372ca6f809e6d588a2ccf80446637f"
     ),
-    "skylight-landsat": (
-        WeightsFile(
-            "skylight-landsat-cpu.xml",
-            "c473b8e38a225382cb91d9f11eedb9975f7e344534944b0d26fb65004046fbf3",
-        ),
-        WeightsFile(
-            "skylight-landsat-cpu.bin",
-            "210829fc530b95898d198a311f2fba019e198d65d6202abcc3b81475d72cb074",
-        ),
+    "skylight-landsat": WeightsFile(
+        "skylight-landsat-cpu.bin",
+        "210829fc530b95898d198a311f2fba019e198d65d6202abcc3b81475d72cb074",
     ),
 }
 
@@ -178,13 +161,13 @@ class SkylightDetector:
         return True
 
     def speed_up(self, models: Path, threads: int | None = None) -> None:
-        """Hands the heavy part to OpenVINO if its files are in the model package."""
-        model, weights = FAST_FILES[self.description.name]
-        if not (models / model.name).is_file():
+        """Hands the heavy part to OpenVINO if its weights are in the model package."""
+        name = self.description.name
+        weights = FAST_WEIGHTS[name]
+        if not (models / weights.name).is_file():
             return
-        self.fast = FastFeatures(
-            read_approved(models, model), read_approved(models, weights), threads
-        )
+        network = files(__package__).joinpath("networks", f"{name}.xml.gz").read_bytes()
+        self.fast = FastFeatures(gzip.decompress(network), read_approved(models, weights), threads)
         # PyTorch waits for all its threads, so with one for every core it stalls for
         # seconds whenever another thread, such as the one reading the image, needs a core.
         half = max(1, (psutil.cpu_count(logical=False) or 2) // 2)

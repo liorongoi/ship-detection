@@ -35,7 +35,7 @@ Invoke-Checked uv @pip --index-url $torchIndex --no-deps @torch
 # msvc-runtime brings the Microsoft libraries that a bare Windows may lack.
 Invoke-Checked uv @pip msvc-runtime "$repository"
 
-foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.*") {
+foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.bin") {
     $files = Get-ChildItem -Path $Models -Filter $pattern
     if (-not $files) { throw "No $pattern in $Models" }
     $files | Copy-Item -Destination "$Output\models"

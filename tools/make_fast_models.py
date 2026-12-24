@@ -1,25 +1,31 @@
-"""Makes the OpenVINO files that speed up detection on a processor.
+"""Makes the OpenVINO weights that speed up detection on a processor.
 
-Run it once when making a model package, then copy the printed checksums to
-`worker/shipdet_worker/detectors.py`. Making them again gives the same checksums only with
-the same versions; the present ones came from PyTorch 2.16.0 and OpenVINO 2026.5.1.
+Run it once when making a model package. The result must have the checksum in
+`worker/shipdet_worker/detectors.py`.
+
+With --networks it also renews the network descriptions inside the app. That is only needed
+for a new model or a new OpenVINO. The two belong together, so then copy the printed checksums to
+`detectors.py`. The present ones came from PyTorch 2.16.0 and OpenVINO 2026.5.1 on Linux;
+Windows puts the parts of a description in another order, but makes the same weights.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
-import re
 import sys
 from pathlib import Path
 
 import torch
 from shipdet_contracts.detector import Satellite
-from shipdet_worker.detectors import describe, load_detector
+from shipdet_worker.detectors import FAST_WEIGHTS, describe, load_detector
 
 # The converter reports its use to Google Analytics unless this package is absent.
 sys.modules["openvino_telemetry"] = None  # type: ignore[assignment]
 import openvino  # noqa: E402
+
+NETWORKS = Path(__file__).parents[1] / "worker" / "shipdet_worker" / "networks"
 
 
 class Features(torch.nn.Module):
@@ -31,20 +37,9 @@ class Features(torch.nn.Module):
         return self.net.features(tiles)
 
 
-def tidy(path: Path) -> None:
-    """Makes the description the same whatever was converted before it, and on any system.
-
-    The converter names parts after a counter that runs on from model to model. Nothing
-    uses the names, so they become plain numbers.
-    """
-    text = path.read_text("utf-8")
-    text = re.sub(r'<net name="[^"]*"', '<net name="ships"', text, count=1)
-    text = re.sub(r'<layer id="(\d+)" name="[^"]*"', r'<layer id="\1" name="part \1"', text)
-    path.write_text(text, "utf-8", newline="\n")
-
-
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("models", type=Path, help="holds the weights, and receives the files")
+parser.add_argument("--networks", action="store_true", help="also renew the descriptions")
 args = parser.parse_args()
 
 for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_8):
@@ -60,6 +55,11 @@ for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_
         exported = torch.export.export(Features(detector.net).eval(), (example,))
     path = args.models / f"{about.name}-cpu.xml"
     openvino.save_model(openvino.convert_model(exported), path)
-    tidy(path)
-    for file in (path, path.with_suffix(".bin")):
-        print(file.name, hashlib.sha256(file.read_bytes()).hexdigest(), flush=True)
+    if args.networks:
+        packed = gzip.compress(path.read_bytes(), mtime=0)
+        (NETWORKS / f"{about.name}.xml.gz").write_bytes(packed)
+    path.unlink()
+    weights = path.with_suffix(".bin")
+    checksum = hashlib.sha256(weights.read_bytes()).hexdigest()
+    right = checksum == FAST_WEIGHTS[about.name].sha256
+    print(weights.name, checksum, "as expected" if right else "NOT AS EXPECTED", flush=True)

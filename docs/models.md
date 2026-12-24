@@ -27,8 +27,8 @@ Add `--classifier` to the conversion of the last file only.
 | [Landsat, 1.2 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/landsat_vessels/detector/best.ckpt) | `skylight-landsat.safetensors` | `jkQm0nKv+ZSp+vstevdh9Q==` |
 | [Landsat second look, 1.0 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/rslearn-landsat-recheck/phase123_20240919_01_copy/best.ckpt) | `skylight-landsat-check.safetensors` | `wAHg1nKW2ivVgY+BznVLIQ==` |
 
-Then run `python tools/make_fast_models.py <folder>`, which makes the files for fast detection on a
-processor.
+Then run `python tools/make_fast_models.py <folder>`, which makes the weights for fast detection on
+a processor.
 
 ## What has been checked
 
