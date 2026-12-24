@@ -1921,7 +1921,7 @@
               "type": "number",
               "maximum": 20000,
               "minimum": 100,
-              "default": 1200,
+              "default": 800,
               "title": "Metres"
             }
           }
@@ -2628,6 +2628,29 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Hidden": {
+        "properties": {
+          "share": {
+            "type": "number",
+            "title": "Share",
+            "description": "Of what the satellite saw, from 0 to 1"
+          },
+          "outline": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Outline",
+            "description": "GeoJSON polygons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "share",
+          "outline"
+        ],
+        "title": "Hidden",
+        "description": "What clouds hid, so that \"no ships\" differs from \"could not see\" (FLT-6)."
+      },
       "Image": {
         "properties": {
           "id": {
@@ -2719,6 +2742,17 @@
             ],
             "title": "Shapefile",
             "description": "Where its shapefile is"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Hidden"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty for radar, or before a run"
           },
           "cutoff": {
             "anyOf": [

@@ -8,7 +8,7 @@ import { SATELLITE, STATE } from './text';
 maplibregl.setWorkerUrl(workerUrl);
 
 export type Tool = 'move' | 'area' | 'ruler' | 'ship';
-export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'orthophotos' | 'background';
+export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'hidden' | 'orthophotos' | 'background';
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
 const COLOURS = {
@@ -18,6 +18,7 @@ const COLOURS = {
 const LAYERS: Record<LayerName, string[]> = {
   background: ['world-land', 'coast', 'world-lake', 'world-border', 'world-place', 'world-sea'],
   fixed: ['fixed'],
+  hidden: ['hidden', 'hidden-edge'],
   orthophotos: [], // one for each picture
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
@@ -71,6 +72,7 @@ export class Chart {
           ships: { type: 'geojson', data: EMPTY, cluster: true, clusterMaxZoom: GROUPED_UNTIL - 1, clusterRadius: 45 },
           removed: { type: 'geojson', data: EMPTY },
           fixed: { type: 'geojson', data: EMPTY },
+          hidden: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
           drawing: { type: 'geojson', data: EMPTY },
         },
@@ -92,6 +94,8 @@ export class Chart {
             layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12.5, 'symbol-sort-key': ['get', 'scalerank'] },
             paint: { 'text-color': c.ink, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
           },
+          { id: 'hidden', type: 'fill', source: 'hidden', paint: { 'fill-pattern': 'stripes' } },
+          { id: 'hidden-edge', type: 'line', source: 'hidden', paint: { 'line-color': '#ffffff', 'line-width': 1.5 } },
           { id: 'footprint-area', type: 'fill', source: 'footprints', paint: { 'fill-opacity': 0 } },
           {
             id: 'footprint', type: 'line', source: 'footprints',
@@ -241,6 +245,7 @@ export class Chart {
   /** Shows one image in full detail. */
   setPicture(image: Image | undefined, view: string, contrast: number) {
     this.when(() => {
+      this.source('hidden').setData(image?.hidden ? { type: 'Feature', properties: {}, geometry: image.hidden.outline as unknown as GeoJSON.MultiPolygon } : EMPTY);
       const wanted = image && image.views.includes(view) ? `${image.id}/tiles/${view}` : '';
       if (wanted !== this.picture) {
         if (this.map.getLayer('picture')) this.map.removeLayer('picture');
@@ -251,7 +256,7 @@ export class Chart {
             type: 'raster', tileSize: 512, maxzoom: 15, bounds: bounds(image!),
             tiles: [`${location.origin}/api/images/${wanted}/{z}/{x}/{y}`],
           });
-          this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 'footprint-area');
+          this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 'hidden');
         }
       }
       if (this.map.getLayer('picture')) {
@@ -348,7 +353,15 @@ function signs(): Record<string, ImageData> {
     }
     return c.getImageData(0, 0, size * 2, size * 2);
   };
+  const stripes = document.createElement('canvas');
+  stripes.width = stripes.height = 24;
+  const s = stripes.getContext('2d')!;
+  s.strokeStyle = '#ffffff';
+  s.lineWidth = 2;
+  for (const x of [-24, 0, 24]) { s.moveTo(x, 24); s.lineTo(x + 24, 0); }
+  s.stroke();
   return {
+    stripes: s.getImageData(0, 0, 24, 24),
     waiting: make(24, '#ffffff', (c, r) => c.rect(-r, -r, 2 * r, 2 * r)),
     accepted: make(24, '#8ff0cf', (c, r) => c.arc(0, 0, r, 0, 7)),
     manual: make(26, '#8ff0cf', (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); }),

@@ -21,9 +21,10 @@ export const REVIEW: Record<Ship['review'], string> = {
   unreviewed: 'to review', accepted: 'accepted', edited: 'changed by you', declined: 'declined',
 };
 export const REMOVED: Record<string, string> = {
-  land: 'It lies on land', fixed_object: 'A platform or other fixed object is here',
+  land: 'It lies on land', cloud: 'Clouds cover this place', score: 'Its score is below your lowest score', fixed_object: 'A platform or other fixed object is here',
 };
 export const FLAG: Record<string, string> = {
+  near_cloud: 'clouds nearby',
   near_shore: 'less than 1 km from shore', no_coastline: 'no coastline data here',
   no_earlier_image: 'no earlier image, may be a platform', incomplete: 'from a stopped job',
 };

@@ -527,6 +527,10 @@ class JobManager:
     def _insert_ships(
         self, db: sqlite3.Connection, job: sqlite3.Row, result: dict, known: list
     ) -> None:
+        db.execute(
+            "UPDATE image SET usable_area = ? WHERE id = ?",
+            (json.dumps(result["hidden"]) if result.get("hidden") else None, job["image_id"]),
+        )
         land = LandMap(self.area / "land")
         general = [] if result["complete"] else ["incomplete"]
         if job["satellite"] == "S1" and job["earlier_image_id"] is None:
@@ -537,6 +541,8 @@ class JobManager:
                 if any(distance_m(lon, lat, *place) <= SAME_SHIP_M for place in known):
                     continue
                 reason, flags = judge(db, land, lon, lat)
+                reason = reason or ship.get("reason")
+                flags = flags + ship.get("flags", [])
                 if reason is None and ship["score"] <= job["cutoff"]:
                     reason = "score"
                 db.execute(

@@ -579,6 +579,24 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Hidden
+         * @description What clouds hid, so that "no ships" differs from "could not see" (FLT-6).
+         */
+        Hidden: {
+            /**
+             * Share
+             * @description Of what the satellite saw, from 0 to 1
+             */
+            share: number;
+            /**
+             * Outline
+             * @description GeoJSON polygons
+             */
+            outline: {
+                [key: string]: unknown;
+            };
+        };
         /** Image */
         Image: {
             /** Id */
@@ -634,6 +652,8 @@ export interface components {
              * @description Where its shapefile is
              */
             shapefile?: string | null;
+            /** @description Empty for radar, or before a run */
+            hidden?: components["schemas"]["Hidden"] | null;
             /**
              * Cutoff
              * @description Score cut-off of its last run (DET-7)

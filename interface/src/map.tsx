@@ -12,12 +12,13 @@ const START: Layers = {
   footprints: { on: true, strength: 1 },
   ships: { on: true, strength: 1 },
   removed: { on: false, strength: 1 },
+  hidden: { on: true, strength: 0.7 },
   fixed: { on: false, strength: 1 },
   orthophotos: { on: true, strength: 1 },
   background: { on: true, strength: 1 },
 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', background: 'Map background',
+  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
   area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
@@ -143,7 +144,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         </div>
         {layersOpen ? (
           <div className="card top">
-            {(Object.keys(START) as LayerName[]).filter((name) => name !== 'orthophotos' || app.orthophotos.length > 0).map((name) => (
+            {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
               <div className="layer" key={name}>
                 <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
                 <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
@@ -204,6 +205,7 @@ function ImageCard({ image }: { image: Image }) {
       {image.satellite === 'S1' && (
         <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
       )}
+      {image.hidden && image.hidden.share >= 0.005 && <span className="soft">Clouds hide {Math.round(image.hidden.share * 100)}% of this image. Ships there cannot be seen.</span>}
       {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
       {image.shapefile && <span className="soft cut" title={image.shapefile}>Shapefile: {image.shapefile}</span>}
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}

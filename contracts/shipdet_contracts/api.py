@@ -74,6 +74,13 @@ class Status(Record):
     packages: Coverage
 
 
+class Hidden(Record):
+    """What clouds hid, so that "no ships" differs from "could not see" (FLT-6)."""
+
+    share: float = Field(description="Of what the satellite saw, from 0 to 1")
+    outline: dict[str, Any] = Field(description="GeoJSON polygons")
+
+
 class Image(Record):
     id: str
     name: str
@@ -93,6 +100,7 @@ class Image(Record):
         None, description="Sentinel-1: the older image that a new job would use (DET-5)"
     )
     shapefile: str | None = Field(None, description="Where its shapefile is")
+    hidden: Hidden | None = Field(None, description="Empty for radar, or before a run")
     cutoff: float | None = Field(None, description="Score cut-off of its last run (DET-7)")
 
 

@@ -121,6 +121,7 @@ class Library:
             earlier_image_id=_earlier_image(db, row, None),
             shapefile=str(saved) if (row["finished"] or row["drawn"]) and saved.is_file() else None,
             cutoff=row["cutoff"],
+            hidden=json.loads(row["usable_area"]) if row["usable_area"] else None,
         )
 
     # ---- adding ----

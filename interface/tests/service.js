@@ -15,6 +15,7 @@ export function records(count = 24) {
       satellite: ['S1', 'S2', 'L8', 'L9'][i % 4], product_type: 'IW_GRDH', time_utc: `2024-12-${10 + (i % 20)}T14:46:51Z`,
       footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
       state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: [], earlier_image_id: null,
+      hidden: i % 4 === 1 ? { share: 0.23, outline: { type: 'MultiPolygon', coordinates: [[[[west, north], [west + 0.4, north], [west + 0.4, north - 0.3], [west, north]]]] } } : null,
       cutoff: i % 8 > 3 && i % 8 < 7 ? 0.7 : null,
       shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
     };

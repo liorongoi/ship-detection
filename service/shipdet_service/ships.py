@@ -203,7 +203,8 @@ class Ships:
             # Twice the reach, because what was taken off may have stood on the far side.
             near = db.execute(
                 """SELECT detection.*, job.cutoff FROM detection JOIN job ON job.id = job_id
-                    WHERE source = 'auto' AND review = 'unreviewed' AND filter_reason IS NOT 'land'
+                    WHERE source = 'auto' AND review = 'unreviewed'
+                     AND coalesce(filter_reason, 'score') IN ('score', 'fixed_object')
                      AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?""",
                 (2 * south - lat, 2 * north - lat, 2 * west - lon, 2 * east - lon),
             ).fetchall()

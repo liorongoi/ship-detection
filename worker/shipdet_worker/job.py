@@ -30,6 +30,7 @@ import torch
 from shipdet_contracts.detector import RawDetection, ShipDetection
 
 from .area import inside, touches
+from .clouds import Clouds, read_clouds
 from .detect import finish, on_map, search
 from .detectors import ModelError, SkylightDetector, load_detector
 from .device import DeviceChoice, choose_device
@@ -181,8 +182,8 @@ class Progress:
             self._file = None
 
 
-def _useful(scene: Scene, tiles: list[Tile], order: Order) -> list[Tile]:
-    """Leaves out tiles outside the drawn area, and tiles with nothing but land (PER-11)."""
+def _useful(scene: Scene, tiles: list[Tile], order: Order, clouds: Clouds | None) -> list[Tile]:
+    """Leaves out tiles outside the drawn area, and with nothing but land or cloud (PER-11)."""
     if order.area:
         ring = [scene.pixel(lon, lat) for lon, lat in order.area]
         tiles = [
@@ -192,6 +193,10 @@ def _useful(scene: Scene, tiles: list[Tile], order: Order) -> list[Tile]:
         land = LandMap(Path(order.land))
         tiles = [t for t in tiles if not _on_land(scene, land, t)]
         land.close()
+    if clouds:
+        tiles = [
+            t for t in tiles if not clouds.hide(t.column, t.row, t.column + t.size, t.row + t.size)
+        ]
     return tiles
 
 
@@ -238,17 +243,19 @@ def run_job(
             allow_graphics=order.allow_gpu,
         )
         about = detector.description
-        tiles = _useful(
-            scene, plan_tiles(scene.width, scene.height, about.tile_size, about.overlap), order
-        )
+        clouds = read_clouds(product, scene)
+        plan = plan_tiles(scene.width, scene.height, about.tile_size, about.overlap)
+        tiles = _useful(scene, plan, order, clouds)
         progress = Progress(folder)
         try:
-            return _search(scene, detector, order, tiles, progress, folder, say, paused, choice)
+            return _search(
+                scene, detector, order, tiles, clouds, progress, folder, say, paused, choice
+            )
         finally:
             progress.close()
 
 
-def _search(scene, detector, order, tiles, progress, folder, say, paused, choice) -> bool:
+def _search(scene, detector, order, tiles, clouds, progress, folder, say, paused, choice) -> bool:
     about = detector.description
     kind = {"detector": about.name, "version": about.version, "tiles": len(tiles)}
     if progress.about and {k: progress.about.get(k) for k in kind} != kind:
@@ -280,7 +287,7 @@ def _search(scene, detector, order, tiles, progress, folder, say, paused, choice
             return False
     say({"stage": "Checking the ships"})
     ships = _keep_inside(finish(scene, detector, progress.found, cutoff, keep_doubtful=True), order)
-    result = _result(ships, progress, len(tiles), _ran_on(detector, choice))
+    result = _result(ships, clouds, progress, len(tiles), _ran_on(detector, choice))
     write_whole(folder / RESULT, json.dumps(result))
     return True
 
@@ -292,7 +299,23 @@ def _ran_on(detector: SkylightDetector, choice: DeviceChoice) -> str:
     return "Intel graphics" if fast is not None and fast.on_graphics else "Processor"
 
 
-def _result(ships: list[ShipDetection], progress: Progress, total: int, ran_on: str) -> dict:
+def _result(
+    ships: list[ShipDetection],
+    clouds: Clouds | None,
+    progress: Progress,
+    total: int,
+    ran_on: str,
+) -> dict:
+    def about(ship: ShipDetection) -> dict:
+        found = {"lon": ship.lon, "lat": ship.lat, "score": ship.score}
+        found |= {"column": ship.column, "row": ship.row}
+        if clouds and clouds.covers(ship.column, ship.row):
+            return found | {"reason": "cloud"}
+        if clouds and clouds.near(ship.column, ship.row):
+            return found | {"flags": ["near_cloud"]}
+        return found
+
+    hidden = {"share": round(clouds.share(), 4), "outline": clouds.outline()} if clouds else None
     return {
         "complete": progress.done == total,
         "detector": progress.about["detector"] if progress.about else "",
@@ -300,10 +323,8 @@ def _result(ships: list[ShipDetection], progress: Progress, total: int, ran_on: 
         "tiles": total,
         "skipped": progress.skipped,
         "ran_on": ran_on,
-        "ships": [
-            {"lon": s.lon, "lat": s.lat, "score": s.score, "column": s.column, "row": s.row}
-            for s in ships
-        ],
+        "hidden": hidden,
+        "ships": [about(ship) for ship in ships],
     }
 
 
@@ -314,8 +335,9 @@ def finish_early(folder: Path) -> bool:
     total = progress.about["tiles"] if progress.about else 0
     with open_scene(product) as scene:
         ships = _keep_inside([on_map(scene, s) for s in merge_duplicates(progress.found)], order)
-    ships.sort(key=lambda s: (-s.score, s.column, s.row))
-    result = _result(ships, progress, total, "") | {"complete": False}
+        ships.sort(key=lambda s: (-s.score, s.column, s.row))
+        clouds = read_clouds(product, scene)
+        result = _result(ships, clouds, progress, total, "") | {"complete": False}
     write_whole(folder / RESULT, json.dumps(result))
     return True
 

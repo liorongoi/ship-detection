@@ -15,7 +15,7 @@ CREATE TABLE image (
     footprint       TEXT NOT NULL,                   -- GeoJSON polygon
     path            TEXT NOT NULL,
     in_library      INTEGER NOT NULL CHECK (in_library IN (0, 1)),
-    usable_area     TEXT,                            -- GeoJSON, after detection (FLT-6)
+    usable_area     TEXT,                            -- JSON: what clouds hid (FLT-6)
     -- Counts changes that the shapefile does not have yet: 0 when it is up to date, -1 when
     -- the file must be removed (OUT-5).
     shapefile_due   INTEGER NOT NULL DEFAULT 0,

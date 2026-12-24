@@ -45,6 +45,9 @@ class Product:
     offset: int = 0
     # Sentinel-1: ASCENDING or DESCENDING.
     orbit_direction: str | None = None
+    path: Path = Path()
+    # Path that GDAL opens for the product's own map of clouds, if it has one.
+    clouds: str | None = None
 
 
 class Container:
@@ -118,7 +121,7 @@ class Container:
         return f"{self._prefix}{self.path.resolve().as_posix()}/{name}"
 
 
-def _xml(container: Container, name: str) -> Element:
+def read_xml(container: Container, name: str) -> Element:
     try:
         return fromstring(container.read(name))
     except (ParseError, DefusedXmlException) as error:
@@ -190,6 +193,7 @@ def _sentinel2(container: Container, metadata: Element, name: str) -> Product:
         if "/IMG_DATA/" in f"/{file}":
             bands[file[-7:-4].upper()] = container.gdal_path(file)
     _require(bands, S2_BANDS, name)
+    clouds = container.find(r"MSK_CLASSI_B00\.jp2") or container.find(r"MSK_CLOUDS_B00\.gml")
     offsets = {int(value) for value in _texts(metadata, "RADIO_ADD_OFFSET")}
     if len(offsets) > 1:
         raise ProductError(f"{name} uses a different brightness offset per band.")
@@ -200,6 +204,8 @@ def _sentinel2(container: Container, metadata: Element, name: str) -> Product:
         time=_time(_text(metadata, "PRODUCT_START_TIME")),
         bands=bands,
         offset=offsets.pop() if offsets else 0,
+        path=container.path,
+        clouds=container.gdal_path(clouds[0]) if clouds else None,
     )
 
 
@@ -223,12 +229,15 @@ def _landsat(container: Container, metadata: str, name: str) -> Product:
         if band:
             bands[band[1].upper()] = container.gdal_path(file)
     _require(bands, LANDSAT_BANDS, name)
+    clouds = container.find(r"(?i).*_QA_PIXEL\.TIF")
     return Product(
         satellite=satellite,
         product_type=level,
         name=name,
         time=_time(f"{fields.get('DATE_ACQUIRED', '')}T{fields.get('SCENE_CENTER_TIME', '')}"),
         bands=bands,
+        path=container.path,
+        clouds=container.gdal_path(clouds[0]) if clouds else None,
     )
 
 
@@ -243,12 +252,12 @@ def recognise(path: Path) -> Product:
     """Opens a product folder, .zip or .tar and says what it is."""
     container = Container(path)
     if found := container.find(r"MTD_MSIL\w+\.xml"):
-        metadata = _xml(container, found[0])
+        metadata = read_xml(container, found[0])
         # The product states its own name, which survives a renamed file.
         name = _text(metadata, "PRODUCT_URI").removesuffix(".SAFE")
         return _sentinel2(container, metadata, name or _product_name(container, found[0]))
     if found := container.find(r"manifest\.safe"):
-        manifest = _xml(container, found[0])
+        manifest = read_xml(container, found[0])
         if "SENTINEL-1" in _text(manifest, "familyName").upper():
             return _sentinel1(container, manifest, _product_name(container, found[0]))
     if found := container.find(r"(?i).*_MTL\.txt"):
