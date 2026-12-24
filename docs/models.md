@@ -16,6 +16,20 @@ loaded only if their checksum matches the one in `worker/shipdet_worker/detector
 Tiles are 512 pixels. Ours overlap by 64 pixels; the published pipeline uses 51. Detections
 within 10 pixels of a better one are dropped.
 
+## Getting the weights
+
+Add `--classifier` to the conversion of the last file only.
+
+| Published checkpoint | Converted file | MD5 of the checkpoint |
+|---|---|---|
+| [Sentinel-1, 1.3 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/20261103_static_labels/data_20261103c3_model_20261107_satlaspretrain_unfreeze4_13_1hist_randhist/best.ckpt) | `skylight-s1.safetensors` | `kT+WC3umOG1t+d9mHMixEg==` |
+| [Sentinel-2, 1.2 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/sentinel2_vessels/data_20250213_02_all_bands/best.ckpt) | `skylight-s2.safetensors` | `Wa4FXPhhGbr96wm9N+lQsA==` |
+| [Landsat, 1.2 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/landsat_vessels/detector/best.ckpt) | `skylight-landsat.safetensors` | `jkQm0nKv+ZSp+vstevdh9Q==` |
+| [Landsat second look, 1.0 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/rslearn-landsat-recheck/phase123_20240919_01_copy/best.ckpt) | `skylight-landsat-check.safetensors` | `wAHg1nKW2ivVgY+BznVLIQ==` |
+
+Then run `python tools/make_fast_models.py <folder>`, which makes the files for fast detection on a
+processor.
+
 ## What has been checked
 
 `tools/compare_with_reference.py` runs our networks beside the published code. The outputs were

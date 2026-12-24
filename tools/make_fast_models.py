@@ -14,7 +14,7 @@ from pathlib import Path
 
 import torch
 from shipdet_contracts.detector import Satellite
-from shipdet_worker.detectors import load_detector
+from shipdet_worker.detectors import describe, load_detector
 
 # The converter reports its use to Google Analytics unless this package is absent.
 sys.modules["openvino_telemetry"] = None  # type: ignore[assignment]
@@ -35,6 +35,10 @@ parser.add_argument("models", type=Path, help="holds the weights, and receives t
 args = parser.parse_args()
 
 for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_8):
+    weights = describe(satellite).weights[0].name
+    if not (args.models / weights).is_file():
+        print(f"{weights} is not there, so it was left out")
+        continue
     detector = load_detector(satellite, args.models, torch.device("cpu"), fast=False)
     about = detector.description
     side = about.tile_size
