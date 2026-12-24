@@ -14,15 +14,25 @@ import numpy as np
 import rasterio
 from rasterio.enums import ColorInterp
 from rasterio.shutil import copy
+from rasterio.transform import GCPTransformer
 from rasterio.windows import Window
 from shipdet_contracts.detector import Satellite
 
 from .priority import lower_priority
 from .products import Product
-from .scenes import LandsatScene, Pixels, Scene, Sentinel1Scene, Sentinel2Scene
+from .scenes import (
+    LandsatScene,
+    Pixels,
+    Scene,
+    Sentinel1Scene,
+    Sentinel2Scene,
+    at_sea_level,
+    read_window,
+)
 from .tiling import Tile
 
 BLOCK = 1024
+STEP = 64
 
 
 class _Sentinel2(Sentinel2Scene):
@@ -31,6 +41,52 @@ class _Sentinel2(Sentinel2Scene):
 
 class _Landsat(LandsatScene):
     order = ("B4", "B3", "B2", "B5", "B8")
+
+
+class _Sentinel1(Sentinel1Scene):
+    """The same grid as the detector uses, read in a quicker way.
+
+    The bending through the control points is worked out for every 64th pixel and is almost
+    straight in between. The detector needs GDAL's own cubic pixels, but the eye does not.
+    """
+
+    def __init__(self, product: Product) -> None:
+        super().__init__(product)
+        self._files = [self._source(product.bands[band]) for band in ("VV", "VH")]
+        points, _ = self._files[0].gcps
+        points = at_sea_level(points, self._files[0].width)
+        self._bent = GCPTransformer(points, tps=True)
+
+    def read(self, tile: Tile) -> Pixels:
+        ways = np.arange(0, tile.size + STEP, STEP)
+        columns, rows = np.meshgrid(tile.column + ways + 0.5, tile.row + ways + 0.5)
+        lons, lats = self.lonlat(columns.ravel(), rows.ravel())
+        found = self._bent.rowcol(lons, lats, op=np.asarray)
+        # From the middle of the pixels, which lies at a half.
+        y, x = (_between(np.reshape(v, columns.shape), tile.size) - 0.5 for v in found)
+        top, left = int(np.floor(y.min())), int(np.floor(x.min()))
+        height, width = int(y.max()) - top + 2, int(x.max()) - left + 2
+        across, down = x.astype(np.int64) - (x < 0), y.astype(np.int64) - (y < 0)
+        right, below = (x - across).astype(np.float32), (y - down).astype(np.float32)
+        at = (down - top) * width + across - left
+        layers = []
+        for file in self._files:
+            raw = read_window(file, left, top, width, height).ravel()
+            corners = [raw[at + move].astype(np.float32) for move in (0, 1, width, width + 1)]
+            upper = corners[0] * (1 - right) + corners[1] * right
+            lower = corners[2] * (1 - right) + corners[3] * right
+            layer = upper * (1 - below) + lower * below
+            layers.append(np.where(np.minimum.reduce(corners) > 0, layer, 0))
+        return np.stack(layers)
+
+
+def _between(coarse: np.ndarray, size: int) -> np.ndarray:
+    """Values for every pixel from those of every 64th, along straight lines."""
+    ways = np.arange(size) / STEP
+    first = ways.astype(int)
+    part = ways - first
+    wide = coarse[:, first] * (1 - part) + coarse[:, first + 1] * part
+    return wide[first] * (1 - part)[:, None] + wide[first + 1] * part[:, None]
 
 
 def _sentinel1(pixels: Pixels) -> dict[str, Pixels]:
@@ -53,7 +109,7 @@ def _landsat(pixels: Pixels) -> dict[str, Pixels]:
 
 
 RECIPES: dict[Satellite, tuple[Callable[[Product], Scene], Callable[[Pixels], dict]]] = {
-    Satellite.SENTINEL_1: (Sentinel1Scene, _sentinel1),
+    Satellite.SENTINEL_1: (_Sentinel1, _sentinel1),
     Satellite.SENTINEL_2: (_Sentinel2, _sentinel2),
     Satellite.LANDSAT_8: (_Landsat, _landsat),
     Satellite.LANDSAT_9: (_Landsat, _landsat),
@@ -100,6 +156,7 @@ def save_for_map(draft: Path, target: Path) -> None:
         QUALITY="88",
         WARP_RESAMPLING="BILINEAR",
         OVERVIEW_RESAMPLING="AVERAGE",
+        NUM_THREADS="2",
         BIGTIFF="IF_SAFER",
     )
     draft.unlink()
