@@ -33,7 +33,8 @@ def _detect(args: argparse.Namespace) -> None:
     detector = load_detector(
         product.satellite, args.models, choice.device, args.threads, allow_graphics=not args.cpu
     )
-    if detector.fast and detector.fast.on_graphics:
+    graphics = detector.fast is not None and detector.fast.on_graphics
+    if graphics:
         print("The Intel graphics do the heavy part.", file=sys.stderr)
     with open_scene(product, earlier) as scene:
         run = detect(
@@ -43,6 +44,8 @@ def _detect(args: argparse.Namespace) -> None:
             args.cutoff,
             progress=lambda done, total: print(f"\r{done}/{total}", end="", file=sys.stderr),
         )
+    if graphics and not detector.fast.on_graphics:
+        print("\nThe Intel graphics failed, so the processor finished the image.", file=sys.stderr)
     print(
         f"\n{len(run.ships)} ships in {run.seconds:.0f} s, "
         f"{run.tiles_skipped} of {run.tiles_total} tiles skipped",
