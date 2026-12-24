@@ -1,0 +1,88 @@
+// A stand-in for the local service: the built page, made-up records, and a list of what was asked.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+
+const PAGE = new URL('../../service/shipdet_service/interface/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
+const STATES = ['running', 'queued', 'paused', 'failed', 'stopped', 'needs_review', 'reviewed', 'new'];
+
+export function records(count = 24) {
+  const images = Array.from({ length: count }, (_, i) => {
+    const [west, north] = [50 + (i % 6) * 1.5, 26 - Math.floor(i / 6) * 1.5];
+    return {
+      id: `image${i}`, name: `S1A_IW_GRDH_1SDV_202412${10 + (i % 20)}T144651_20241223T144716_057121_${i}`,
+      satellite: ['S1', 'S2', 'L8', 'L9'][i % 4], product_type: 'IW_GRDH', time_utc: `2024-12-${10 + (i % 20)}T14:46:51Z`,
+      footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
+      state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: [], earlier_image_id: null,
+      shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
+    };
+  });
+  const jobs = images.filter((i) => i.state !== 'new').map((image, i) => ({
+    id: `job-${image.id}`, image_id: image.id, earlier_image_id: null, position: i, stage: 'Finding ships', progress: 0.41, seconds_used: 60, seconds_left: 700,
+    state: ['needs_review', 'reviewed'].includes(image.state) ? 'done' : image.state, ships_so_far: 12, detector: 'skylight-s1 20261107', whole_image: true,
+    error: image.state === 'failed' ? 'S1A_IW_GRDH_1SDV_20241213T144651: band VH is damaged or incomplete. Copy the product again.' : null,
+  }));
+  const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
+    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto' },
+  })));
+  return { images, jobs, ships };
+}
+
+export async function serve(data = records()) {
+  const asked = [];
+  const open = new Set();
+  let library = 1;
+  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const change = () => { library += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
+
+  const server = createServer(async (request, answer) => {
+    const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+    const json = (content) => { answer.setHeader('content-type', 'application/json'); answer.end(JSON.stringify(content)); };
+    if (!path.startsWith('/api/')) {
+      try {
+        const file = await readFile(join(PAGE, path === '/' ? 'index.html' : path));
+        answer.setHeader('content-type', TYPES[extname(path === '/' ? '.html' : path) || '.html'] ?? 'application/octet-stream');
+        return answer.end(file);
+      } catch { answer.statusCode = 404; return answer.end(); }
+    }
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString();
+    if (request.method !== 'GET') asked.push(`${request.method} ${path.slice(5)}${body && body.length < 300 ? ` ${body}` : ''}`);
+    const call = `${request.method} ${path}`;
+    if (call === 'GET /api/events') {
+      answer.setHeader('content-type', 'text/event-stream');
+      answer.write(`data: ${now()}\n\n`);
+      open.add(answer);
+      return request.on('close', () => open.delete(answer));
+    }
+    if (call === 'GET /api/images') return json(data.images);
+    if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
+    if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/')) {
+      const ship = data.ships.find((s) => path.endsWith(s.properties.id));
+      if (body) Object.assign(ship.properties, JSON.parse(body));
+      const p = ship.properties;
+      return json({
+        id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: null, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
+        ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: null, mmsi: null, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean',
+      });
+    }
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: true, free_disk_gb: 212.4, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
+    if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
+    if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
+    if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);
+    if (call === 'POST /api/drops') return json('0'.repeat(32));
+    if (call.startsWith('POST /api/drops/')) return json([{ path: 'dropped', image: data.images[7], already_added: false, problem: null }]);
+    if (call === 'POST /api/jobs') return json([]);
+    answer.statusCode = 204;
+    answer.end();
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  return {
+    address: `http://127.0.0.1:${server.address().port}/`, asked, data, change,
+    close: () => { for (const page of open) page.end(); server.closeAllConnections(); return new Promise((done) => server.close(done)); },
+  };
+}

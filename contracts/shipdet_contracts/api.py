@@ -63,7 +63,7 @@ class Coverage(Record):
 
     coastline: bool
     background: bool
-    models: list[str] = Field(description="Satellites whose detector is installed")
+    models: list[Satellite] = Field(description="Satellites whose detector is installed")
 
 
 class Status(Record):

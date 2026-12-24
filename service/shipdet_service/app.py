@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
@@ -43,7 +43,7 @@ from .shapefiles import ShapefileWriter
 from .ships import Ships
 from .store import Store
 
-BACKGROUND = "background.pmtiles"
+BACKGROUND = "background.json"
 LARGEST_UPLOAD = 20 * 10**9
 
 
@@ -241,6 +241,19 @@ def create_app(
             content, media_type="image/webp", headers={"cache-control": "private, max-age=86400"}
         )
 
+    @app.get(
+        "/api/land/{theme}/{z}/{x}/{y}",
+        response_class=Response,
+        responses=problems,
+    )
+    def land(theme: Literal["light", "dark"], z: int, x: int, y: int) -> Response:
+        content = tiles.land_piece(service.area / "land", theme, z, x, y)
+        if content is None:
+            return Response(status_code=204)
+        return Response(
+            content, media_type="image/webp", headers={"cache-control": "private, max-age=3600"}
+        )
+
     # ---- jobs ----
 
     @app.post("/api/jobs", responses=problems)
@@ -280,6 +293,7 @@ def create_app(
 
     @app.get("/api/background", response_class=FileResponse, responses=problems)
     def background() -> Response:
+        """The coarse map of the world, as GeoJSON."""
         path = service.area / BACKGROUND
         return FileResponse(path) if path.is_file() else Response(status_code=404)
 

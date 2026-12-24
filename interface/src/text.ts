@@ -1,0 +1,36 @@
+// Every word the operator reads, so that another language needs only another file (UI-10).
+import type { Image, Ship } from './api';
+
+export const many = (count: number, one: string, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`;
+
+export const SATELLITE: Record<Image['satellite'], string> = {
+  S1: 'Sentinel-1', S2: 'Sentinel-2', L8: 'Landsat 8', L9: 'Landsat 9',
+};
+export const STATE: Record<Image['state'], { sign: string; name: string }> = {
+  new: { sign: '○', name: 'new' },
+  queued: { sign: '…', name: 'queued' },
+  running: { sign: '▶', name: 'running' },
+  paused: { sign: '❚❚', name: 'paused' },
+  stopped: { sign: '■', name: 'stopped' },
+  failed: { sign: '!', name: 'failed' },
+  needs_review: { sign: '◆', name: 'needs review' },
+  reviewed: { sign: '✓', name: 'reviewed' },
+};
+export const VIEW: Record<string, string> = { true: 'True colour', nir: 'Near infrared', vv: 'VV', vh: 'VH' };
+export const REVIEW: Record<Ship['review'], string> = {
+  unreviewed: 'to review', accepted: 'accepted', edited: 'changed by you', declined: 'declined',
+};
+export const REMOVED: Record<string, string> = {
+  land: 'It lies on land', fixed_object: 'A platform or other fixed object is here',
+};
+export const FLAG: Record<string, string> = {
+  near_shore: 'less than 1 km from shore', no_coastline: 'no coastline data here',
+  no_earlier_image: 'no earlier image, may be a platform', incomplete: 'from a stopped job',
+};
+
+export const time = (utc: string) => `${utc.slice(0, 10)} ${utc.slice(11, 16)}`;
+export function duration(seconds: number): string {
+  if (seconds < 60) return 'less than a minute';
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90 ? many(minutes, 'minute') : `${(minutes / 60).toFixed(1)} hours`;
+}

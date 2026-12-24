@@ -2,6 +2,25 @@
   "name": "ship-detection-interface",
   "private": true,
   "type": "module",
-  "scripts": { "test": "playwright test" },
-  "devDependencies": { "@playwright/test": "1.56.1" }
+  "scripts": {
+    "dev": "vite",
+    "types": "openapi-typescript ../docs/openapi.json -o src/schema.ts",
+    "build": "tsc --noEmit && vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "5.9",
+    "vite": "^8.4.5"
+  }
 }

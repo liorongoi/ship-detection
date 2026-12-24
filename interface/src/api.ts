@@ -1,0 +1,68 @@
+// Calls to the local service. The types come from its published description.
+import type { components } from './schema';
+
+type Schemas = components['schemas'];
+export type Image = Schemas['Image'];
+export type Job = Schemas['Job'];
+export type Now = Schemas['Now'];
+export type Ship = Schemas['Ship'];
+export type Status = Schemas['Status'];
+export type ImportResult = Schemas['ImportResult'];
+export type JobAction = Schemas['JobAction'];
+export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
+
+/** A refusal or failure, in words the operator can use. */
+export class Problem extends Error {}
+
+const LOST = 'The app does not answer. Open it again from its icon.';
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isFile = body instanceof Blob;
+  let answer: Response;
+  try {
+    answer = await fetch(`/api/${path}`, {
+      method,
+      headers: body === undefined || isFile ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
+    });
+  } catch {
+    throw new Problem(LOST);
+  }
+  if (!answer.ok) {
+    const content = await answer.json().catch(() => null);
+    throw new Problem(typeof content?.message === 'string' ? content.message : 'This did not work. Try again.');
+  }
+  return answer.status === 204 ? (undefined as T) : answer.json();
+}
+
+const name = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+
+export const api = {
+  status: () => call<Status>('GET', 'status'),
+  images: () => call<Image[]>('GET', 'images'),
+  addImages: (paths: string[], copy: boolean) =>
+    call<ImportResult[]>('POST', 'images', { paths, copy_to_library: copy }),
+  removeImage: (id: string) => call<void>('DELETE', `images/${id}`),
+  choose: (kind: 'files' | 'folder') => call<string[]>('POST', 'choose', { kind }),
+  beginDrop: () => call<string>('POST', 'drops'),
+  dropFile: (batch: string, path: string, file: File) => call<void>('PUT', `drops/${batch}/${name(path)}`, file),
+  endDrop: (batch: string) => call<ImportResult[]>('POST', `drops/${batch}`),
+  startJobs: (image_ids: string[], area: Polygon | null) => call<Job[]>('POST', 'jobs', { image_ids, area }),
+  changeJob: (id: string, action: JobAction) => call<void>('POST', `jobs/${id}/${action}`),
+  moveJob: (id: string, place: number) => call<void>('PUT', `jobs/${id}/place`, { place }),
+  deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
+  ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
+  ship: (id: string) => call<Ship>('GET', `ships/${id}`),
+  review: (id: string, review: Ship['review']) => call<Ship>('PATCH', `ships/${id}`, { review }),
+};
+
+/** Follows the service. The browser itself connects again after a break. */
+export function follow(hear: (now: Now) => void, lost: (yes: boolean) => void): () => void {
+  const source = new EventSource('/api/events');
+  source.onmessage = (event) => {
+    lost(false);
+    hear(JSON.parse(event.data));
+  };
+  source.onerror = () => lost(true);
+  return () => source.close();
+}

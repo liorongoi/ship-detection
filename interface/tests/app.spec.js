@@ -1,0 +1,134 @@
+import { expect, test } from '@playwright/test';
+import { misfits } from './misfits.js';
+import { records, serve } from './service.js';
+
+const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
+let service;
+let errors;
+
+test.beforeEach(async ({ page }) => {
+  service = await serve();
+  errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('request', (request) => { if (!/^(http:\/\/127\.0\.0\.1|data:|blob:)/.test(request.url())) errors.push(`left the computer: ${request.url()}`); });
+});
+test.afterEach(async () => {
+  await service.close();
+  expect(errors).toEqual([]);
+});
+
+const go = (page, name) => page.click(`nav button:has-text("${name}")`);
+
+for (const [width, height] of SIZES) {
+  test(`every screen fits ${width} x ${height}`, async ({ page }) => {
+    test.slow(); // the map is drawn without a graphics card here
+    await page.setViewportSize({ width, height });
+    await page.goto(service.address);
+    await expect(page.locator('.item').first()).toBeVisible();
+    const fits = async (name) => expect(await page.evaluate(misfits), name).toEqual([]);
+
+    await fits('home');
+    await go(page, 'Map');
+    await fits('map');
+    for (const image of service.data.images.slice(0, 8)) {
+      const row = page.locator(`.item button[title="${image.name}"]`);
+      while (!(await row.count())) await page.click('text=Next ›');
+      await row.click();
+      await expect(page.locator('.card h3')).toBeVisible();
+      await fits(`map with a ${image.state} image`);
+      while (await page.locator('button:has-text("‹ Back"):enabled').count()) await page.click('text=‹ Back');
+    }
+    await page.click('text=Layers');
+    await fits('layers');
+    await go(page, 'Settings');
+    await fits('settings');
+    await go(page, 'Home');
+    await page.click('.start button:has-text("Add images")');
+    await fits('add');
+    await page.click('dialog button:text-is("Choose files")');
+    await expect(page.locator('dialog h2')).toHaveText('1 image added');
+    await fits('added');
+    await page.keyboard.press('Escape');
+    await page.locator('.item button:has-text("Delete"):enabled').first().click({ force: width < 820 }).catch(() => {});
+    await fits('question');
+  });
+}
+
+test('ticked images start together, inside the drawn area', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.waitForSelector('canvas');
+  await page.click('text=Draw area');
+  const box = await page.locator('canvas').boundingBox();
+  await page.waitForTimeout(500);
+  await page.mouse.move(box.x + 300, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 420, box.y + 330, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('text=Only inside the drawn area')).toBeVisible();
+  await page.locator('.item input:enabled').first().check();
+  await page.click('text=Find ships in 1 image');
+  await expect.poll(() => service.asked.length).toBe(1);
+  const asked = JSON.parse(service.asked[0].replace('POST jobs ', ''));
+  expect(asked.image_ids).toEqual(['image3']); // running, queued and paused ones cannot be ticked
+  expect(asked.area.coordinates[0]).toHaveLength(5);
+});
+
+test('job buttons ask for the right step, and only when they apply', async ({ page }) => {
+  await page.goto(service.address);
+  const row = (state) => page.locator('.item').nth({ running: 0, queued: 3 }[state]);
+  await expect(row('running').locator('button:text-is("Start")')).toBeDisabled();
+  await row('running').locator('button:text-is("Pause")').click();
+  await expect.poll(() => service.asked).toEqual(['POST jobs/job-image16/pause']);
+  await row('running').locator('button:text-is("Delete")').click();
+  await expect(page.locator('dialog')).toContainText('The image itself stays');
+  await page.click('dialog >> text=Cancel');
+  expect(service.asked).toHaveLength(1);
+  await row('running').locator('button:text-is("Delete")').click();
+  await page.click('dialog button:text-is("Delete")');
+  await expect.poll(() => service.asked.at(-1)).toBe('DELETE jobs/job-image16');
+});
+
+test('a change in the service shows without a reload, and a lost service is said', async ({ page }) => {
+  await page.goto(service.address);
+  await expect(page.locator('.item').first()).toContainText('41%');
+  service.data.jobs[0].progress = 0.77;
+  for (const job of service.data.jobs) if (job.state === 'running') job.progress = 0.77;
+  service.change();
+  await expect(page.locator('.item').first()).toContainText('77%');
+  await service.close();
+  await expect(page.locator('#toast')).toContainText('does not answer');
+});
+
+test('a ship is reviewed from the map', async ({ page }) => {
+  await page.goto(service.address);
+  await page.click('text=Review 9 ships');
+  await page.waitForTimeout(700);
+  const box = await page.locator('canvas').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // the first ship lies in the middle
+  await expect(page.locator('.card')).toContainText('93%');
+  await expect(page.locator('.card')).toContainText('no earlier image');
+  await page.click('.card >> text=Accept');
+  await expect.poll(() => service.asked).toEqual(['PATCH ships/image5-0 {"review":"accepted"}']);
+  await expect(page.locator('.card')).toContainText('accepted');
+});
+
+test('a dropped folder is sent file by file', async ({ page }) => {
+  await page.goto(service.address);
+  const data = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['one'], 'a product.zip'));
+    return transfer;
+  });
+  await page.dispatchEvent('.whole', 'drop', { dataTransfer: data });
+  await expect(page.locator('dialog h2')).toHaveText('1 image added');
+  expect(service.asked).toEqual(['POST drops', `PUT drops/${'0'.repeat(32)}/a product.zip one`, `POST drops/${'0'.repeat(32)}`]);
+});
+
+test('an empty library invites to add images', async ({ page }) => {
+  await service.close();
+  service = await serve(records(0));
+  await page.goto(service.address);
+  await expect(page.locator('.work')).toContainText('Add an image to begin');
+  await expect(page.locator('text=Nothing to review')).toBeVisible();
+});

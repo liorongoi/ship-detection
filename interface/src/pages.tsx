@@ -1,0 +1,50 @@
+// A list that shows what fits and turns pages for the rest, because no screen may scroll (UI-1).
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+interface Props<T> {
+  items: T[];
+  /** Height of one item, in text sizes (rem). */
+  height: number;
+  /** Turn to the page that holds this item. */
+  at?: number;
+  empty: ReactNode;
+  children: (item: T, index: number) => ReactNode;
+}
+
+export function Pages<T>({ items, height, at, empty, children }: Props<T>) {
+  const host = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  const [page, setPage] = useState(0);
+
+  useLayoutEffect(() => {
+    const list = host.current!;
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+      setFit(Math.max(1, Math.floor((list.clientHeight + gap) / (height * rem + gap))));
+    };
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(list);
+    return () => watcher.disconnect();
+  }, [height]);
+
+  useLayoutEffect(() => {
+    if (at !== undefined && at >= 0) setPage(Math.floor(at / fit));
+  }, [at, fit]);
+
+  const total = Math.max(1, Math.ceil(items.length / fit));
+  const shown = Math.min(page, total - 1);
+  return (
+    <>
+      <div className="list" ref={host} style={{ gridAutoRows: `${height}rem` }}>
+        {items.length ? items.slice(shown * fit, (shown + 1) * fit).map((item, i) => children(item, shown * fit + i)) : <p className="soft">{empty}</p>}
+      </div>
+      <div className="pages" style={{ visibility: total > 1 ? 'visible' : 'hidden' }}>
+        <button disabled={shown === 0} onClick={() => setPage(shown - 1)}>‹ Back</button>
+        <span>Page {shown + 1} of {total}</span>
+        <button disabled={shown === total - 1} onClick={() => setPage(shown + 1)}>Next ›</button>
+      </div>
+    </>
+  );
+}

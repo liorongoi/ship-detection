@@ -11,6 +11,7 @@ import rasterio
 from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.windows import Window
+from shipdet_worker.land import BLOCK, LandMap, block_name
 
 SIDE = 512
 HALF = 20037508.342789244  # half of the map's width, in metres
@@ -59,3 +60,51 @@ def piece(path: Path, z: int, x: int, y: int) -> bytes | None:
     result = io.BytesIO()
     Image.fromarray(np.moveaxis(layers, 0, -1), "RGBA").save(result, "WEBP", quality=85, method=1)
     return result.getvalue()
+
+
+LAND_COLOURS = {"light": ((227, 221, 207), (185, 207, 217)), "dark": ((52, 62, 74), (20, 38, 60))}
+
+
+def land_piece(folder: Path, theme: str, z: int, x: int, y: int) -> bytes | None:
+    """Land and water as a map tile, from the coastline that the filters use (MAP-3)."""
+    if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+        return None
+    steps = (np.arange(SIDE) + 0.5) / SIDE
+    lons = (x + steps) / 2**z * 360 - 180
+    lats = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (y + steps) / 2**z))))
+    known = LandMap(folder).known
+    shade = np.zeros((SIDE, SIDE), np.uint8)  # 0 unknown, 1 land, 2 water
+    wests, souths = np.floor(lons / BLOCK) * BLOCK, np.floor(lats / BLOCK) * BLOCK
+    for south in np.unique(souths):
+        for west in np.unique(wests):
+            name = block_name(west, south)
+            if name in known:
+                rows, columns = np.flatnonzero(souths == south), np.flatnonzero(wests == west)
+                water = _water(folder / f"{name}.tif", lons[columns] - west, lats[rows] - south)
+                shade[np.ix_(rows, columns)] = 1 + water
+    if not shade.any():
+        return None
+    land, water = LAND_COLOURS[theme]
+    colours = np.array([(0, 0, 0, 0), (*land, 255), (*water, 255)], np.uint8)
+    result = io.BytesIO()
+    Image.fromarray(colours[shade], "RGBA").save(result, "WEBP", lossless=True, method=0)
+    return result.getvalue()
+
+
+def _water(path: Path, across: np.ndarray, up: np.ndarray) -> np.ndarray:
+    """Whether each place in a block is water. Positions are degrees from its corner."""
+    if not path.is_file():
+        return np.ones((len(up), len(across)), bool)
+    with rasterio.open(path) as source:
+        side = source.width / BLOCK
+        columns = np.clip(across * side, 0, source.width - 1)
+        rows = np.clip((BLOCK - up) * side, 0, source.height - 1)
+        left, top = int(columns[0]), int(rows[0])
+        width, height = int(columns[-1]) - left + 1, int(rows[-1]) - top + 1
+        # From far away, one of the smaller copies is enough.
+        shrink = max(1.0, width / len(across), height / len(up))
+        shape = (max(1, round(height / shrink)), max(1, round(width / shrink)))
+        land = source.read(1, window=Window(left, top, width, height), out_shape=shape)
+    r = np.minimum(((rows - top) * shape[0] / height).astype(int), shape[0] - 1)
+    c = np.minimum(((columns - left) * shape[1] / width).astype(int), shape[1] - 1)
+    return land[np.ix_(r, c)] == 0

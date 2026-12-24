@@ -1,0 +1,218 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, type Image, type Ship } from './api';
+import { Chart, type LayerName, type Layers, type Tool } from './chart';
+import { Bar, imageName, JobButtons, note, stateText } from './jobs';
+import { Pages } from './pages';
+import { useApp } from './state';
+import { FLAG, many, REMOVED, REVIEW, SATELLITE, time, VIEW } from './text';
+
+const START: Layers = {
+  picture: { on: true, strength: 1 },
+  footprints: { on: true, strength: 1 },
+  ships: { on: true, strength: 1 },
+  removed: { on: false, strength: 1 },
+  background: { on: true, strength: 1 },
+};
+const LAYER_NAME: Record<LayerName, string> = {
+  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', background: 'Map background',
+};
+const HELP: Partial<Record<Tool, string>> = {
+  area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.',
+};
+
+export function MapScreen({ dark }: { dark: boolean }) {
+  const app = useApp();
+  const host = useRef<HTMLDivElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const [chart, setChart] = useState<Chart | null>(null);
+  const [tool, setTool] = useState<Tool>('move');
+  const [layers, setLayers] = useState(START);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [view, setView] = useState<string | null>(null);
+  const [contrast, setContrast] = useState(0);
+  const [place, setPlace] = useState({ lat: 0, lng: 0, metres: 1 });
+  const image = app.images.find((i) => i.id === app.imageId);
+  const shown = image && (view && image.views.includes(view) ? view : image.views[0]);
+
+  const heard = useRef(app);
+  heard.current = app;
+  useEffect(() => {
+    const made = new Chart(host.current!, dark ? 'dark' : 'light', {
+      ship: (id) => heard.current.setShip(id),
+      image: (id) => heard.current.show(id),
+      area: (area) => { heard.current.setArea(area); setTool('move'); },
+      moved: (at, metres) => setPlace({ lat: at.lat, lng: at.lng, metres }),
+    });
+    setChart(made);
+    return () => made.close();
+  }, [dark]);
+
+  const ships = app.ships;
+  useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id]);
+  useEffect(() => chart?.setImages(app.images, app.imageId, (id) => {
+    const job = app.jobOf(id);
+    return job && ['running', 'paused'].includes(job.state) ? ` ${Math.floor(job.progress * 100)}%` : '';
+  }), [chart, app.images, app.imageId, app.now.jobs]);
+  useEffect(() => chart?.setPicture(image, shown ?? '', contrast), [chart, image, shown, contrast]);
+  useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
+  useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
+  useEffect(() => { if (image) chart?.showImage(image); }, [chart, app.imageId]);
+  useEffect(() => {
+    // The layer list hangs below the buttons, which may take two lines.
+    const watcher = new ResizeObserver(() => host.current?.parentElement?.style.setProperty('--tools', `${tools.current?.offsetHeight ?? 40}px`));
+    if (tools.current) watcher.observe(tools.current);
+    return () => watcher.disconnect();
+  }, []);
+
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
+  const start = async () => {
+    const ids = [...app.ticked];
+    if (await app.attempt(() => api.startJobs(ids, app.area))) {
+      app.say(`${many(ids.length, 'image')} added to the queue.`);
+      app.tick(ids, false);
+    }
+  };
+  const free = app.images.filter(canStart).map((i) => i.id);
+  const all = free.length > 0 && free.every((id) => app.ticked.has(id));
+
+  return (
+    <div className="map">
+      <section className="side">
+        <div className="row">
+          {free.length > 0 && <input type="checkbox" aria-label="Choose all images that can start" checked={all} onChange={() => app.tick(free, !all)} />}
+          <h2>Images</h2><span className="push" /><button onClick={app.add}>Add</button>
+        </div>
+        <Pages items={app.images} height={3.6} at={app.images.findIndex((i) => i.id === app.imageId)} empty="No images yet. Press Add, or drop them in the window.">
+          {(i) => <Row key={i.id} image={i} />}
+        </Pages>
+        <div className="begin">
+          {app.area && <div className="row"><span>Only inside the drawn area</span><button className="plain" onClick={() => app.setArea(null)}>Whole image</button></div>}
+          <button className="main" disabled={!app.ticked.size} onClick={start}>
+            {app.ticked.size ? `Find ships in ${many(app.ticked.size, 'image')}` : 'Tick images to start'}
+          </button>
+        </div>
+      </section>
+      <section className="stage">
+        <div className="chart" ref={host} role="application" aria-label="Map. Arrow keys move, plus and minus zoom." />
+        <div className="tools" ref={tools}>
+          {([['move', 'Move'], ['area', 'Draw area'], ['ruler', 'Measure']] as const).map(([id, name]) => (
+            <button key={id} aria-pressed={tool === id} onClick={() => { setTool(id); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
+          ))}
+          <button aria-pressed={layersOpen} onClick={() => setLayersOpen(!layersOpen)}>Layers</button>
+          <button aria-label="Zoom in" title="Zoom in" onClick={() => chart?.zoom(1)}>+</button>
+          <button aria-label="Zoom out" title="Zoom out" onClick={() => chart?.zoom(-1)}>−</button>
+        </div>
+        <div className="foot">
+          <span>{coordinate(place.lat, 'N', 'S')}, {coordinate(place.lng, 'E', 'W')}</span>
+          <span>{step < 1000 ? `${step} m` : `${step / 1000} km`}<span className="scale" style={{ display: 'block', width: step / place.metres }} /></span>
+          <span className="wide cut" title={CREDIT}>{CREDIT}</span>
+        </div>
+        {layersOpen ? (
+          <div className="card top">
+            {(Object.keys(START) as LayerName[]).map((name) => (
+              <div className="layer" key={name}>
+                <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
+                <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
+                  onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
+              </div>
+            ))}
+            {image && image.views.length > 0 && (
+              <div className="layer">
+                <select aria-label="Colours of the image" value={shown} onChange={(e) => setView(e.target.value)}>
+                  {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
+                </select>
+                <input type="range" min="-60" max="80" value={contrast} aria-label="Contrast" title="Contrast" onChange={(e) => setContrast(Number(e.target.value))} />
+              </div>
+            )}
+          </div>
+        ) : app.shipId ? <ShipCard id={app.shipId} /> : image ? <ImageCard image={image} /> : null}
+      </section>
+    </div>
+  );
+}
+
+const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
+const canStart = (image: Image) => image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed';
+const coordinate = (value: number, plus: string, minus: string) => `${Math.abs(value).toFixed(4)}° ${value < 0 ? minus : plus}`;
+
+function Row({ image }: { image: Image }) {
+  const app = useApp();
+  const job = app.jobOf(image.id);
+  return (
+    <div className="item" aria-selected={image.id === app.imageId}>
+      <input type="checkbox" aria-label={`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image)}
+        onChange={(e) => app.tick([image.id], e.target.checked)} />
+      <button className="name" title={image.name} onClick={() => app.show(image.id)}>
+        <div className="cut">{SATELLITE[image.satellite]}</div>
+        <span className="soft cut">{time(image.time_utc)}</span>
+        <Bar job={job} />
+      </button>
+      <span className="state">{stateText(image, job)}</span>
+    </div>
+  );
+}
+
+function ImageCard({ image }: { image: Image }) {
+  const app = useApp();
+  const job = app.jobOf(image.id);
+  const earlier = app.images.find((i) => i.id === (job ? job.earlier_image_id : image.earlier_image_id));
+  const locked = app.now.locked_shapefiles.includes(image.name);
+  const remove = () => app.confirm({
+    title: 'Remove this image?',
+    about: `This takes the image off the list with its ships and shapefile. ${image.in_library ? 'The copy in the library is deleted. The file you added it from stays.' : 'The original file stays.'}`,
+    yes: 'Remove',
+    step: () => api.removeImage(image.id),
+  });
+  return (
+    <div className="card">
+      <h3>{imageName(image)}</h3>
+      <span className="soft">{note(image, job)}</span>
+      {image.satellite === 'S1' && (
+        <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
+      )}
+      {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
+      {image.shapefile && <span className="soft cut" title={image.shapefile}>Shapefile: {image.shapefile}</span>}
+      {!image.views.length && <span className="soft">The picture for the map is being made.</span>}
+      <div className="row wrap"><JobButtons image={image} />
+        <button className="bad" disabled={!!job && ['running', 'queued', 'paused'].includes(job.state)} onClick={remove}>Remove image</button></div>
+    </div>
+  );
+}
+
+function ShipCard({ id }: { id: string }) {
+  const app = useApp();
+  const [ship, setShip] = useState<Ship | null>(null);
+  useEffect(() => {
+    let here = true;
+    api.ship(id).then((s) => here && setShip(s), () => here && app.setShip(null));
+    return () => { here = false; };
+  }, [id, app.ships]);
+  const waiting = useMemo(() => app.ships.features.filter((s) => s.properties!.review === 'unreviewed' && !s.properties!.removed), [app.ships]);
+  if (!ship || ship.id !== id) return null;
+  const decide = (review: Ship['review']) => app.attempt(async () => setShip(await api.review(id, review)));
+  const removed = ship.filter_reason && ship.review === 'unreviewed';
+  return (
+    <div className="card">
+      <dl>
+        <dt>Score</dt><dd>{ship.score === null ? 'drawn by hand' : `${Math.round(ship.score * 100)}%`}</dd>
+        {ship.length_m !== null && <><dt>Length</dt><dd>{ship.length_m.toFixed(0)} m</dd></>}
+        <dt>Motion</dt><dd>{ship.motion}{ship.motion_by === 'no_search' ? ' (wake search not in this version)' : ''}</dd>
+        <dt>Place</dt><dd>{coordinate(ship.lat, 'N', 'S')}, {coordinate(ship.lon, 'E', 'W')}</dd>
+        <dt>Zone</dt><dd>{ship.zone}</dd>
+        {ship.flags.length > 0 && <><dt>Note</dt><dd>{ship.flags.map((f) => FLAG[f] ?? f).join(', ')}</dd></>}
+        <dt>Review</dt><dd>{removed ? 'removed' : REVIEW[ship.review]}</dd>
+      </dl>
+      {removed && <span className="soft">{REMOVED[ship.filter_reason!] ?? ship.filter_reason}. Put it back if it is a ship.</span>}
+      <div className="row wrap">
+        <button className="main" disabled={ship.review === 'accepted'} onClick={() => decide('accepted')}>{removed ? 'Put back' : 'Accept'}</button>
+        <button disabled={ship.review === 'declined'} onClick={() => decide('declined')}>Decline</button>
+        <button className="push" disabled={!waiting.length} onClick={() => app.setShip(next(waiting, id))}>Next ship</button>
+      </div>
+    </div>
+  );
+}
+
+function next(waiting: GeoJSON.Feature[], id: string): string {
+  const here = waiting.findIndex((s) => s.properties!.id === id);
+  return waiting[(here + 1) % waiting.length]!.properties!.id;
+}

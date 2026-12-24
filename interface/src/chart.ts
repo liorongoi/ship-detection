@@ -1,0 +1,327 @@
+// The map itself: MapLibre with only local data. React tells it what to show.
+import * as maplibregl from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import type { Image, Polygon } from './api';
+import type { Ships } from './state';
+import { SATELLITE, STATE } from './text';
+
+maplibregl.setWorkerUrl(workerUrl);
+
+export type Tool = 'move' | 'area' | 'ruler';
+export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'background';
+export type Layers = Record<LayerName, { on: boolean; strength: number }>;
+
+const COLOURS = {
+  light: { water: '#b9cfd9', land: '#e3ddcf', border: '#a79f8d', ink: '#26323f', halo: '#ffffffcc' },
+  dark: { water: '#14263c', land: '#343e4a', border: '#5b6a7c', ink: '#d6dee6', halo: '#0c1b2ecc' },
+};
+const LAYERS: Record<LayerName, string[]> = {
+  background: ['world-land', 'coast', 'world-lake', 'world-border', 'world-place', 'world-sea'],
+  picture: ['picture'],
+  footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
+  ships: ['groups', 'group-count', 'ships'],
+  removed: ['removed'],
+};
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+const FONT = ['Noto Sans Medium'];
+/** Below this zoom, near ships are drawn as one group. */
+const GROUPED_UNTIL = 9;
+
+// Kept when the operator leaves the map and comes back.
+let lastView: { center: maplibregl.LngLatLike; zoom: number } = { center: [48, 23], zoom: 3.4 };
+
+export interface Heard {
+  ship: (id: string | null) => void;
+  image: (id: string) => void;
+  area: (area: Polygon) => void;
+  moved: (at: maplibregl.LngLat, metresPerPixel: number) => void;
+}
+
+export class Chart {
+  private map: maplibregl.Map;
+  private tool: Tool = 'move';
+  private ready = false;
+  private waiting: (() => void)[] = [];
+  private picture = '';
+  private from: maplibregl.LngLat | null = null;
+
+  constructor(host: HTMLElement, theme: 'light' | 'dark', heard: Heard) {
+    const c = COLOURS[theme];
+    this.map = new maplibregl.Map({
+      container: host,
+      ...lastView,
+      minZoom: 1,
+      maxZoom: 19,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      fadeDuration: 0,
+      style: {
+        version: 8,
+        glyphs: `${location.origin}/fonts/{fontstack}/{range}.pbf`,
+        sources: {
+          world: { type: 'geojson', data: `${location.origin}/api/background` },
+          coast: { type: 'raster', tiles: [`${location.origin}/api/land/${theme}/{z}/{x}/{y}`], tileSize: 512, minzoom: 5, maxzoom: 12 },
+          footprints: { type: 'geojson', data: EMPTY },
+          ships: { type: 'geojson', data: EMPTY, cluster: true, clusterMaxZoom: GROUPED_UNTIL - 1, clusterRadius: 45 },
+          removed: { type: 'geojson', data: EMPTY },
+          chosen: { type: 'geojson', data: EMPTY },
+          drawing: { type: 'geojson', data: EMPTY },
+        },
+        layers: [
+          { id: 'water', type: 'background', paint: { 'background-color': c.water } },
+          { id: 'world-land', type: 'fill', source: 'world', filter: ['==', ['get', 'kind'], 'land'], paint: { 'fill-color': c.land } },
+          { id: 'world-lake', type: 'fill', source: 'world', filter: ['==', ['get', 'kind'], 'lake'], paint: { 'fill-color': c.water } },
+          { id: 'coast', type: 'raster', source: 'coast', minzoom: 5, paint: { 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } },
+          { id: 'world-border', type: 'line', source: 'world', filter: ['==', ['get', 'kind'], 'border'], paint: { 'line-color': c.border, 'line-dasharray': [3, 2] } },
+          {
+            id: 'world-sea', type: 'symbol', source: 'world',
+            filter: ['all', ['==', ['get', 'kind'], 'sea'], ['<=', ['get', 'scalerank'], ['+', ['zoom'], 0]]],
+            layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-letter-spacing': 0.1, 'text-max-width': 7 },
+            paint: { 'text-color': theme === 'light' ? '#3f6377' : '#8fa9c0' },
+          },
+          {
+            id: 'world-place', type: 'symbol', source: 'world',
+            filter: ['all', ['==', ['get', 'kind'], 'place'], ['<=', ['get', 'scalerank'], ['+', ['zoom'], -2]]],
+            layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12.5, 'symbol-sort-key': ['get', 'scalerank'] },
+            paint: { 'text-color': c.ink, 'text-halo-color': c.halo, 'text-halo-width': 1.5 },
+          },
+          { id: 'footprint-area', type: 'fill', source: 'footprints', paint: { 'fill-opacity': 0 } },
+          {
+            id: 'footprint', type: 'line', source: 'footprints',
+            paint: { 'line-color': ['get', 'colour'], 'line-width': 2 },
+          },
+          { id: 'footprint-chosen', type: 'line', source: 'footprints', filter: ['get', 'chosen'], paint: { 'line-color': '#f08a3c', 'line-width': 3.5 } },
+          {
+            id: 'footprint-name', type: 'symbol', source: 'footprints',
+            layout: {
+              'symbol-placement': 'line', 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 13, 'text-offset': [0, 0.9],
+            },
+            paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 2 },
+          },
+          { id: 'removed', type: 'symbol', source: 'removed', layout: { 'icon-image': 'removed', 'icon-allow-overlap': true } },
+          { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': '#f4c59d', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
+          { id: 'group-count', type: 'symbol', source: 'ships', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#10213a' } },
+          { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true } },
+          { id: 'chosen', type: 'symbol', source: 'chosen', layout: { 'icon-image': 'chosen', 'icon-allow-overlap': true } },
+          { id: 'drawn-area', type: 'fill', source: 'drawing', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f4c59d', 'fill-opacity': 0.12 } },
+          { id: 'drawn-line', type: 'line', source: 'drawing', paint: { 'line-color': '#f08a3c', 'line-width': 2.5 } },
+          { id: 'drawn-label', type: 'symbol', source: 'drawing', filter: ['has', 'label'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 15, 'text-offset': [0, -0.9], 'text-allow-overlap': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 2 } },
+        ],
+      },
+    });
+    this.map.touchZoomRotate.disableRotation();
+    for (const [name, sign] of Object.entries(signs())) this.map.addImage(name, sign, { pixelRatio: 2 });
+    this.map.once('load', () => {
+      this.ready = true;
+      for (const step of this.waiting.splice(0)) step();
+    });
+    this.listen(heard);
+  }
+
+  close() {
+    lastView = { center: this.map.getCenter(), zoom: this.map.getZoom() };
+    this.map.remove();
+  }
+
+  private when(step: () => void) {
+    if (this.ready) step();
+    else this.waiting.push(step);
+  }
+
+  private source(name: string) {
+    return this.map.getSource(name) as maplibregl.GeoJSONSource;
+  }
+
+  private listen(heard: Heard) {
+    const map = this.map;
+    const measure = (at: maplibregl.LngLat) => {
+      const wide = 156543.034 * Math.cos((map.getCenter().lat * Math.PI) / 180) / 2 ** map.getZoom() / 2;
+      heard.moved(at, wide);
+    };
+    map.on('move', () => measure(map.getCenter()));
+    map.once('load', () => measure(map.getCenter()));
+    map.on('mousedown', (event) => {
+      if (this.tool === 'move' || event.originalEvent.button !== 0) return;
+      event.preventDefault(); // the map stays where it is while drawing
+      this.from = event.lngLat;
+    });
+    map.on('mousemove', (event) => {
+      measure(event.lngLat);
+      if (this.from) this.draw(this.from, event.lngLat);
+      else if (this.tool === 'move') {
+        const over = this.hit(event.point);
+        map.getCanvas().style.cursor = over ? 'pointer' : '';
+      }
+    });
+    map.on('mouseup', (event) => {
+      const from = this.from;
+      this.from = null;
+      if (!from) return;
+      const start = map.project(from);
+      const small = Math.hypot(start.x - event.point.x, start.y - event.point.y) < 6;
+      if (this.tool === 'area' && !small) heard.area(box(from, event.lngLat));
+    });
+    map.on('click', (event) => {
+      if (this.tool !== 'move') return;
+      const over = this.hit(event.point);
+      if (over?.properties.point_count) {
+        const at = (over.geometry as GeoJSON.Point).coordinates as [number, number];
+        void this.source('ships').getClusterExpansionZoom(over.properties.cluster_id).then((zoom) => map.easeTo({ center: at, zoom: zoom + 0.5 }));
+      } else if (over) heard.ship(over.properties.id);
+      else {
+        heard.ship(null);
+        const [image] = map.queryRenderedFeatures(event.point, { layers: ['footprint-area'] });
+        if (image) heard.image(image.properties.id);
+      }
+    });
+  }
+
+  private hit(at: maplibregl.Point) {
+    if (!this.ready) return undefined;
+    const near: [maplibregl.PointLike, maplibregl.PointLike] = [[at.x - 4, at.y - 4], [at.x + 4, at.y + 4]];
+    return this.map.queryRenderedFeatures(near, { layers: ['ships', 'groups', 'removed'] })[0];
+  }
+
+  private draw(a: maplibregl.LngLat, b: maplibregl.LngLat) {
+    if (this.tool === 'area') this.source('drawing').setData({ type: 'Feature', properties: {}, geometry: box(a, b) });
+    else {
+      const metres = a.distanceTo(b);
+      const label = metres < 1000 ? `${metres.toFixed(0)} m` : `${(metres / 1000).toFixed(2)} km`;
+      this.source('drawing').setData({ type: 'Feature', properties: { label }, geometry: { type: 'LineString', coordinates: [a.toArray(), b.toArray()] } });
+    }
+  }
+
+  setTool(tool: Tool, area: Polygon | null) {
+    this.tool = tool;
+    this.when(() => {
+      this.map.getCanvas().style.cursor = tool === 'move' ? '' : 'crosshair';
+      this.source('drawing').setData(area ? { type: 'Feature', properties: {}, geometry: area } : EMPTY);
+    });
+  }
+
+  setLayers(layers: Layers) {
+    this.when(() => {
+      for (const [name, { on, strength }] of Object.entries(layers) as [LayerName, Layers[LayerName]][]) {
+        for (const id of LAYERS[name]) {
+          const layer = this.map.getLayer(id);
+          if (!layer) continue;
+          this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+          for (const part of { fill: ['fill'], line: ['line'], raster: ['raster'], circle: ['circle', 'circle-stroke'], symbol: ['icon', 'text'] }[layer.type as string] ?? [])
+            this.map.setPaintProperty(id, `${part}-opacity` as 'fill-opacity', strength);
+        }
+      }
+    });
+  }
+
+  setImages(images: Image[], chosen: string | null, percent: (id: string) => string) {
+    this.when(() => this.source('footprints').setData({
+      type: 'FeatureCollection',
+      features: images.map((image) => ({
+        type: 'Feature',
+        geometry: image.footprint as unknown as GeoJSON.Polygon,
+        properties: {
+          id: image.id,
+          chosen: image.id === chosen,
+          colour: STATE_COLOUR[image.state],
+          label: `${SATELLITE[image.satellite]} ${image.time_utc.slice(0, 10)}: ${STATE[image.state].name}${percent(image.id)}`,
+        },
+      })),
+    }));
+  }
+
+  /** Shows one image in full detail. */
+  setPicture(image: Image | undefined, view: string, contrast: number) {
+    this.when(() => {
+      const wanted = image && image.views.includes(view) ? `${image.id}/tiles/${view}` : '';
+      if (wanted !== this.picture) {
+        if (this.map.getLayer('picture')) this.map.removeLayer('picture');
+        if (this.map.getSource('picture')) this.map.removeSource('picture');
+        this.picture = wanted;
+        if (wanted) {
+          this.map.addSource('picture', {
+            type: 'raster', tileSize: 512, maxzoom: 15, bounds: bounds(image!),
+            tiles: [`${location.origin}/api/images/${wanted}/{z}/{x}/{y}`],
+          });
+          this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 'footprint-area');
+        }
+      }
+      if (this.map.getLayer('picture')) {
+        // From -1 to 1. The picture is brightened as well, because the sea is dark.
+        this.map.setPaintProperty('picture', 'raster-contrast', contrast / 100);
+        this.map.setPaintProperty('picture', 'raster-brightness-min', Math.max(0, contrast) / 400);
+      }
+    });
+  }
+
+  setShips(ships: Ships, chosen: string | null) {
+    this.when(() => {
+      const kept = ships.features.filter(({ properties: p }) => p!.review !== 'declined' && (!p!.removed || p!.review !== 'unreviewed'));
+      const left = ships.features.filter(({ properties: p }) => p!.review === 'declined' || (p!.removed && p!.review === 'unreviewed'));
+      this.source('ships').setData({
+        type: 'FeatureCollection',
+        features: kept.map((ship) => ({ ...ship, properties: { ...ship.properties, sign: ship.properties!.source === 'manual' ? 'manual' : ship.properties!.review === 'unreviewed' ? 'waiting' : 'accepted' } })),
+      });
+      this.source('removed').setData({ type: 'FeatureCollection', features: left });
+      this.source('chosen').setData({ type: 'FeatureCollection', features: ships.features.filter((ship) => ship.properties!.id === chosen) });
+    });
+  }
+
+  showImage(image: Image) {
+    this.when(() => this.map.fitBounds(bounds(image), { padding: 40, animate: false }));
+  }
+
+  showShip(at: [number, number]) {
+    this.when(() => this.map.easeTo({ center: at, zoom: Math.max(this.map.getZoom(), 13) }));
+  }
+
+  zoom(by: number) {
+    this.map.zoomTo(this.map.getZoom() + by);
+  }
+}
+
+const STATE_COLOUR: Record<Image['state'], string> = {
+  new: '#ffffff', queued: '#c4d2e0', running: '#56c7ff', paused: '#ffe07a', stopped: '#c9a7e8', failed: '#ff8b7b', needs_review: '#f4c59d', reviewed: '#8ff0cf',
+};
+
+function bounds(image: Image): [number, number, number, number] {
+  const ring = (image.footprint as unknown as Polygon).coordinates[0]!;
+  const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+function box(a: maplibregl.LngLat, b: maplibregl.LngLat): Polygon {
+  const [west, east] = [Math.min(a.lng, b.lng), Math.max(a.lng, b.lng)];
+  const [south, north] = [Math.min(a.lat, b.lat), Math.max(a.lat, b.lat)];
+  return { type: 'Polygon', coordinates: [[[west, north], [east, north], [east, south], [west, south], [west, north]]] };
+}
+
+/** Marks that differ in shape, not only in colour (UI-7). */
+function signs(): Record<string, ImageData> {
+  const make = (size: number, colour: string, path: (c: CanvasRenderingContext2D, r: number) => void) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size * 2;
+    const c = canvas.getContext('2d')!;
+    c.translate(size, size);
+    for (const [width, stroke] of [[9, '#0c1b2e'], [4, colour]] as const) {
+      c.lineWidth = width;
+      c.strokeStyle = stroke;
+      c.beginPath();
+      path(c, size - 6);
+      c.stroke();
+    }
+    return c.getImageData(0, 0, size * 2, size * 2);
+  };
+  return {
+    waiting: make(24, '#ffffff', (c, r) => c.rect(-r, -r, 2 * r, 2 * r)),
+    accepted: make(24, '#8ff0cf', (c, r) => c.arc(0, 0, r, 0, 7)),
+    manual: make(26, '#8ff0cf', (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); }),
+    removed: make(18, '#ffab9c', (c, r) => { c.moveTo(-r, -r); c.lineTo(r, r); c.moveTo(r, -r); c.lineTo(-r, r); }),
+    chosen: make(36, '#ff9a4d', (c, r) => {
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        c.moveTo(x * r, y * r * 0.45); c.lineTo(x * r, y * r); c.lineTo(x * r * 0.45, y * r);
+      }
+    }),
+  };
+}
