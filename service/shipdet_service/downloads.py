@@ -111,8 +111,11 @@ class Downloads:
             except Stopped:
                 if self._closing:
                     return
-                shutil.rmtree(self.folder / item.id, ignore_errors=True)
+                self._set_aside(item)
             except (JobProblem, OSError) as error:
+                if not self.internet.on:
+                    self._set_aside(item)
+                    continue
                 log.warning("%s: %s", item.id, error)
                 item.error = str(error) if isinstance(error, JobProblem) else "It could not be "
                 if not isinstance(error, JobProblem):
@@ -127,6 +130,16 @@ class Downloads:
                     (self.folder / f"{item.id}.json").unlink(missing_ok=True)
                 shutil.rmtree(self.folder / item.id, ignore_errors=True)
             self._changed()
+
+    def _set_aside(self, item: Download) -> None:
+        """After an interruption: waits for the switch, or clears what was taken off the list."""
+        with self._work:
+            waits = self._list.get(item.id) is item
+            if waits:
+                item.state = "queued"
+        if not waits:
+            shutil.rmtree(self.folder / item.id, ignore_errors=True)
+        self._changed()
 
     def _next(self) -> Download | None:
         return next((item for item in self._list.values() if item.state == "queued"), None)

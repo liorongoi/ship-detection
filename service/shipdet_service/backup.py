@@ -11,6 +11,7 @@ import re
 import shutil
 import sqlite3
 import zipfile
+import zlib
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -45,7 +46,7 @@ def make(store: Store, folder: Path, target: Path, with_images: bool) -> None:
         with closing(sqlite3.connect(store.path)) as db, closing(sqlite3.connect(copy)) as to:
             db.backup(to)
             images = db.execute("SELECT id, name, path FROM image").fetchall()
-        with zipfile.ZipFile(draft, "w") as file:
+        with zipfile.ZipFile(draft, "w", strict_timestamps=False) as file:
             file.write(copy, DATABASE, zipfile.ZIP_DEFLATED)
             for path in sorted((folder / "orthophotos").glob("[!.]*/*")):
                 file.write(path, path.relative_to(folder).as_posix())
@@ -96,6 +97,9 @@ def prepare(folder: Path, source: Path) -> None:
         raise JobProblem(str(error)) from error
     except (
         zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        RuntimeError,  # it asks for a password
         sqlite3.Error,
         OSError,
         NotImplementedError,

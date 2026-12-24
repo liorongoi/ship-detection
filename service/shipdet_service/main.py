@@ -8,19 +8,55 @@ import logging
 import os
 import socket
 import sys
+import time
 import urllib.error
 import urllib.request
 import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import FrameType
+from typing import IO
 
 import uvicorn
 
 from .app import Service, create_app
 from .security import HEADER, new_secret
 
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
+
 SESSION = "session.json"
+START_SECONDS = 60
+
+
+def _claim(folder: Path) -> IO[bytes] | None:
+    """Makes this the only app with this library until the file is closed. None if one has it."""
+    file = (folder / "app.lock").open("ab")
+    try:
+        if sys.platform == "win32":
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        file.close()
+        return None
+    return file
+
+
+def _claim_or_find(folder: Path) -> IO[bytes] | str:
+    """The claim, or the address of the app that has it, which may still be starting."""
+    end = time.monotonic() + START_SECONDS
+    while True:
+        if claim := _claim(folder):
+            return claim
+        if address := _running(folder):
+            return address
+        if time.monotonic() > end:
+            sys.exit("The app is already open but does not answer. Restart the computer.")
+        time.sleep(0.5)
 
 
 def _running(folder: Path) -> str | None:
@@ -88,14 +124,15 @@ def main() -> None:
     folder.mkdir(parents=True, exist_ok=True)
     _keep_log(folder)
 
-    if address := _running(folder):
-        print(address, flush=True)
+    claim = _claim_or_find(folder)
+    if isinstance(claim, str):
+        print(claim, flush=True)
         if not args.no_browser:
-            webbrowser.open(address)
+            webbrowser.open(claim)
         return
 
     # Bound here and handed over, so that no other program can take the port in between.
-    with socket.socket() as listener:
+    with claim, socket.socket() as listener:
         listener.bind(("127.0.0.1", args.port))
         listener.listen(64)
         port = listener.getsockname()[1]

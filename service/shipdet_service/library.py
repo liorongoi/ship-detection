@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -20,6 +21,8 @@ from .jobs import UNFINISHED, JobProblem, _earlier_image, now
 from .processes import QUIET, WORKER, inspect
 from .shapefiles import file_name, remove
 from .store import Store
+
+log = logging.getLogger(__name__)
 
 VIEWS = {"S1": ("vv", "vh")}
 OPTICAL_VIEWS = ("true", "nir")
@@ -155,6 +158,12 @@ class Library:
                 (found["checksum"], found["name"], found["satellite"]),
             ).fetchone()
             if row:
+                if not Path(row["path"]).exists() and not (copy or move):
+                    # The operator moved the files, so the image is now found here.
+                    db.execute(
+                        "UPDATE image SET path = ?, in_library = 0 WHERE id = ?",
+                        (str(path.resolve()), row["id"]),
+                    )
                 return ImportResult(path=str(path), image=self._record(db, row), already_added=True)
         number = uuid.uuid4().hex
         if copy or move:
@@ -278,7 +287,10 @@ class Library:
                 if self._closing:
                     return
                 image_id = self._waiting[0]
-            self._picture(image_id)
+            try:
+                self._picture(image_id)
+            except OSError:  # a full disk must not end the pictures of all later images
+                log.exception("picture of image %s", image_id)
             with self._work:
                 self._waiting.remove(image_id)
             self._changed()

@@ -3,6 +3,7 @@ import math
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -244,3 +245,20 @@ def test_an_unusable_orthophoto_is_refused(client, tmp_path):
         answer = client.post("/api/orthophotos", json={"path": str(tmp_path / f"{name}.tif")})
         assert answer.status_code == 409 and words in answer.json()["message"]
     assert client.get("/api/orthophotos").json() == []
+
+
+def test_two_quick_clicks_start_one_app(tmp_path):
+    command = [sys.executable, "-m", "shipdet_service.main", "--no-browser"]
+    command += ["--folder", str(tmp_path)]
+    both = [subprocess.Popen(command, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    try:
+        first, second = (app.stdout.readline() for app in both)
+        assert first == second and first.startswith("http://127.0.0.1:")
+        end = time.monotonic() + 10
+        while all(app.poll() is None for app in both) and time.monotonic() < end:
+            time.sleep(0.05)
+        assert [app.poll() for app in both].count(0) == 1
+    finally:
+        for app in both:
+            app.terminate()
+            app.communicate(timeout=20)

@@ -7,6 +7,7 @@ how a job is stopped, deleted, or paused when the worker does not answer in time
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import shutil
@@ -605,15 +606,16 @@ class JobManager:
         folder = self.folder / job_id
         if not (folder / "order.json").is_file():
             return
-        subprocess.run(  # noqa: S603
-            [*self.worker, "job", str(folder), "--finish-early"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=300,
-            check=False,
-            **QUIET,
-        )
+        with contextlib.suppress(subprocess.TimeoutExpired):  # then there is nothing to show
+            subprocess.run(  # noqa: S603
+                [*self.worker, "job", str(folder), "--finish-early"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=300,
+                check=False,
+                **QUIET,
+            )
         with self._lock, self.store.transaction() as db:
             job = db.execute(
                 """SELECT job.*, image.satellite FROM job JOIN image ON image.id = job.image_id

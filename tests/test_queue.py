@@ -265,6 +265,15 @@ def test_the_earlier_radar_image_is_found(bench, tmp_path):
     assert images[ids["2024-10-21"]].earlier_image_id is None
 
 
+def test_moved_files_are_found_again_when_added_again(bench, large_image, tmp_path):
+    [number] = bench.add(large_image)
+    moved = tmp_path / "elsewhere" / large_image.name
+    moved.parent.mkdir()
+    large_image.rename(moved)
+    assert bench.add(moved) == [number]
+    assert bench.service.library.path(number) == moved.resolve()
+
+
 def test_low_disk_space_is_said(bench, large_image, monkeypatch):
     monkeypatch.setattr(jobs_module, "LEAST_FREE_BYTES", 10**18)
     [image] = bench.add(large_image)
@@ -381,6 +390,13 @@ def test_a_false_backup_is_refused(bench, tmp_path):
             backup.prepare(bench.folder, path)
     with zipfile.ZipFile(path, "w") as file:
         file.writestr("project.db", "not a database at all" * 100)
+    with pytest.raises(JobProblem):
+        backup.prepare(bench.folder, path)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as file:
+        file.writestr("project.db", bytes(range(256)) * 100)
+    damaged = bytearray(path.read_bytes())
+    damaged[42:60] = b"\xff" * 18
+    path.write_bytes(damaged)
     with pytest.raises(JobProblem):
         backup.prepare(bench.folder, path)
     assert not [p for p in bench.folder.iterdir() if p.name.startswith(".restore")]

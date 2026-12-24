@@ -153,6 +153,30 @@ def test_download_goes_on_after_the_app_was_closed(tmp_path, monkeypatch):
     assert not any(url.endswith("0.jp2") for url, _ in provider.asked)
 
 
+def test_download_waits_while_the_internet_is_switched_off(tmp_path):
+    provider = online(tmp_path)
+    ask = provider.open
+
+    def then_off(url, *more, **named):
+        if url.endswith("1.jp2") and provider.on:
+            provider.switch(False)
+        return ask(url, *more, **named)
+
+    provider.open = then_off
+    seen = []
+
+    def until(downloads):
+        items = downloads.all()
+        if not provider.on and items and items[0].state == "queued":
+            seen.append("waits")
+            provider.open = ask
+            provider.switch(True)
+        return not items
+
+    [product], _ = run(tmp_path, provider, until)
+    assert seen and len(product) == 3
+
+
 def test_failed_download_says_why_and_can_be_removed(tmp_path, monkeypatch):
     provider = online(tmp_path)
 
