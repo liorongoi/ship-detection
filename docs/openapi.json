@@ -564,6 +564,78 @@
         }
       }
     },
+    "/api/processor": {
+      "put": {
+        "summary": "Limit Processor",
+        "description": "How much of the processor a job may use (PER-12).",
+        "operationId": "limit_processor_api_processor_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessorLimit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/online": {
       "put": {
         "summary": "Switch Online",
@@ -4530,6 +4602,21 @@
             "title": "Footprint",
             "description": "GeoJSON polygon"
           },
+          "orbit_direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ASCENDING",
+                  "DESCENDING"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orbit Direction"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -5124,6 +5211,25 @@
         ],
         "title": "Problem"
       },
+      "ProcessorLimit": {
+        "properties": {
+          "share": {
+            "type": "string",
+            "enum": [
+              "all",
+              "half",
+              "quarter"
+            ],
+            "title": "Share"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "share"
+        ],
+        "title": "ProcessorLimit"
+      },
       "RestoreRequest": {
         "properties": {
           "path": {
@@ -5578,6 +5684,20 @@
             "type": "string",
             "title": "Folder"
           },
+          "processor": {
+            "type": "string",
+            "enum": [
+              "all",
+              "half",
+              "quarter"
+            ],
+            "title": "Processor"
+          },
+          "graphics_card": {
+            "type": "string",
+            "title": "Graphics Card",
+            "description": "What the self-test found, or empty before it ran"
+          },
           "extra_shapefiles": {
             "type": "boolean",
             "title": "Extra Shapefiles",
@@ -5605,6 +5725,8 @@
           "can_go_online",
           "free_disk_gb",
           "folder",
+          "processor",
+          "graphics_card",
           "extra_shapefiles",
           "self_test",
           "packages"

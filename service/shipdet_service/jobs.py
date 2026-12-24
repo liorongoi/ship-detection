@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -22,6 +23,7 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 
+import psutil
 from shipdet_contracts.api import Job, JobAction, JobRequest, JobState
 from shipdet_worker.area import inside
 from shipdet_worker.descriptions import describe
@@ -33,6 +35,7 @@ from .shapefiles import ShapefileWriter
 from .store import Store
 
 log = logging.getLogger("shipdet.jobs")
+SHARES = {"half": 2, "quarter": 4}  # of the cores
 UNFINISHED = ("queued", "running", "paused")
 PAUSE_SECONDS = 8.0  # the promise is 10 (JOB-4)
 SAVE_SECONDS = 5.0
@@ -104,7 +107,7 @@ class JobManager:
     ) -> None:
         self.store, self.folder, self.models, self.area = store, folder, models, area
         self.shapefiles, self.worker = shapefiles, tuple(worker)
-        self.threads: int | None = None
+        self._share = folder.parent / "processor"  # holds the limit; no file means no limit
         self.allow_gpu = True
         self._changed = changed
         self._lock = threading.RLock()
@@ -140,6 +143,26 @@ class JobManager:
             self._thread.join(timeout=PAUSE_SECONDS + 5)
 
     # ---- what the operator asks ----
+
+    @property
+    def processor(self) -> str:
+        try:
+            share = self._share.read_text("ascii")
+        except (OSError, UnicodeDecodeError):
+            return "all"
+        return share if share in SHARES else "all"
+
+    @property
+    def threads(self) -> int | None:
+        """How many cores a job may use. None: as many as help (PER-12)."""
+        if self.processor == "all":
+            return None
+        cores = psutil.cpu_count(logical=False) or os.cpu_count() or 2
+        return max(1, cores // SHARES[self.processor])
+
+    def limit_processor(self, share: str) -> None:
+        """Counts for jobs that begin or are resumed from now on."""
+        self._share.write_text(share, "ascii")
 
     def jobs(self) -> list[Job]:
         with self._lock:
@@ -212,7 +235,6 @@ class JobManager:
         settings = {
             "area": ring,
             "cutoff": about.score_cutoff,
-            "threads": self.threads,
             "allow_gpu": self.allow_gpu,
         }
         db.execute(
@@ -426,6 +448,7 @@ class JobManager:
             "earlier": job["earlier_path"],
             "land": str(land) if (land / "blocks.json").is_file() else None,
             **settings,
+            "threads": self.threads,
         }
         path = folder / "order.json"
         if path.is_file():

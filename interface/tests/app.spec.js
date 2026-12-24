@@ -169,6 +169,19 @@ test('job buttons ask for the right step, and only when they apply', async ({ pa
   await expect.poll(() => service.asked.at(-1)).toBe('DELETE jobs/job-image16');
 });
 
+test('another earlier radar image is chosen for the next run', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const [image, older] = [service.data.images[12], service.data.images[4]];
+  const row = page.locator(`.item button[title="${image.name}"]`);
+  while (!(await row.count())) await page.click('text=Next ›');
+  await row.click();
+  await page.selectOption('[aria-label="Earlier image"]', older.id);
+  await page.locator('.item[aria-selected=true] input').check();
+  await page.click('text=Find ships in 1 image');
+  await expect.poll(() => service.asked.at(-1)).toBe(`POST jobs {"image_ids":["${image.id}"],"area":null,"earlier_image_ids":{"${image.id}":"${older.id}"}}`);
+});
+
 test('a change in the service shows without a reload, and a lost service is said', async ({ page }) => {
   await page.goto(service.address);
   await expect(page.locator('.item').first()).toContainText('41%');

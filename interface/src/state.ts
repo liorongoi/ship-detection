@@ -21,6 +21,9 @@ export interface App {
   ticked: Set<string>;
   area: Polygon | null;
   copy: boolean;
+  /** Sentinel-1 images to the earlier image that the operator chose for them (DET-5). */
+  earlier: Record<string, string>;
+  setEarlier: (imageId: string, earlierId: string) => void;
   search: Search;
   setSearch: (change: Partial<Search>) => void;
   theme: Theme;

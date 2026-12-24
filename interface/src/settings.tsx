@@ -105,8 +105,10 @@ export function Settings() {
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Reading…' : 'Restore'}</button>
         </Line>
         <Line name="Library" about={status.folder}><b>{status.free_disk_gb.toLocaleString('en')} GB free</b></Line>
-        <Line name="Installed" about="Ship detectors, one for each satellite, and the coastline, which removes detections on land">
-          <b>{[...packages.models.map((s) => SATELLITE[s]), packages.coastline && 'coastline'].filter(Boolean).join(', ') || 'Nothing'}</b>
+        <Line name="Processor" about={status.graphics_card || 'Less for ship finding leaves more for your other programs'}>
+          <select aria-label="Processor" title="Counts for jobs that begin or are resumed from now on" value={status.processor} onChange={(e) => app.attempt(() => api.limitProcessor(e.target.value as typeof status.processor))}>
+            <option value="all">Use all of it</option><option value="half">Use half</option><option value="quarter">Use a quarter</option>
+          </select>
         </Line>
         <Line name="Self-test" about="Finds the ships in test images and compares. The log for support holds no images">
           <b>{TEST[status.self_test]}</b>
@@ -123,7 +125,7 @@ export function Settings() {
               <option value="off">Air-gapped</option><option value="on">Online</option>
             </select>
           : <b>Not in this installation</b>}</Line>
-        <Line name="Version" about="Map data: ESA WorldCover 2021, Natural Earth, Satlas (Allen Institute for AI)"><b>{status.version}</b></Line>
+        <Line name="Version" about={`${packages.models.length ? `Finds ships in ${packages.models.map((s) => SATELLITE[s]).join(', ')} images` : 'No detector is installed'}. ${packages.coastline ? 'With coastline' : 'The coastline is missing, so detections on land stay'}`}><b>{status.version}</b></Line>
         <Line name="Close the app" about="Closing only the browser window lets a job go on">
           <button onClick={() => app.confirm({
             title: 'Close the app?',

@@ -274,6 +274,25 @@ def test_moved_files_are_found_again_when_added_again(bench, large_image, tmp_pa
     assert bench.service.library.path(number) == moved.resolve()
 
 
+def test_the_processor_limit_reaches_the_worker_and_is_kept(bench, large_image, monkeypatch):
+    monkeypatch.setattr("psutil.cpu_count", lambda logical=True: 8)
+    jobs = bench.service.jobs
+    assert jobs.processor == "all" and jobs.threads is None
+    [job] = bench.begin(*bench.add(large_image))
+    bench.under_way(job)
+    jobs.act(job, JobAction.PAUSE)
+    bench.until(job, "paused")
+    jobs.limit_processor("quarter")
+    jobs.act(job, JobAction.RESUME)  # the limit counts for work that was already begun, too
+    bench.under_way(job)
+    order = json.loads((bench.folder / "jobs" / job / "order.json").read_text())
+    assert order["threads"] == 2
+    bench.until(job, "done")
+    bench.service.close()
+    bench.open()
+    assert bench.service.jobs.processor == "quarter"
+
+
 def test_low_disk_space_is_said(bench, large_image, monkeypatch):
     monkeypatch.setattr(jobs_module, "LEAST_FREE_BYTES", 10**18)
     [image] = bench.add(large_image)

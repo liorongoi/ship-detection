@@ -128,7 +128,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
   const start = async () => {
     const ids = [...app.ticked];
-    if (await app.attempt(() => api.startJobs(ids, app.area))) {
+    if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier))) {
       app.say(`${many(ids.length, 'image')} added to the queue.`);
       app.tick(ids, false);
     }
@@ -237,6 +237,8 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   const earlier = app.images.find((i) => i.id === (job ? job.earlier_image_id : image.earlier_image_id));
+  const active = !!job && ['running', 'queued', 'paused'].includes(job.state);
+  const older = app.images.filter((i) => i.satellite === 'S1' && i.orbit_direction === image.orbit_direction && i.time_utc < image.time_utc);
   const locked = app.now.locked_shapefiles.includes(image.name);
   const remove = () => app.confirm({
     title: 'Remove this image?',
@@ -251,6 +253,14 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       {image.satellite === 'S1' && (
         <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
       )}
+      {image.satellite === 'S1' && !active && older.length > 0 && (
+        <label className="soft">For the next run
+          <select aria-label="Earlier image" value={app.earlier[image.id] ?? image.earlier_image_id ?? ''} onChange={(e) => app.setEarlier(image.id, e.target.value)}>
+            {!image.earlier_image_id && !app.earlier[image.id] && <option value="">no earlier image</option>}
+            {older.map((i) => <option key={i.id} value={i.id}>compare with {time(i.time_utc)}</option>)}
+          </select>
+        </label>
+      )}
       {image.hidden && image.hidden.share >= 0.005 && <span className="soft">Clouds hide {Math.round(image.hidden.share * 100)}% of this image. Ships there cannot be seen.</span>}
       {image.ais_missed > 0 && <span className="row"><span className="soft">{many(image.ais_missed, 'AIS ship')} not detected</span><button onClick={missed}>Show</button></span>}
       {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
@@ -258,7 +268,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}
       {!image.views.length && <span className="soft">The picture for the map is being made.</span>}
       <div className="row wrap"><JobButtons image={image} />
-        <button className="bad" disabled={!!job && ['running', 'queued', 'paused'].includes(job.state)} onClick={remove}>Remove image</button></div>
+        <button className="bad" disabled={active} onClick={remove}>Remove image</button></div>
     </div>
   );
 }

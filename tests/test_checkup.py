@@ -78,3 +78,10 @@ def test_the_support_file_names_no_image(make, tmp_path):
         assert file.read("app.log") == b"a fault"
         jobs = file.read("jobs.csv").decode()
     assert "failed" in jobs and "No memory left" in jobs and "SECRET" not in jobs
+
+
+def test_the_card_that_was_found_is_told(make, tmp_path):
+    checkup = make("")
+    assert checkup.card == ""
+    (tmp_path / REPORT).write_text("NVIDIA graphics card      Using the graphics card RTX.\nmore\n")
+    assert checkup.card == "Using the graphics card RTX."

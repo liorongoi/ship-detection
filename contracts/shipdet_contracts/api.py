@@ -67,12 +67,17 @@ class Coverage(Record):
     models: list[Satellite] = Field(description="Satellites whose detector is installed")
 
 
+ProcessorShare = Literal["all", "half", "quarter"]
+
+
 class Status(Record):
     version: str
     air_gapped: bool
     can_go_online: bool = Field(description="Whether the operator may switch the internet on")
     free_disk_gb: float
     folder: str
+    processor: ProcessorShare
+    graphics_card: str = Field(description="What the self-test found, or empty before it ran")
     extra_shapefiles: bool = Field(description="Whether outlines and wakes get files too")
     self_test: Literal["none", "running", "passed", "failed"]
     packages: Coverage
@@ -92,6 +97,7 @@ class Image(Record):
     product_type: str
     time_utc: datetime
     footprint: dict[str, Any] = Field(description="GeoJSON polygon")
+    orbit_direction: Literal["ASCENDING", "DESCENDING"] | None = None
     state: Literal[
         "new", "queued", "running", "paused", "stopped", "failed", "needs_review", "reviewed"
     ]
@@ -287,6 +293,10 @@ class Download(Record):
 
 class Switch(Record):
     on: bool
+
+
+class ProcessorLimit(Record):
+    share: ProcessorShare
 
 
 class Now(Record):

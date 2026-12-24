@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 import subprocess
 import threading
 import zipfile
@@ -52,6 +53,16 @@ class Checkup:
         if f"version {version('ship-detection')}\n" not in text:
             return "none"
         return "passed" if PASSED in text else "failed"
+
+    @property
+    def card(self) -> str:
+        """Why the NVIDIA card is or is not used, as the last test found it (ENV-5)."""
+        try:
+            text = (self.folder / REPORT).read_text("utf-8", "replace")
+        except OSError:
+            return ""
+        found = re.search(r"^NVIDIA graphics card +(.+)$", text, re.MULTILINE)
+        return found[1] if found else ""
 
     def start(self) -> None:
         """Tests a new installation once, without being asked."""

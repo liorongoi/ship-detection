@@ -25,6 +25,7 @@ function Whole() {
   const [area, setArea] = useState<Polygon | null>(null);
   const [copy, setCopy] = useKept<'yes' | 'no'>('copy', 'no');
   const [theme, setTheme] = useKept<Theme>('theme', 'system');
+  const [earlier, setEarlier] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [adding, setAdding] = useState<{ dropped: Dropped[] | null } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -53,6 +54,7 @@ function Whole() {
     if (!live.images.length) return;
     setTicked((old) => ([...old].every((id) => known.has(id)) ? old : new Set([...old].filter((id) => known.has(id)))));
     setImage((old) => (old && !known.has(old) ? null : old));
+    setEarlier((old) => (Object.entries(old).every((pair) => pair.every((id) => known.has(id))) ? old : Object.fromEntries(Object.entries(old).filter((pair) => pair.every((id) => known.has(id))))));
   }, [live.images]);
 
   const attempt = async (step: () => Promise<unknown>) => {
@@ -65,11 +67,12 @@ function Whole() {
     }
   };
   const app: App = {
-    ...live, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes',
+    ...live, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
     go, setShip, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
+    setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
     show: (id, ship) => { setImage(id); setShip(ship ?? null); go('map'); },
     tick: (ids, on) => setTicked((old) => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }),

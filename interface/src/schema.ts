@@ -175,6 +175,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/processor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Limit Processor
+         * @description How much of the processor a job may use (PER-12).
+         */
+        put: operations["limit_processor_api_processor_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online": {
         parameters: {
             query?: never;
@@ -1118,6 +1138,8 @@ export interface components {
             footprint: {
                 [key: string]: unknown;
             };
+            /** Orbit Direction */
+            orbit_direction?: ("ASCENDING" | "DESCENDING") | null;
             /**
              * State
              * @enum {string}
@@ -1370,6 +1392,14 @@ export interface components {
             /** Details */
             details?: string | null;
         };
+        /** ProcessorLimit */
+        ProcessorLimit: {
+            /**
+             * Share
+             * @enum {string}
+             */
+            share: "all" | "half" | "quarter";
+        };
         /** RestoreRequest */
         RestoreRequest: {
             /** Path */
@@ -1503,6 +1533,16 @@ export interface components {
             free_disk_gb: number;
             /** Folder */
             folder: string;
+            /**
+             * Processor
+             * @enum {string}
+             */
+            processor: "all" | "half" | "quarter";
+            /**
+             * Graphics Card
+             * @description What the self-test found, or empty before it ran
+             */
+            graphics_card: string;
             /**
              * Extra Shapefiles
              * @description Whether outlines and wakes get files too
@@ -2032,6 +2072,73 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Switch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    limit_processor_api_processor_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessorLimit"];
             };
         };
         responses: {

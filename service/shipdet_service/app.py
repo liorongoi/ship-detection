@@ -44,6 +44,7 @@ from shipdet_contracts.api import (
     Orthophoto,
     OrthophotoRequest,
     Problem,
+    ProcessorLimit,
     RestoreRequest,
     SearchRequest,
     Ship,
@@ -212,6 +213,8 @@ def create_app(
             folder=str(service.folder),
             extra_shapefiles=service.shapefiles.extra,
             self_test=service.checkup.state,
+            graphics_card=service.checkup.card,
+            processor=service.jobs.processor,
             packages=service.coverage(),
         )
 
@@ -271,6 +274,12 @@ def create_app(
     def switch_extra_shapefiles(change: Switch) -> None:
         """Files with the outlines and the wakes, beside each shapefile (OUT-8)."""
         service.shapefiles.switch_extra(change.on)
+        service.library_changed()
+
+    @app.put("/api/processor", status_code=204, responses=problems)
+    def limit_processor(change: ProcessorLimit) -> None:
+        """How much of the processor a job may use (PER-12)."""
+        jobs.limit_processor(change.share)
         service.library_changed()
 
     # ---- the internet ----

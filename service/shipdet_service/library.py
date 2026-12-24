@@ -120,6 +120,7 @@ class Library:
             product_type=row["product_type"],
             time_utc=row["time_utc"],
             footprint=json.loads(row["footprint"]),
+            orbit_direction=row["orbit_direction"],
             state=state,
             ships=row["ships"],
             to_review=row["to_review"],

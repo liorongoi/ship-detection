@@ -11,7 +11,7 @@ export function JobButtons({ image }: { image: Image }) {
   const start = () => {
     if (state === 'paused') return change('resume');
     if (state === 'failed' || state === 'stopped') return change('retry');
-    return app.attempt(() => api.startJobs([image.id], null));
+    return app.attempt(() => api.startJobs([image.id], null, app.earlier));
   };
   const remove = () =>
     app.confirm({
