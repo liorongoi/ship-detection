@@ -69,6 +69,12 @@ only 26 %, because every ship then looks like a fixed object.
 On a processor, OpenVINO does the heavy part. On the self-test images it gives the same 47 and 22
 ships as PyTorch, within 0.005 pixels and 0.0003 in score.
 
+Where there are Intel graphics, those do the heavy part instead, at the same precision (f32). On one
+laptop (Core i7-1255U, Iris Xe) that took 0.48 s a tile in place of 1.97 s, with the same 22 ships.
+Every time a model is loaded, the app first compares both on a made-up tile, and stays with the
+processor if they differ by more than 0.01 or the driver fails. Half precision (f16) was faster
+still, but changed the numbers by up to 0.5, so it is not used.
+
 Radar tiles without a single bright spot are skipped. None of the 1142
 detections in the 80 areas, with and without an earlier image, was in a skipped tile.
 

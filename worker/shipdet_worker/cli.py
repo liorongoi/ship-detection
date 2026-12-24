@@ -30,7 +30,11 @@ def _detect(args: argparse.Namespace) -> None:
         )
     choice = choose_device(allow_gpu=not args.cpu)
     print(choice.reason, file=sys.stderr)
-    detector = load_detector(product.satellite, args.models, choice.device, args.threads)
+    detector = load_detector(
+        product.satellite, args.models, choice.device, args.threads, allow_graphics=not args.cpu
+    )
+    if detector.fast and detector.fast.on_graphics:
+        print("The Intel graphics do the heavy part.", file=sys.stderr)
     with open_scene(product, earlier) as scene:
         run = detect(
             scene,
@@ -85,13 +89,13 @@ def main() -> int:
     command.add_argument("--cutoff", type=float)
     command.add_argument("--batch-size", type=int, default=2)
     command.add_argument("--threads", type=int, help="limit on processor use")
-    command.add_argument("--cpu", action="store_true", help="do not use the graphics card")
+    command.add_argument("--cpu", action="store_true", help="use only the processor")
     command.set_defaults(run=_detect)
 
     command = commands.add_parser("selftest", help="check results, speed and memory here")
     command.add_argument("--models", type=Path, required=True)
     command.add_argument("--report", type=Path, help="also save the result as a text file")
-    command.add_argument("--cpu", action="store_true", help="do not use the graphics card")
+    command.add_argument("--cpu", action="store_true", help="use only the processor")
     command.set_defaults(run=_selftest)
 
     args = parser.parse_args()

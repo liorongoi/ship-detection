@@ -26,7 +26,7 @@ from shipdet_contracts.detector import (
 from torch import Tensor
 from torch.nn.functional import avg_pool2d
 
-from .fast_cpu import FastFeatures
+from .fast import FastFeatures
 from .nets import ShipClassifier, ShipNet
 from .scenes import Pixels
 
@@ -145,7 +145,7 @@ def load_weights(folder: Path, file: WeightsFile) -> dict[str, Tensor]:
 
 class SkylightDetector:
     description: DetectorDescription
-    # Set when OpenVINO does the heavy part, which it can only do on the processor.
+    # Set when OpenVINO does the heavy part, on the processor or on Intel graphics.
     fast: FastFeatures | None = None
 
     def __init__(self, net: ShipNet, models: Path, device: torch.device) -> None:
@@ -160,14 +160,21 @@ class SkylightDetector:
         """A quick look that saves running the model on tiles that cannot hold a ship."""
         return True
 
-    def speed_up(self, models: Path, threads: int | None = None) -> None:
+    def speed_up(self, models: Path, threads: int | None, allow_graphics: bool) -> None:
         """Hands the heavy part to OpenVINO if its weights are in the model package."""
         name = self.description.name
         weights = FAST_WEIGHTS[name]
         if not (models / weights.name).is_file():
             return
         network = files(__package__).joinpath("networks", f"{name}.xml.gz").read_bytes()
-        self.fast = FastFeatures(gzip.decompress(network), read_approved(models, weights), threads)
+        side = self.description.tile_size
+        self.fast = FastFeatures(
+            gzip.decompress(network),
+            read_approved(models, weights),
+            (self.net.dates * self.net.channels, side, side),
+            threads,
+            allow_graphics,
+        )
         # PyTorch waits for all its threads, so with one for every core it stalls for
         # seconds whenever another thread, such as the one reading the image, needs a core.
         half = max(1, (psutil.cpu_count(logical=False) or 2) // 2)
@@ -267,6 +274,7 @@ def load_detector(
     device: torch.device,
     threads: int | None = None,
     fast: bool = True,
+    allow_graphics: bool = True,
 ) -> SkylightDetector:
     detector: SkylightDetector
     if satellite == Satellite.SENTINEL_1:
@@ -276,5 +284,5 @@ def load_detector(
     else:
         detector = LandsatDetector(models, device)
     if fast and device.type == "cpu":
-        detector.speed_up(models, threads)
+        detector.speed_up(models, threads, allow_graphics)
     return detector

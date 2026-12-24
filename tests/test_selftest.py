@@ -45,7 +45,7 @@ class Stub:
 
 def test_report_names_failures_and_no_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(selftest, "SECONDS_PER_SIZE", 0)
-    monkeypatch.setattr(selftest, "load_detector", lambda *_: Stub())
+    monkeypatch.setattr(selftest, "load_detector", lambda *_, **__: Stub())
     pixels = np.zeros((2, 8, 8), np.uint16)
     for about in DESCRIPTIONS[:2]:
         np.savez(tmp_path / f"sample-{about.name}.npz", pixels=pixels, ships=EXPECTED)

@@ -119,11 +119,14 @@ def _check_model(
     about: DetectorDescription,
     models: Path,
     device: torch.device,
+    allow_graphics: bool,
     say: Callable[[str], None],
 ) -> bool:
     try:
         sample = load_sample(models / f"sample-{about.name}.npz")
-        detector = load_detector(Satellite(about.satellites[0]), models, device)
+        detector = load_detector(
+            Satellite(about.satellites[0]), models, device, allow_graphics=allow_graphics
+        )
     except (ModelError, SampleError) as error:
         say(f"  FAILED  {error}")
         return False
@@ -134,7 +137,11 @@ def _check_model(
     else:
         say(f"  Passed  found the same {len(sample.ships)} ships as the reference")
     if device.type == "cpu":
-        say(f"  Calculated with {'OpenVINO' if detector.fast else 'PyTorch, the slow way'}")
+        if detector.fast is None:
+            say("  Calculated with PyTorch, the slow way")
+        else:
+            where = "Intel graphics" if detector.fast.on_graphics else "the processor"
+            say(f"  Calculated with OpenVINO on {where}")
 
     best = 0.0
     for size in (1, 2, 4, 8, 16) if device.type == "cuda" else (1, 2):
@@ -183,9 +190,9 @@ def run(
     for device in devices:
         for about in DESCRIPTIONS:
             say("")
-            where = "graphics card" if device.type == "cuda" else "processor"
-            say(f"{about.name} {about.version} on the {where}")
-            passed = _check_model(about, models, device, say) and passed
+            where = "on the graphics card" if device.type == "cuda" else "without NVIDIA"
+            say(f"{about.name} {about.version} {where}")
+            passed = _check_model(about, models, device, allow_gpu, say) and passed
             if device.type == "cuda":
                 torch.cuda.empty_cache()
     say("")
