@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 
 from shipdet_contracts.api import Job, JobAction, JobRequest, JobState
@@ -674,26 +675,26 @@ def _earlier_image(db: sqlite3.Connection, image: sqlite3.Row, chosen: str | Non
                 "The earlier image must be an older Sentinel-1 image with the same orbit direction."
             )
         return chosen
-    best = None
+    ages = []
     for row in db.execute(
-        "SELECT * FROM image WHERE satellite = ? AND orbit_direction = ? AND id <> ?",
-        (image["satellite"], image["orbit_direction"], image["id"]),
+        """SELECT id, time_utc, footprint FROM image
+            WHERE satellite = ? AND orbit_direction = ? AND id <> ? AND time_utc < ?""",
+        (image["satellite"], image["orbit_direction"], image["id"], image["time_utc"]),
     ):
         age = (taken - datetime.fromisoformat(row["time_utc"])).total_seconds() / 86400
-        if not wanted.newest_days <= age <= wanted.oldest_days:
-            continue
-        if _shared(json.loads(image["footprint"]), json.loads(row["footprint"])) < 0.9:
-            continue
-        distance = abs(age - wanted.ideal_age_days)
-        if best is None or distance < best[0]:
-            best = (distance, row["id"])
-    return best[1] if best else None
+        if wanted.newest_days <= age <= wanted.oldest_days:
+            ages.append((abs(age - wanted.ideal_age_days), row["id"], row["footprint"]))
+    for _, number, footprint in sorted(ages):
+        if _shared(image["footprint"], footprint) >= 0.9:
+            return number
+    return None
 
 
-def _shared(footprint: dict, other: dict) -> float:
+@lru_cache(maxsize=4096)
+def _shared(footprint: str, other: str) -> float:
     """The part of a four-cornered footprint that another one covers, from 100 test points."""
-    a, b, c, d = footprint["coordinates"][0][:4]
-    ring = [tuple(p) for p in other["coordinates"][0]]
+    a, b, c, d = json.loads(footprint)["coordinates"][0][:4]
+    ring = [tuple(p) for p in json.loads(other)["coordinates"][0]]
     hits = 0
     for i in range(10):
         for j in range(10):

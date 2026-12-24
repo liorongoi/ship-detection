@@ -45,6 +45,8 @@ CREATE TABLE job (
     finished_utc     TEXT
 ) STRICT;
 CREATE INDEX job_queue ON job (state, position);
+CREATE INDEX job_image ON job (image_id);
+CREATE INDEX job_earlier ON job (earlier_image_id);
 
 CREATE TABLE detection (
     number        INTEGER PRIMARY KEY,               -- links to the location index
@@ -78,6 +80,7 @@ CREATE TABLE detection (
     CHECK ((source = 'manual') = (score IS NULL))
 ) STRICT;
 CREATE INDEX detection_image ON detection (image_id, review);
+CREATE INDEX detection_job ON detection (job_id, filter_reason);
 
 -- Finds the ships in view of the map without reading all of them.
 CREATE VIRTUAL TABLE detection_place USING rtree (number, min_lon, max_lon, min_lat, max_lat);
@@ -112,6 +115,8 @@ CREATE TABLE wake (
     line         TEXT NOT NULL,                      -- GeoJSON line, from the ship backwards
     confidence   REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1)
 ) STRICT;
+CREATE INDEX wake_image ON wake (image_id);
+CREATE INDEX wake_ship ON wake (detection_id);
 
 CREATE TABLE ais_layer (
     id             TEXT PRIMARY KEY,
@@ -179,4 +184,4 @@ CREATE TRIGGER decision_is_kept BEFORE DELETE ON decision BEGIN
     SELECT RAISE(ABORT, 'the decision log cannot be changed');
 END;
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

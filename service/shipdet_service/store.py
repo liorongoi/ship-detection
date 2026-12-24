@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path
 
-VERSION = 4
+VERSION = 5
 # What brings a library of an earlier version up to date, one step at a time (DAT-4).
 STEPS = {
     1: """
@@ -53,6 +53,14 @@ STEPS = {
             rejected_as TEXT,
             PRIMARY KEY (image_id, mmsi)
         ) STRICT;
+    """,
+    # Without these, every new image takes longer than the one before.
+    4: """
+        CREATE INDEX IF NOT EXISTS job_image ON job (image_id);
+        CREATE INDEX IF NOT EXISTS job_earlier ON job (earlier_image_id);
+        CREATE INDEX IF NOT EXISTS detection_job ON detection (job_id, filter_reason);
+        CREATE INDEX IF NOT EXISTS wake_image ON wake (image_id);
+        CREATE INDEX IF NOT EXISTS wake_ship ON wake (detection_id);
     """,
 }
 
