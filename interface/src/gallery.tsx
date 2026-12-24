@@ -38,7 +38,7 @@ export function Gallery() {
       const p = f.properties!;
       return (view.show === 'all' || state(f) === view.show)
         && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where)
-        && (!view.flag || p.flags.split(';').includes(view.flag) || `ais ${p.ais}` === view.flag);
+        && (!view.flag || p.flags.split(';').includes(view.flag) || p.motion === view.flag || `ais ${p.ais}` === view.flag);
     })
     .sort(ORDER[view.sort]), [app.ships, view, images]);
   const flags = useMemo(() => [...new Set(app.ships.features.flatMap((f) => (f.properties!.flags as string).split(';')))].filter(Boolean), [app.ships]);
@@ -100,6 +100,8 @@ export function Gallery() {
         </select>
         <select className="short" aria-label="Notes" value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
           <option value="">Any note</option>
+          <option value="moving">moving</option>
+          <option value="standing">standing</option>
           {flags.map((f) => <option key={f} value={f}>{FLAG[f] ?? f}</option>)}
           {app.aisLayers.length > 0 && Object.entries(AIS).map(([id, name]) => <option key={id} value={`ais ${id}`}>AIS: {name}</option>)}
         </select>

@@ -128,3 +128,29 @@ def test_file_names():
     assert file_name(long) == long
     assert file_name("../..\\evil:name?") == "evil_name"
     assert file_name("...") == "image"
+
+
+def test_outlines_and_wakes_are_optional(writer):
+    add_ship(writer)
+    with writer.store.transaction() as db:
+        db.execute(
+            """UPDATE detection
+                  SET motion = 'moving', length_m = 100, width_m = 20, heading_deg = 90"""
+        )
+        line = '{"type": "LineString", "coordinates": [[50, 15], [49.99, 15]]}'
+        db.execute("INSERT INTO wake VALUES ('w', 'i', 'd', ?, 0.8)", (line,))
+    writer.write_due()
+    assert not list(writer.output.glob("n_*"))
+    writer.switch_extra(True)
+    writer.write_due()
+    with shapefile.Reader(str(writer.output / "n_outline")) as outlines:
+        assert outlines.record(0)["WAKE"] == "yes"
+        west, south, east, north = outlines.shape(0).bbox
+    assert 111_320 * (north - south) == pytest.approx(20, abs=0.1)
+    assert 107_526 * (east - west) == pytest.approx(100, abs=0.1)  # a degree at 15 north
+    with shapefile.Reader(str(writer.output / "n_wake")) as wakes:
+        assert (wakes.record(0)["DET_ID"], wakes.record(0)["CONFID"]) == ("d", 0.8)
+        assert wakes.shape(0).points == [(50, 15), (49.99, 15)]
+    writer.switch_extra(False)
+    writer.write_due()
+    assert not list(writer.output.glob("n_*")) and count(writer.output) == 1

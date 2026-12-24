@@ -171,7 +171,7 @@ class Ships:
             rows = db.execute(
                 """SELECT line, wake.confidence, detection_id FROM wake
                      JOIN detection d ON d.id = detection_id
-                    WHERE d.review <> 'declined'
+                    WHERE d.review <> 'declined' AND d.motion = 'moving'
                       AND (d.filter_reason IS NULL OR d.review <> 'unreviewed')"""
             ).fetchall()
         return {

@@ -64,6 +64,7 @@ export const api = {
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
   setOnline: (on: boolean) => call<void>('PUT', 'online', { on }),
+  setExtraShapefiles: (on: boolean) => call<void>('PUT', 'extra-shapefiles', { on }),
   search: (request: SearchRequest) => call<FoundImage[]>('POST', 'search', request),
   earlier: (id: string) => call<FoundImage | null>('GET', `search/${id}/earlier`),
   download: (ids: string[]) => call<void>('POST', 'downloads', { ids }),

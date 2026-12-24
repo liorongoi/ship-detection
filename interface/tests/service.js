@@ -104,7 +104,7 @@ export async function serve(data = records()) {
         ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, extra_shapefiles: false, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);

@@ -41,7 +41,6 @@ from shipdet_contracts.api import (
     LoadedArea,
     NewShip,
     Now,
-    Online,
     Orthophoto,
     OrthophotoRequest,
     Problem,
@@ -50,6 +49,7 @@ from shipdet_contracts.api import (
     Ship,
     ShipChange,
     Status,
+    Switch,
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
@@ -205,6 +205,7 @@ def create_app(
             can_go_online=not service.internet.locked,
             free_disk_gb=round(shutil.disk_usage(service.folder).free / 1e9, 1),
             folder=str(service.folder),
+            extra_shapefiles=service.shapefiles.extra,
             packages=service.coverage(),
         )
 
@@ -250,10 +251,16 @@ def create_app(
         """Gets a backup ready. It takes the place of this library at the next start."""
         backup.prepare(service.folder, Path(request.path))
 
+    @app.put("/api/extra-shapefiles", status_code=204, responses=problems)
+    def switch_extra_shapefiles(change: Switch) -> None:
+        """Files with the outlines and the wakes, beside each shapefile (OUT-8)."""
+        service.shapefiles.switch_extra(change.on)
+        service.library_changed()
+
     # ---- the internet ----
 
     @app.put("/api/online", status_code=204, responses=problems)
-    def switch_online(change: Online) -> None:
+    def switch_online(change: Switch) -> None:
         """The one switch between online and air-gapped (SEC-2)."""
         service.internet.switch(change.on)
         service.library_changed()

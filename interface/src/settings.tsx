@@ -68,6 +68,9 @@ export function Settings() {
         <Line name="Copy chosen images into the library" about="Otherwise they stay in their own folder. Originals are never changed">
           <input type="checkbox" aria-label="Copy chosen images" checked={app.copy} onChange={(e) => app.setCopy(e.target.checked)} />
         </Line>
+        <Line name="Outlines and wakes as shapefiles" about="Two more files for each image, beside the one with the ships">
+          <input type="checkbox" aria-label="Outlines and wakes" checked={status.extra_shapefiles} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
+        </Line>
         <Line name="Orthophotos" about="Your own GeoTIFF or MBTiles pictures, under the images on the map">
           {chosen && <>
             <select className="short" aria-label="Orthophoto" value={chosen.id} onChange={(e) => setPhoto(e.target.value)}>

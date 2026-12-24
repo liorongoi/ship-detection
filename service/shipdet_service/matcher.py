@@ -144,15 +144,15 @@ class Matcher:
                 "INSERT INTO ais_match VALUES (?, ?, ?, 'automatic')",
                 (name, ship.number, round(apart, 1)),
             )
-        old = {"motion": row["motion"], "motion_by": row["motion_by"]}
-        old["filter_reason"] = row["filter_reason"]
-        motion, by = row["motion"], row["motion_by"]
+        old = {k: row[k] for k in ("motion", "motion_by", "speed_kn", "filter_reason")}
+        motion, by, speed = row["motion"], row["motion_by"], row["speed_kn"]
         if ship.speed is not None and by != "operator":
             motion, by = "moving" if ship.speed >= STANDS_BELOW_KN else "standing", "ais"
+            speed = ship.speed
         db.execute(
-            """UPDATE detection SET motion = ?, motion_by = ?, before_ais = ?,
+            """UPDATE detection SET motion = ?, motion_by = ?, speed_kn = ?, before_ais = ?,
                       filter_reason = nullif(filter_reason, ?) WHERE id = ?""",
-            (motion, by, json.dumps(old), PUT_BACK, name),
+            (motion, by, speed, json.dumps(old), PUT_BACK, name),
         )
 
     def _save_ships(
@@ -286,7 +286,8 @@ def _ship(db: sqlite3.Connection, ship_id: str) -> sqlite3.Row:
 def _state(db: sqlite3.Connection, image_id: str) -> tuple[list, list]:
     """All that a matching can change."""
     ships = db.execute(
-        """SELECT d.id, motion, motion_by, filter_reason, ais_status, position_id, distance_m
+        """SELECT d.id, motion, motion_by, speed_kn, filter_reason, ais_status, position_id,
+                  distance_m
              FROM detection d LEFT JOIN ais_match ON detection_id = d.id WHERE image_id = ?""",
         (image_id,),
     ).fetchall()
@@ -302,11 +303,12 @@ def _put_back(db: sqlite3.Connection, image_id: str) -> None:
         old = json.loads(row["before_ais"])
         kept = row["motion_by"] != "ais"
         db.execute(
-            """UPDATE detection SET motion = ?, motion_by = ?, before_ais = NULL,
+            """UPDATE detection SET motion = ?, motion_by = ?, speed_kn = ?, before_ais = NULL,
                       filter_reason = coalesce(filter_reason, ?) WHERE id = ?""",
             (
                 row["motion"] if kept else old["motion"],
                 row["motion_by"] if kept else old["motion_by"],
+                old.get("speed_kn", row["speed_kn"]),
                 old["filter_reason"],
                 row["id"],
             ),

@@ -532,6 +532,7 @@ class JobManager:
             (json.dumps(result["hidden"]) if result.get("hidden") else None, job["image_id"]),
         )
         land = LandMap(self.area / "land")
+        tested = describe(job["satellite"]).smallest_ship_m
         general = [] if result["complete"] else ["incomplete"]
         if job["satellite"] == "S1" and job["earlier_image_id"] is None:
             general.append("no_earlier_image")
@@ -545,6 +546,8 @@ class JobManager:
                 flags = flags + ship.get("flags", [])
                 if reason is None and ship["score"] <= job["cutoff"]:
                     reason = "score"
+                if (ship.get("length") or tested) < tested:
+                    flags = [*flags, "below_tested_size"]
                 ship_id = str(uuid.uuid4())
                 db.execute(
                     """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score,

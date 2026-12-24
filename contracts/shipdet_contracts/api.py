@@ -73,6 +73,7 @@ class Status(Record):
     can_go_online: bool = Field(description="Whether the operator may switch the internet on")
     free_disk_gb: float
     folder: str
+    extra_shapefiles: bool = Field(description="Whether outlines and wakes get files too")
     packages: Coverage
 
 
@@ -279,7 +280,7 @@ class Download(Record):
     error: str | None
 
 
-class Online(Record):
+class Switch(Record):
     on: bool
 
 

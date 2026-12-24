@@ -1,4 +1,4 @@
-"""Writes one shapefile for each image, and never leaves a damaged one (OUT-1 to OUT-7).
+"""Writes one shapefile for each image, and never leaves a damaged one (OUT-1 to OUT-8).
 
 A shapefile is five files, and no system replaces five files in one step. So the new
 set is written in a folder of its own and checked, and that folder is then renamed to
@@ -9,6 +9,8 @@ put back whole and the swap is tried again later.
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import re
 import shutil
@@ -23,6 +25,7 @@ import shapefile
 from .store import Store
 
 PARTS = (".shp", ".shx", ".dbf", ".prj", ".cpg")
+EXTRA = ("_outline", "_wake")  # the optional files beside the one with the ships
 UNKNOWN = -9999
 WGS84 = (
     'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],'
@@ -55,18 +58,19 @@ FIELDS = (
     ("ZONE", "C", 24, 0),
     ("MODEL", "C", 40, 0),
 )
-WAKE = {"wake": "yes", "no_wake": "no"}
+WAKE_FIELDS = tuple(f for f in FIELDS if f[0] in ("DET_ID", "IMG_NAME", "TIME_UTC", "CONFID"))
 
 # Ships that belong in the file: not declined, and not removed by a filter unless the
 # operator accepted them after all (FLT-4, REV-5).
 SHIPS = """
     SELECT d.*, i.name AS image_name, i.satellite, i.time_utc, j.detector, j.detector_version,
-           m.distance_m, p.mmsi
+           m.distance_m, p.mmsi, w.line AS wake, w.confidence AS wake_confidence
       FROM detection d
       JOIN image i ON i.id = d.image_id
       LEFT JOIN job j ON j.id = d.job_id
       LEFT JOIN ais_match m ON m.detection_id = d.id
       LEFT JOIN ais_position p ON p.id = m.position_id
+      LEFT JOIN wake w ON w.detection_id = d.id AND d.motion = 'moving'
      WHERE d.image_id = ? AND d.review <> 'declined'
        AND (d.source = 'manual' OR j.state = 'done')
        AND (d.filter_reason IS NULL OR d.review IN ('accepted', 'edited'))
@@ -104,7 +108,7 @@ def _values(row: sqlite3.Row) -> list:
         row["ship_type"] or "",
         row["motion"],
         row["motion_by"],
-        WAKE.get(row["motion_by"], "n/a"),
+        "yes" if row["wake"] else "no" if row["motion_by"] == "no_wake" else "n/a",
         row["source"],
         row["review"],
         row["ais_status"] or "",
@@ -116,16 +120,49 @@ def _values(row: sqlite3.Row) -> list:
     ]
 
 
-def write_set(folder: Path, name: str, rows: Iterable[sqlite3.Row]) -> None:
+def _outline(row: sqlite3.Row) -> list[list[float]]:
+    """The corners of the ship on the ground, clockwise and closed."""
+    ahead = math.radians(row["heading_deg"])
+    corners = []
+    for along, across in ((1, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)):
+        x, y = across * row["width_m"] / 2, along * row["length_m"] / 2
+        east = x * math.cos(ahead) + y * math.sin(ahead)
+        north = y * math.cos(ahead) - x * math.sin(ahead)
+        lat = row["lat"] + north / 111_320
+        corners.append([row["lon"] + east / (111_320 * math.cos(math.radians(lat))), lat])
+    return corners
+
+
+def outlines(rows: list[sqlite3.Row]) -> Iterable[tuple[dict, list]]:
+    for row in rows:
+        if None not in (row["length_m"], row["width_m"], row["heading_deg"]):
+            yield {"type": "Polygon", "coordinates": [_outline(row)]}, _values(row)
+
+
+def wakes(rows: list[sqlite3.Row]) -> Iterable[tuple[dict, list]]:
+    for row in rows:
+        if row["wake"]:
+            values = [row["id"], row["image_name"], row["time_utc"], row["wake_confidence"]]
+            yield json.loads(row["wake"]), values
+
+
+def points(rows: list[sqlite3.Row]) -> Iterable[tuple[dict, list]]:
+    for row in rows:
+        yield {"type": "Point", "coordinates": [row["lon"], row["lat"]]}, _values(row)
+
+
+def write_set(
+    folder: Path, name: str, kind: int, fields: tuple, items: Iterable[tuple[dict, list]]
+) -> None:
     """Writes a complete set of files into an empty folder and reads it back."""
     target = folder / name
     count = 0
-    with shapefile.Writer(str(target), shapeType=shapefile.POINT, encoding="utf-8") as writer:
-        for field, kind, size, decimals in FIELDS:
+    with shapefile.Writer(str(target), shapeType=kind, encoding="utf-8") as writer:
+        for field, kind, size, decimals in fields:
             writer.field(field, kind, size, decimals)
-        for row in rows:
-            writer.point(row["lon"], row["lat"])
-            writer.record(*_values(row))
+        for shape, values in items:
+            writer.shape(shape)
+            writer.record(*values)
             count += 1
     target.with_name(name + ".prj").write_text(WGS84, "ascii")
     target.with_name(name + ".cpg").write_text("UTF-8", "ascii")
@@ -179,9 +216,10 @@ def recover(output: Path) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def remove(output: Path, image_name: str) -> None:
-    for part in PARTS:
-        (output / (file_name(image_name) + part)).unlink(missing_ok=True)
+def remove(output: Path, image_name: str, kinds: tuple[str, ...] = ("", *EXTRA)) -> None:
+    for kind in kinds:
+        for part in PARTS:
+            (output / (file_name(image_name) + kind + part)).unlink(missing_ok=True)
 
 
 class ShapefileWriter:
@@ -204,6 +242,7 @@ class ShapefileWriter:
         self._wake = threading.Event()
         self._closing = False
         output.mkdir(parents=True, exist_ok=True)
+        self._extra = output.parent / "extra-shapefiles"  # exists while the option is on
         recover(output)
         self._thread = threading.Thread(target=self._loop, name="shapefiles", daemon=True)
 
@@ -220,6 +259,25 @@ class ShapefileWriter:
     def look(self) -> None:
         """Call this after a change to `shapefile_due` was saved."""
         self._wake.set()
+
+    @property
+    def extra(self) -> bool:
+        return self._extra.exists()
+
+    def switch_extra(self, on: bool) -> None:
+        """Starts or stops the files with outlines and wakes, for all images (OUT-8)."""
+        if on:
+            self._extra.touch()
+        else:
+            self._extra.unlink(missing_ok=True)
+        with self.store.transaction() as db:
+            db.execute(
+                """UPDATE image SET shapefile_due = shapefile_due + 1
+                    WHERE shapefile_due >= 0
+                      AND id IN (SELECT image_id FROM job WHERE state = 'done'
+                                 UNION SELECT image_id FROM detection WHERE source = 'manual')"""
+            )
+        self.look()
 
     @staticmethod
     def mark(db: sqlite3.Connection, image_id: str) -> None:
@@ -277,13 +335,21 @@ class ShapefileWriter:
             self._changed()
 
     def write(self, image_id: str, image_name: str) -> None:
+        with self.store.transaction() as db:
+            rows = db.execute(SHIPS, (image_id,)).fetchall()
         name = file_name(image_name)
+        self._put(name, shapefile.POINT, FIELDS, points(rows))
+        if self.extra:
+            self._put(name + EXTRA[0], shapefile.POLYGON, FIELDS, outlines(rows))
+            self._put(name + EXTRA[1], shapefile.POLYLINE, WAKE_FIELDS, wakes(rows))
+        else:
+            remove(self.output, image_name, EXTRA)
+
+    def _put(self, name: str, kind: int, fields: tuple, items: Iterable[tuple[dict, list]]) -> None:
         draft, ready = self.output / f".draft-{name}", self.output / f".ready-{name}"
         for folder in (draft, ready):
             shutil.rmtree(folder, ignore_errors=True)
         draft.mkdir()
-        with self.store.transaction() as db:
-            rows = db.execute(SHIPS, (image_id,)).fetchall()
-        write_set(draft, name, rows)
+        write_set(draft, name, kind, fields, items)
         os.replace(draft, ready)
         swap(self.output, name)

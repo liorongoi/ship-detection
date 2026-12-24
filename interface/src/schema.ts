@@ -115,6 +115,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/extra-shapefiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch Extra Shapefiles
+         * @description Files with the outlines and the wakes, beside each shapefile (OUT-8).
+         */
+        put: operations["switch_extra_shapefiles_api_extra_shapefiles_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online": {
         parameters: {
             query?: never;
@@ -1260,11 +1280,6 @@ export interface components {
              */
             locked_shapefiles: string[];
         };
-        /** Online */
-        Online: {
-            /** On */
-            on: boolean;
-        };
         /**
          * Orthophoto
          * @description A picture of the operator's own, under everything else on the map (MAP-3).
@@ -1428,7 +1443,17 @@ export interface components {
             free_disk_gb: number;
             /** Folder */
             folder: string;
+            /**
+             * Extra Shapefiles
+             * @description Whether outlines and wakes get files too
+             */
+            extra_shapefiles: boolean;
             packages: components["schemas"]["Coverage"];
+        };
+        /** Switch */
+        Switch: {
+            /** On */
+            on: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -1806,6 +1831,73 @@ export interface operations {
             };
         };
     };
+    switch_extra_shapefiles_api_extra_shapefiles_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Switch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     switch_online_api_online_put: {
         parameters: {
             query?: never;
@@ -1815,7 +1907,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Online"];
+                "application/json": components["schemas"]["Switch"];
             };
         };
         responses: {

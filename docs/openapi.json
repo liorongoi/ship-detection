@@ -368,6 +368,78 @@
         }
       }
     },
+    "/api/extra-shapefiles": {
+      "put": {
+        "summary": "Switch Extra Shapefiles",
+        "description": "Files with the outlines and the wakes, beside each shapefile (OUT-8).",
+        "operationId": "switch_extra_shapefiles_api_extra_shapefiles_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/online": {
       "put": {
         "summary": "Switch Online",
@@ -377,7 +449,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Online"
+                "$ref": "#/components/schemas/Switch"
               }
             }
           },
@@ -4777,20 +4849,6 @@
         "title": "Now",
         "description": "What the interface shows live. Sent again after every change."
       },
-      "Online": {
-        "properties": {
-          "on": {
-            "type": "boolean",
-            "title": "On"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "on"
-        ],
-        "title": "Online"
-      },
       "Orthophoto": {
         "properties": {
           "id": {
@@ -5314,6 +5372,11 @@
             "type": "string",
             "title": "Folder"
           },
+          "extra_shapefiles": {
+            "type": "boolean",
+            "title": "Extra Shapefiles",
+            "description": "Whether outlines and wakes get files too"
+          },
           "packages": {
             "$ref": "#/components/schemas/Coverage"
           }
@@ -5326,9 +5389,24 @@
           "can_go_online",
           "free_disk_gb",
           "folder",
+          "extra_shapefiles",
           "packages"
         ],
         "title": "Status"
+      },
+      "Switch": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "title": "Switch"
       },
       "ValidationError": {
         "properties": {
