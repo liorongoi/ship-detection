@@ -1,7 +1,7 @@
 // The map itself: MapLibre with only local data. React tells it what to show.
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon } from './api';
+import { api, SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon } from './api';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
@@ -9,6 +9,8 @@ maplibregl.setWorkerUrl(workerUrl);
 
 export type Tool = 'move' | 'area' | 'ruler' | 'ship';
 export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'hidden' | 'orthophotos' | 'ais' | 'seamarks' | 'background';
+/** Each from -100 to 100. */
+export interface Adjustment { brightness: number; contrast: number; saturation: number }
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
 const COLOURS = {
@@ -52,6 +54,9 @@ export class Chart {
   private waiting: (() => void)[] = [];
   private picture = '';
   private photos: string[] = [];
+  private auto = false;
+  private stretch = ''; // how the service shows the picture while `auto` is on
+  private asked = new AbortController();
   private from: maplibregl.LngLat | null = null;
   private area: Polygon | null = null;
   private corners: [number, number][] = []; // of an area that is being drawn, one click each
@@ -62,7 +67,11 @@ export class Chart {
     const c = COLOURS[theme];
     this.map = new maplibregl.Map({
       container: host,
-      transformRequest: (url) => (url.startsWith(`${location.origin}/api/`) ? { url, headers: SIGNED } : { url }),
+      transformRequest: (url) => {
+        if (!url.startsWith(`${location.origin}/api/`)) return { url };
+        const stretched = this.stretch && url.includes(`/api/images/${this.picture}/`);
+        return { url: stretched ? `${url}?stretch=${this.stretch}` : url, headers: SIGNED };
+      },
       ...lastView,
       minZoom: 1,
       maxZoom: 19,
@@ -150,6 +159,7 @@ export class Chart {
 
   close() {
     lastView = { center: this.map.getCenter(), zoom: this.map.getZoom() };
+    this.asked.abort();
     this.map.remove();
   }
 
@@ -168,6 +178,7 @@ export class Chart {
       const wide = 156543.034 * Math.cos((map.getCenter().lat * Math.PI) / 180) / 2 ** map.getZoom() / 2;
       heard.moved(at, wide);
     };
+    map.on('moveend', () => { if (this.auto) this.fit(); });
     map.on('move', () => measure(map.getCenter()));
     map.once('load', () => measure(map.getCenter()));
     map.on('mousedown', (event) => {
@@ -311,7 +322,7 @@ export class Chart {
   }
 
   /** Shows one image in full detail. */
-  setPicture(image: Image | undefined, view: string, contrast: number) {
+  setPicture(image: Image | undefined, view: string) {
     this.when(() => {
       this.source('hidden').setData(image?.hidden ? { type: 'Feature', properties: {}, geometry: image.hidden.outline as unknown as GeoJSON.MultiPolygon } : EMPTY);
       const wanted = image && image.views.includes(view) ? `${image.id}/tiles/${view}` : '';
@@ -319,19 +330,49 @@ export class Chart {
         if (this.map.getLayer('picture')) this.map.removeLayer('picture');
         if (this.map.getSource('picture')) this.map.removeSource('picture');
         this.picture = wanted;
+        this.stretch = '';
         if (wanted) {
           this.map.addSource('picture', {
             type: 'raster', tileSize: 512, maxzoom: 15, bounds: bounds(image!),
             tiles: [`${location.origin}/api/images/${wanted}/{z}/{x}/{y}`],
           });
-          this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 'hidden');
+          this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0 } }, 'hidden');
+          this.fit();
         }
       }
-      if (this.map.getLayer('picture')) {
-        // From -1 to 1. The picture is brightened as well, because the sea is dark.
-        this.map.setPaintProperty('picture', 'raster-contrast', contrast / 100);
-        this.map.setPaintProperty('picture', 'raster-brightness-min', Math.max(0, contrast) / 400);
-      }
+    });
+  }
+
+  /** Shows the picture at its best for the part that is in sight, and again after each move. */
+  setAuto(on: boolean) {
+    this.auto = on;
+    this.when(() => this.fit());
+  }
+
+  private fit() {
+    this.asked.abort();
+    const show = (stretch: string) => {
+      if (stretch === this.stretch || !this.map.getSource('picture')) return;
+      this.stretch = stretch;
+      this.map.refreshTiles('picture');
+    };
+    if (!this.auto) return show('');
+    if (!this.picture) return;
+    const asked = this.asked = new AbortController();
+    const seen = this.map.getBounds();
+    api.levels(this.picture.replace('/tiles/', '/levels/'), [seen.getWest(), seen.getSouth(), seen.getEast(), seen.getNorth()], asked.signal)
+      .then((levels) => { if (levels && !asked.signal.aborted) show(levels.stretch); }, () => undefined); // it stays as it was
+  }
+
+  /** The operator's own adjustment, on top of the automatic one. The graphics card does it. */
+  adjust({ brightness, contrast, saturation }: Adjustment) {
+    this.when(() => {
+      if (!this.map.getLayer('picture')) return;
+      // The dark and bright ends may lie outside 0 to 1, which MapLibre draws but does not expect.
+      const [half, middle] = [2 ** (contrast / 40) / 2, 0.5 + brightness / 200];
+      this.map.setPaintProperty('picture', 'raster-brightness-min', middle - half, { validate: false });
+      this.map.setPaintProperty('picture', 'raster-brightness-max', middle + half, { validate: false });
+      this.map.setPaintProperty('picture', 'raster-saturation', saturation / 100);
     });
   }
 

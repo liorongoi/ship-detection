@@ -14,7 +14,7 @@ export function records(count = 24) {
       id: `image${i}`, name: `S1A_IW_GRDH_1SDV_202412${10 + (i % 20)}T144651_20241223T144716_057121_${i}`,
       satellite: ['S1', 'S2', 'L8', 'L9'][i % 4], product_type: 'IW_GRDH', time_utc: `2024-12-${10 + (i % 20)}T14:46:51Z`,
       footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
-      state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: [], earlier_image_id: null,
+      state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: i % 8 === 5 ? ['true', 'nir'] : [], earlier_image_id: null,
       hidden: i % 4 === 1 ? { share: 0.23, outline: { type: 'MultiPolygon', coordinates: [[[[west, north], [west + 0.4, north], [west + 0.4, north - 0.3], [west, north]]]] } } : null,
       ais_ships: i % 8 === 5 ? 14 : 0, ais_missed: i % 8 === 5 ? 2 : 0,
       cutoff: i % 8 > 3 && i % 8 < 7 ? 0.7 : null,
@@ -74,6 +74,7 @@ export async function serve(data = records()) {
       open.add(answer);
       return request.on('close', () => open.delete(answer));
     }
+    if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
     if (call === 'POST /api/search') return json(data.found);

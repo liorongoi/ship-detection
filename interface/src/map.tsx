@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Image, type Line, type Ship } from './api';
-import { aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
+import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
@@ -20,6 +20,7 @@ const START: Layers = {
   seamarks: { on: false, strength: 1 },
   background: { on: true, strength: 1 },
 };
+const PLAIN: Adjustment = { brightness: 0, contrast: 0, saturation: 0 };
 const LAYER_NAME: Record<LayerName, string> = {
   picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', ais: 'AIS', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
 };
@@ -38,7 +39,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [layers, setLayers] = useState(START);
   const [layersOpen, setLayersOpen] = useState(false);
   const [view, setView] = useState<string | null>(null);
-  const [contrast, setContrast] = useState(0);
+  const [auto, setAuto] = useKept<'on' | 'off'>('auto', 'off');
+  const [adjusting, setAdjusting] = useState(false);
+  const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<Base>('base', 'plain');
   const online = app.status?.air_gapped === false;
   const searching = online && app.search.open;
@@ -90,7 +93,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
     const job = app.jobOf(id);
     return job && ['running', 'paused'].includes(job.state) ? ` ${Math.floor(job.progress * 100)}%` : '';
   }), [chart, app.images, app.imageId, app.now.jobs]);
-  useEffect(() => chart?.setPicture(image, shown ?? '', contrast), [chart, image, shown, contrast]);
+  useEffect(() => chart?.setAuto(auto === 'on'), [chart, auto]);
+  useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
+  useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
   useEffect(() => { if (!app.shipId) chart?.mark(app.ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, app.ais, app.shipId, aisAt]);
   useEffect(() => chart?.setAis(app.ais), [chart, app.ais]);
@@ -168,7 +173,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
           {([['move', 'Move'], ['area', 'Draw area'], ['ruler', 'Measure'], ['ship', 'Add ship']] as const).map(([id, name]) => (
             <button key={id} aria-pressed={tool === id} onClick={() => { setTool(id); setCorrecting(null); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
           ))}
-          <button aria-pressed={layersOpen} onClick={() => setLayersOpen(!layersOpen)}>Layers</button>
+          <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>Layers</button>
+          <button aria-pressed={adjusting} title="Brightness, contrast and colours of the chosen image" onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>Adjust</button>
+          <button aria-pressed={auto === 'on'} title="Fits the image to the part in sight, again after each zoom or move" onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>Auto</button>
           <button aria-label="Zoom in" title="Zoom in" onClick={() => chart?.zoom(1)}>+</button>
           <button aria-label="Zoom out" title="Zoom out" onClick={() => chart?.zoom(-1)}>−</button>
         </div>
@@ -191,14 +198,23 @@ export function MapScreen({ dark }: { dark: boolean }) {
                 {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
               </select>
             )}
-            {image && image.views.length > 0 && (
-              <div className="layer">
-                <select aria-label="Colours of the image" value={shown} onChange={(e) => setView(e.target.value)}>
-                  {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
-                </select>
-                <input type="range" min="-60" max="80" value={contrast} aria-label="Contrast" title="Contrast" onChange={(e) => setContrast(Number(e.target.value))} />
+          </div>
+        ) : adjusting ? (
+          <div className="card top">
+            {image && shown ? <>
+              <select aria-label="Colours of the image" value={shown} onChange={(e) => setView(e.target.value)}>
+                {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
+              </select>
+              {(['brightness', 'contrast', 'saturation'] as const).filter((name) => name !== 'saturation' || image.satellite !== 'S1').map((name) => (
+                <label className="layer" key={name}>{sentence(name)}
+                  <input type="range" min="-100" max="100" value={adjustment[name]} onChange={(e) => setAdjustment({ ...adjustment, [name]: Number(e.target.value) })} />
+                </label>
+              ))}
+              <div className="row">
+                <label><input type="checkbox" checked={auto === 'on'} onChange={(e) => setAuto(e.target.checked ? 'on' : 'off')} />Auto, for the part in sight</label>
+                <button className="push" disabled={adjustment === PLAIN} onClick={() => setAdjustment(PLAIN)}>Reset</button>
               </div>
-            )}
+            </> : <span className="soft">Choose an image in the list first.</span>}
           </div>
         ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting(app.shipId); setTool('ship'); app.say(HELP.ship!); }} /> : seen ? <AisCard ship={seen} more={missed.length} next={nextMissed} draw={() => { setTool('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
       </section>

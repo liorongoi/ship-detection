@@ -38,6 +38,7 @@ from shipdet_contracts.api import (
     JobAction,
     JobPlace,
     JobRequest,
+    Levels,
     LoadedArea,
     NewShip,
     Now,
@@ -74,6 +75,7 @@ from .shapefiles import ShapefileWriter
 from .ships import Ships
 from .store import Store
 
+VIEWS = ("true", "nir", "vv", "vh")
 BACKGROUND = "background.json"
 log = logging.getLogger("shipdet")
 LARGEST_UPLOAD = 20 * 10**9
@@ -177,8 +179,8 @@ class Service:
         )
 
 
-def _picture(path: Path | None, z: int, x: int, y: int) -> Response:
-    content = tiles.piece(path, z, x, y) if path and path.is_file() else None
+def _picture(path: Path | None, z: int, x: int, y: int, stretch: str | None = None) -> Response:
+    content = tiles.piece(path, z, x, y, stretch) if path and path.is_file() else None
     # An empty answer is normal: the picture does not reach this piece of the map.
     if content is None:
         return Response(status_code=204)
@@ -430,10 +432,33 @@ def create_app(
         response_class=Response,
         responses=problems,
     )
-    def tile(image_id: str, view: str, z: int, x: int, y: int) -> Response:
-        if view not in ("true", "nir", "vv", "vh") or not image_id.isalnum():
+    def tile(
+        image_id: str,
+        view: str,
+        z: int,
+        x: int,
+        y: int,
+        stretch: Annotated[str | None, Query(pattern=f"^{tiles.STRETCH}$")] = None,
+    ) -> Response:
+        if view not in VIEWS or not image_id.isalnum():
             return Response(status_code=404)
-        return _picture(library.cache / image_id / f"{view}.tif", z, x, y)
+        return _picture(library.cache / image_id / f"{view}.tif", z, x, y, stretch)
+
+    @app.get("/api/images/{image_id}/levels/{view}", responses=problems)
+    def levels(
+        image_id: str,
+        view: str,
+        west: Annotated[float, Query(ge=-180, le=180)],
+        south: Annotated[float, Query(ge=-86, le=86)],
+        east: Annotated[float, Query(ge=-180, le=180)],
+        north: Annotated[float, Query(ge=-86, le=86)],
+    ) -> Levels | None:
+        """Shows the seen part of an image at its best."""
+        path = library.cache / image_id / f"{view}.tif"
+        if view not in VIEWS or not image_id.isalnum() or not path.is_file():
+            return None
+        found = tiles.levels(path, west, south, east, north)
+        return Levels(stretch=found) if found else None
 
     @app.get(
         "/api/land/{theme}/{z}/{x}/{y}",

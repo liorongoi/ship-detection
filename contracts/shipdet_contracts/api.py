@@ -128,6 +128,10 @@ class ImportResult(Record):
     problem: str | None = Field(None, description="Why it was refused, and what to do")
 
 
+class Levels(Record):
+    stretch: str = Field(description="For the pieces of the picture: black-white for each colour")
+
+
 class JobRequest(Record):
     image_ids: list[str] = Field(min_length=1, max_length=1000)
     area: dict[str, Any] | None = Field(None, description="GeoJSON polygon; empty: whole image")

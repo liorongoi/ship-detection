@@ -579,6 +579,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/images/{image_id}/levels/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Levels
+         * @description Shows the seen part of an image at its best.
+         */
+        get: operations["levels_api_images__image_id__levels__view__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/land/{theme}/{z}/{x}/{y}": {
         parameters: {
             query?: never;
@@ -1310,6 +1330,14 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "paused" | "stopped" | "failed" | "done";
+        /** Levels */
+        Levels: {
+            /**
+             * Stretch
+             * @description For the pieces of the picture: black-white for each colour
+             */
+            stretch: string;
+        };
         /**
          * Line
          * @description Drawn along a ship, from its stern to its bow. Gives place, length and heading.
@@ -3718,7 +3746,9 @@ export interface operations {
     };
     tile_api_images__image_id__tiles__view___z___x___y__get: {
         parameters: {
-            query?: never;
+            query?: {
+                stretch?: string | null;
+            };
             header?: never;
             path: {
                 image_id: string;
@@ -3737,6 +3767,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    levels_api_images__image_id__levels__view__get: {
+        parameters: {
+            query: {
+                west: number;
+                south: number;
+                east: number;
+                north: number;
+            };
+            header?: never;
+            path: {
+                image_id: string;
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Levels"] | null;
+                };
             };
             /** @description Forbidden */
             403: {

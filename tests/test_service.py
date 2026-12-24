@@ -108,6 +108,13 @@ def test_what_the_page_needs_at_the_start(client):
     assert client.post("/api/jobs", json={"image_ids": ["none"]}).status_code == 409
     assert client.get("/api/images/abc/tiles/true/1/0/0").status_code == 204
     assert client.get("/api/images/abc/tiles/other/1/0/0").status_code == 404
+    assert client.get("/api/images/abc/tiles/true/1/0/0?stretch=1-2@90").status_code == 204
+    assert client.get("/api/images/abc/tiles/true/1/0/0?stretch=../x").status_code == 422
+    seen = "west=1&south=1&east=2&north=2"
+    assert client.get(f"/api/images/abc/levels/true?{seen}").json() is None
+    assert (
+        client.get("/api/images/abc/levels/true?west=nan&south=1&east=2&north=2").status_code == 422
+    )
 
 
 def test_published_api_description_is_current(client):

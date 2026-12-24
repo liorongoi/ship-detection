@@ -42,7 +42,15 @@ for (const [width, height] of SIZES) {
     }
     await page.click('text=Layers');
     await fits('layers');
-    await page.click('text=Layers');
+    await page.click('text=Adjust');
+    await fits('nothing to adjust');
+    const seen = service.data.images[5];
+    while (!(await page.locator(`.item button[title="${seen.name}"]`).count())) await page.click('text=Next ›');
+    await page.click(`.item button[title="${seen.name}"]`);
+    await expect(page.getByLabel('Saturation')).toBeVisible();
+    await fits('adjust');
+    await page.click('text=Adjust');
+    while (await page.locator('button:has-text("‹ Back"):enabled').count()) await page.click('text=‹ Back');
     service.data.online = true;
     service.change();
     await page.click('text=Search online');
@@ -95,6 +103,9 @@ for (const theme of ['light', 'dark']) {
     await clear('image');
     await page.click('text=Layers');
     await clear('layers');
+    await page.click('text=Adjust');
+    await expect(page.getByLabel('Contrast')).toBeVisible();
+    await clear('adjust');
     await go(page, 'Review');
     await page.selectOption('[aria-label=Show]', 'all');
     await clear('gallery');
@@ -103,6 +114,41 @@ for (const theme of ['light', 'dark']) {
     await clear('ship');
   });
 }
+
+test('Auto follows the map until it is switched off, and the sliders reset', async ({ page }) => {
+  const [levels, tiles] = [[], []];
+  page.on('request', (request) => { const url = request.url(); if (url.includes('/levels/')) levels.push(url); else if (/images.*tiles/.test(url)) tiles.push(url); });
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator('.side .item .name').nth(5).click();
+  const auto = page.locator('.tools button:text-is("Auto")');
+  await expect.poll(() => tiles.length).toBeGreaterThan(0);
+  expect(levels).toEqual([]);
+  expect(tiles.some((url) => url.includes('stretch'))).toBe(false);
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => tiles.filter((url) => url.endsWith('?stretch=10-90,20-95,30-99@80')).length).toBeGreaterThan(0);
+  const before = levels.length;
+  await page.locator('canvas').hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => levels.length).toBeGreaterThan(before);
+  expect(levels.at(-1)).not.toBe(levels[0]);
+  await auto.click();
+  await page.waitForTimeout(500);
+  const [asked, drawn] = [levels.length, tiles.length];
+  await page.locator('canvas').hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => tiles.length).toBeGreaterThan(drawn);
+  expect(levels.length).toBe(asked);
+  expect(tiles.slice(drawn).some((url) => url.includes('stretch'))).toBe(false);
+
+  await page.click('text=Adjust');
+  const reset = page.locator('button:text-is("Reset")');
+  await expect(reset).toBeDisabled();
+  await page.getByLabel('Brightness').fill('60');
+  await reset.click();
+  await expect(page.getByLabel('Brightness')).toHaveValue('0');
+});
 
 test('ticked images start together, inside the drawn area', async ({ page }) => {
   await page.goto(service.address);

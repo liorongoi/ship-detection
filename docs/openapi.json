@@ -2409,11 +2409,169 @@
               "type": "integer",
               "title": "Y"
             }
+          },
+          {
+            "name": "stretch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{1,3}-\\d{1,3}(,\\d{1,3}-\\d{1,3}){0,2}@\\d{2,3}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stretch"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/{image_id}/levels/{view}": {
+      "get": {
+        "summary": "Levels",
+        "description": "Shows the seen part of an image at its best.",
+        "operationId": "levels_api_images__image_id__levels__view__get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "view",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "View"
+            }
+          },
+          {
+            "name": "west",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "West"
+            }
+          },
+          {
+            "name": "south",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 86,
+              "minimum": -86,
+              "title": "South"
+            }
+          },
+          {
+            "name": "east",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "East"
+            }
+          },
+          {
+            "name": "north",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 86,
+              "minimum": -86,
+              "title": "North"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Levels"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Levels Api Images  Image Id  Levels  View  Get"
+                }
+              }
+            }
           },
           "403": {
             "content": {
@@ -5070,6 +5228,21 @@
           "done"
         ],
         "title": "JobState"
+      },
+      "Levels": {
+        "properties": {
+          "stretch": {
+            "type": "string",
+            "title": "Stretch",
+            "description": "For the pieces of the picture: black-white for each colour"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stretch"
+        ],
+        "title": "Levels"
       },
       "Line": {
         "properties": {

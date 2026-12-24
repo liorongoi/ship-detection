@@ -34,12 +34,12 @@ export const SIGNED = { 'x-shipdet-session': readKey() };
 
 const LOST = 'The app does not answer. Open it again from its icon.';
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const isFile = body instanceof Blob;
   let answer: Response;
   try {
     answer = await fetch(`/api/${path}`, {
-      method,
+      method, signal,
       headers: body === undefined || isFile ? SIGNED : { ...SIGNED, 'content-type': 'application/json' },
       body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
     });
@@ -93,6 +93,12 @@ export const api = {
   addAis: (request: Schemas['AisImport']) => call<AisLayer>('POST', 'ais', request),
   removeAis: (id: string) => call<void>('DELETE', `ais/${id}`),
   aisNear: (ship: string) => call<Schemas['AisCandidate'][]>('GET', `ships/${ship}/ais`),
+  /** How to show the part of a picture that is in sight: west, south, east, north. */
+  levels: (picture: string, seen: [number, number, number, number], signal: AbortSignal) => {
+    const [west, east] = [seen[0], seen[2]].map((v) => Math.max(-180, Math.min(180, v)));
+    const [south, north] = [seen[1], seen[3]].map((v) => Math.max(-85, Math.min(85, v)));
+    return call<Schemas['Levels'] | null>('GET', `images/${picture}?west=${west}&south=${south}&east=${east}&north=${north}`, undefined, signal);
+  },
   chooseAis: (ship: string, choice: Schemas['AisChoice']) => call<Ship>('PUT', `ships/${ship}/ais`, choice),
   close: () => call<void>('POST', 'close'),
   ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
