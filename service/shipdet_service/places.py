@@ -40,16 +40,20 @@ def distance_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     return math.hypot(across, lat1 - lat2) * METRES_PER_DEGREE
 
 
-def nearest_fixed_object(db: sqlite3.Connection, lon: float, lat: float) -> float:
-    """Distance in metres to the nearest fixed object, or infinity if none is close."""
+def box(lon: float, lat: float) -> tuple[float, float, float, float]:
+    """South, north, west and east of all that is within reach of a fixed object."""
     high = FIXED_OBJECT_M / METRES_PER_DEGREE
     wide = high / max(0.05, math.cos(math.radians(lat)))
+    return lat - high, lat + high, lon - wide, lon + wide
+
+
+def fixed_objects_at(db: sqlite3.Connection, lon: float, lat: float) -> list[int]:
     rows = db.execute(
-        """SELECT lon, lat FROM fixed_object
+        """SELECT id, lon, lat FROM fixed_object
            WHERE removed = 0 AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?""",
-        (lat - high, lat + high, lon - wide, lon + wide),
+        box(lon, lat),
     )
-    return min((distance_m(lon, lat, r["lon"], r["lat"]) for r in rows), default=math.inf)
+    return [r["id"] for r in rows if distance_m(lon, lat, r["lon"], r["lat"]) <= FIXED_OBJECT_M]
 
 
 def judge(
@@ -60,7 +64,7 @@ def judge(
     flags = {"near_shore": ["near_shore"], "unknown": ["no_coastline"]}.get(place, [])
     if place == "land":
         return "land", []
-    if nearest_fixed_object(db, lon, lat) <= FIXED_OBJECT_M:
+    if fixed_objects_at(db, lon, lat):
         return "fixed_object", flags
     return None, flags
 

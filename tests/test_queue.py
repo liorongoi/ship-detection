@@ -260,3 +260,22 @@ def test_the_service_never_loads_the_model_library():
     code = "import sys, shipdet_service.main; print('torch' in sys.modules)"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "False"
+
+
+def test_the_operator_edits_the_map_of_fixed_objects(bench, large_image):
+    [image] = bench.add(large_image)
+    bench.until(bench.begin(image)[0], "done")
+    ships = bench.service.ships
+    count = len(bench.shapes())
+    ship = ships.on_map(None)["features"][0]["properties"]["id"]
+    ships.change(ship, ShipChange(review="accepted"))
+    assert ships.set_fixed(ship, True).filter_reason == "fixed_object"
+    assert ship not in [r["DET_ID"] for r in bench.shapes()]
+    assert len(bench.shapes()) == count - 1 and len(ships.fixed_objects()["features"]) == 1
+    # Another run of the same image leaves it out too.
+    bench.until(bench.begin(image)[0], "done")
+    [again] = [
+        f["properties"] for f in ships.on_map(None)["features"] if f["properties"]["removed"]
+    ]
+    assert ships.set_fixed(again["id"], False).filter_reason is None
+    assert len(bench.shapes()) == count and ships.fixed_objects()["features"] == []

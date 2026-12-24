@@ -58,6 +58,7 @@ export const api = {
   close: () => call<void>('POST', 'close'),
   ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
   ship: (id: string) => call<Ship>('GET', `ships/${id}`),
+  setFixed: (id: string, fixed: boolean) => call<Ship>('POST', `ships/${id}/fixed`, { fixed }),
   review: (id: string, review: Ship['review']) => call<Ship>('PATCH', `ships/${id}`, { review }),
 };
 

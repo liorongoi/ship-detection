@@ -8,7 +8,7 @@ import { SATELLITE, STATE } from './text';
 maplibregl.setWorkerUrl(workerUrl);
 
 export type Tool = 'move' | 'area' | 'ruler';
-export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'orthophotos' | 'background';
+export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'orthophotos' | 'background';
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
 const COLOURS = {
@@ -17,6 +17,7 @@ const COLOURS = {
 };
 const LAYERS: Record<LayerName, string[]> = {
   background: ['world-land', 'coast', 'world-lake', 'world-border', 'world-place', 'world-sea'],
+  fixed: ['fixed'],
   orthophotos: [], // one for each picture
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
@@ -68,6 +69,7 @@ export class Chart {
           footprints: { type: 'geojson', data: EMPTY },
           ships: { type: 'geojson', data: EMPTY, cluster: true, clusterMaxZoom: GROUPED_UNTIL - 1, clusterRadius: 45 },
           removed: { type: 'geojson', data: EMPTY },
+          fixed: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
           drawing: { type: 'geojson', data: EMPTY },
         },
@@ -102,6 +104,7 @@ export class Chart {
             },
             paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 2 },
           },
+          { id: 'fixed', type: 'symbol', source: 'fixed', minzoom: 5, layout: { 'icon-image': 'fixed', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 11, 1] } },
           { id: 'removed', type: 'symbol', source: 'removed', layout: { 'icon-image': 'removed', 'icon-allow-overlap': true } },
           { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': '#f4c59d', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
           { id: 'group-count', type: 'symbol', source: 'ships', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#10213a' } },
@@ -276,6 +279,10 @@ export class Chart {
     });
   }
 
+  loadFixed() {
+    this.when(() => this.source('fixed').setData(`${location.origin}/api/fixed-objects`));
+  }
+
   setShips(ships: Ships, chosen: string | null) {
     this.when(() => {
       const kept = ships.features.filter(({ properties: p }) => p!.review !== 'declined' && (!p!.removed || p!.review !== 'unreviewed'));
@@ -339,6 +346,7 @@ function signs(): Record<string, ImageData> {
     accepted: make(24, '#8ff0cf', (c, r) => c.arc(0, 0, r, 0, 7)),
     manual: make(26, '#8ff0cf', (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); }),
     removed: make(18, '#ffab9c', (c, r) => { c.moveTo(-r, -r); c.lineTo(r, r); c.moveTo(r, -r); c.lineTo(-r, r); }),
+    fixed: make(18, '#ffe07a', (c, r) => { c.moveTo(0, -r); c.lineTo(r, r); c.lineTo(-r, r); c.closePath(); }),
     chosen: make(36, '#ff9a4d', (c, r) => {
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
         c.moveTo(x * r, y * r * 0.45); c.lineTo(x * r, y * r); c.lineTo(x * r * 0.45, y * r);

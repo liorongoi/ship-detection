@@ -111,6 +111,11 @@ test('a ship is reviewed from the map', async ({ page }) => {
   await page.click('.card >> text=Accept');
   await expect.poll(() => service.asked).toEqual(['PATCH ships/image5-0 {"review":"accepted"}']);
   await expect(page.locator('.card')).toContainText('accepted');
+  await page.click('.card >> text=Fixed object');
+  await expect.poll(() => service.asked.at(-1)).toBe('POST ships/image5-0/fixed {"fixed":true}');
+  await page.click('.card >> text=No fixed object here');
+  await expect(page.locator('.card button:text-is("Fixed object")')).toBeVisible();
+  expect(await page.evaluate(misfits)).toEqual([]);
 });
 
 test('a dropped folder is sent file by file', async ({ page }) => {

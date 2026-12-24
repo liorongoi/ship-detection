@@ -11,11 +11,12 @@ const START: Layers = {
   footprints: { on: true, strength: 1 },
   ships: { on: true, strength: 1 },
   removed: { on: false, strength: 1 },
+  fixed: { on: false, strength: 1 },
   orthophotos: { on: true, strength: 1 },
   background: { on: true, strength: 1 },
 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', orthophotos: 'Orthophotos', background: 'Map background',
+  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
   area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.',
@@ -57,6 +58,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   }), [chart, app.images, app.imageId, app.now.jobs]);
   useEffect(() => chart?.setPicture(image, shown ?? '', contrast), [chart, image, shown, contrast]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
+  useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
   useEffect(() => { if (image) chart?.showImage(image); }, [chart, app.imageId]);
   useEffect(() => {
@@ -192,6 +194,11 @@ function ShipCard({ id }: { id: string }) {
   const waiting = useMemo(() => app.ships.features.filter((s) => s.properties!.review === 'unreviewed' && !s.properties!.removed), [app.ships]);
   if (!ship || ship.id !== id) return null;
   const decide = (review: Ship['review']) => app.attempt(async () => setShip(await api.review(id, review)));
+  const isFixed = ship.filter_reason === 'fixed_object';
+  const setFixed = (fixed: boolean) => app.attempt(async () => {
+    setShip(await api.setFixed(id, fixed));
+    app.say(fixed ? 'Marked. Detections at this place are left out in every image.' : 'Taken off the map of fixed objects.');
+  });
   const removed = ship.filter_reason && ship.review === 'unreviewed';
   return (
     <div className="card">
@@ -208,6 +215,11 @@ function ShipCard({ id }: { id: string }) {
       <div className="row wrap">
         <button className="main" disabled={ship.review === 'accepted'} onClick={() => decide('accepted')}>{removed ? 'Put back' : 'Accept'}</button>
         <button disabled={ship.review === 'declined'} onClick={() => decide('declined')}>Decline</button>
+        {ship.source === 'auto' && ship.filter_reason !== 'land' && (
+          <button title={isFixed ? 'Ships here are reported again, in every image' : 'A platform, turbine, rock or buoy. Detections here are left out, in every image'} onClick={() => setFixed(!isFixed)}>
+            {isFixed ? 'No fixed object here' : 'Fixed object'}
+          </button>
+        )}
         <button className="push" disabled={!waiting.length} onClick={() => app.setShip(next(waiting, id))}>Next ship</button>
       </div>
     </div>

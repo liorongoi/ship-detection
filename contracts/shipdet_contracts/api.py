@@ -175,6 +175,12 @@ class ShipChange(Record):
     ship_type: str | None = Field(None, max_length=24)
 
 
+class FixedChange(Record):
+    """Whether something that is not a ship always stands where a detection is (FLT-2)."""
+
+    fixed: bool
+
+
 class NewShip(Record):
     image_id: str
     lon: Longitude

@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
     Choice,
     Coverage,
+    FixedChange,
     Image,
     ImportRequest,
     ImportResult,
@@ -304,6 +305,15 @@ def create_app(
     @app.patch("/api/ships/{ship_id}", responses=problems)
     def change_ship(ship_id: str, change: ShipChange) -> Ship:
         return ships.change(ship_id, change)
+
+    @app.post("/api/ships/{ship_id}/fixed", responses=problems)
+    def set_fixed(ship_id: str, change: FixedChange) -> Ship:
+        return ships.set_fixed(ship_id, change.fixed)
+
+    @app.get("/api/fixed-objects", responses=problems)
+    def fixed_objects() -> dict[str, Any]:
+        """Platforms, turbines and what the operator added, as GeoJSON points."""
+        return ships.fixed_objects()
 
     # ---- the page itself ----
 

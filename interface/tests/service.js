@@ -63,9 +63,11 @@ export async function serve(data = records()) {
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
-    if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/')) {
-      const ship = data.ships.find((s) => path.endsWith(s.properties.id));
-      if (body) Object.assign(ship.properties, JSON.parse(body));
+    if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
+    if (call.endsWith('/fixed')) data.ships.find((s) => path.includes(`/${s.properties.id}/`)).properties.removed = JSON.parse(body).fixed ? 'fixed_object' : '';
+    if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/') || call.endsWith('/fixed')) {
+      const ship = data.ships.find((s) => path.replace('/fixed', '').endsWith(s.properties.id));
+      if (body && !path.endsWith('/fixed')) Object.assign(ship.properties, JSON.parse(body));
       const p = ship.properties;
       return json({
         id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: null, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
