@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -39,19 +40,33 @@ SMALLEST_ISLAND = 10  # pixels; smaller spots are often ships that lay still for
 CREDIT = "ESA WorldCover 2021 (contains Copernicus Sentinel data) · Natural Earth · Satlas"
 
 
+def ask(request: urllib.request.Request) -> bytes | None:
+    """The answer, or None if there is no such file. Tries again when the line breaks."""
+    for wait in (2, 10, 30, None):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as answer:
+                return answer.read()
+        except urllib.error.HTTPError as error:
+            if error.code in (403, 404):
+                return None
+            if error.code < 500 or wait is None:
+                raise
+        except OSError:  # a lost connection, or no answer in time
+            if wait is None:
+                raise
+        time.sleep(wait)
+    raise AssertionError("not reached")
+
+
 def download(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=120) as answer:
-        return answer.read()
+    content = ask(urllib.request.Request(url))
+    if content is None:
+        raise SystemExit(f"{url} is not there any more.")
+    return content
 
 
 def exists(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60):
-            return True
-    except urllib.error.HTTPError as error:
-        if error.code in (403, 404):
-            return False
-        raise
+    return ask(urllib.request.Request(url, method="HEAD")) is not None
 
 
 def make_block(folder: Path, west: int, south: int) -> str:
@@ -60,7 +75,11 @@ def make_block(folder: Path, west: int, south: int) -> str:
     target = folder / f"{name}.tif"
     if target.is_file() or not exists(COVER.format(name)):
         return name
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY="5"):
+    with rasterio.Env(
+        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+        GDAL_HTTP_MAX_RETRY="5",
+        GDAL_HTTP_RETRY_CODES="ALL",
+    ):
         with rasterio.open(f"/vsicurl/{COVER.format(name)}") as source:
             cover = source.read(1, out_shape=(2 * PIXELS, 2 * PIXELS))
     water = (cover == WATER) | (cover == NO_DATA)
