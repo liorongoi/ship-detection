@@ -22,8 +22,14 @@ PASSED = "RESULT: everything passed"
 LONGEST_S = 3600
 # No names or places of images, because a name tells when and where it was taken.
 JOBS = """SELECT job.created_utc, job.finished_utc, image.satellite, job.state, job.detector,
-                 job.detector_version, job.ran_on, round(job.seconds_used) AS seconds, job.error
+                 job.detector_version, job.ran_on, round(job.seconds_used) AS seconds, job.error,
+                 image.name, image.path
             FROM job JOIN image ON image.id = job.image_id ORDER BY job.created_utc"""
+
+
+def _without_names(text: str) -> str:
+    """Takes out every word with a date in it as products have, also in names of single bands."""
+    return re.sub(r"[^\s\"']*\d{8}[^\s\"']*", "(image)", text)
 
 
 class Checkup:
@@ -114,13 +120,16 @@ class Checkup:
             rows = db.execute(JOBS).fetchall()
         table = io.StringIO()
         writer = csv.writer(table, lineterminator="\n")
-        writer.writerow(rows[0].keys() if rows else ["no jobs"])
-        writer.writerows(tuple(row) for row in rows)
+        writer.writerow(list(rows[0].keys())[:-2] if rows else ["no jobs"])
+        for *shown, error, name, place in rows:
+            for secret in filter(None, (place, Path(place).name, Path(place).stem, name)):
+                error = (error or "").replace(secret, "(image)")
+            writer.writerow([*shown, _without_names(error)])
         try:
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as file:
                 file.writestr("jobs.csv", table.getvalue())
                 for log in [*self.folder.glob("app.log*"), self.folder / REPORT]:
                     if log.is_file():
-                        file.write(log, log.name)
+                        file.writestr(log.name, _without_names(log.read_text("utf-8", "replace")))
         except OSError as error:
             raise JobProblem("The file could not be written. Choose another folder.") from error

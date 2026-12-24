@@ -6,7 +6,7 @@ import pytest
 import shapefile
 from shipdet_service import shapefiles
 from shipdet_service.shapefiles import PARTS, Locked, ShapefileWriter, file_name, recover, swap
-from shipdet_service.store import Store
+from shipdet_service.store import Store, safe_parts
 
 from .test_service import IMAGE
 
@@ -194,3 +194,11 @@ def test_writing_goes_on_after_an_unexpected_error(writer):
         time.sleep(0.05)
     writer.close()
     assert count(writer.output) == 1 and len(calls) >= 2
+
+
+def test_names_of_devices_are_not_used():
+    assert file_name("NUL") == "image_NUL" and file_name("com1.x") == "image_com1.x"
+    assert file_name("Context") == "Context"
+    for name in ("a/NUL.txt", "a./b", "a /b", "../b", "/b", "c:/b", "a\\b", ""):
+        assert safe_parts(name) == (), name
+    assert safe_parts("x.SAFE/GRANULE/a.jp2") == ("x.SAFE", "GRANULE", "a.jp2")

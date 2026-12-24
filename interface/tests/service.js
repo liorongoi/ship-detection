@@ -62,6 +62,7 @@ export async function serve(data = records()) {
         return answer.end(file);
       } catch { answer.statusCode = 404; return answer.end(); }
     }
+    if (request.headers['x-shipdet-session'] !== 'test') { answer.statusCode = 403; return json({ message: 'Open the app from its own icon to sign in.' }); }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
@@ -119,7 +120,7 @@ export async function serve(data = records()) {
   });
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
   return {
-    address: `http://127.0.0.1:${server.address().port}/`, asked, data, change,
+    address: `http://127.0.0.1:${server.address().port}/#key=test`, asked, data, change,
     close: () => { for (const page of open) page.end(); server.closeAllConnections(); return new Promise((done) => server.close(done)); },
   };
 }

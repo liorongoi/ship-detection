@@ -23,7 +23,7 @@ from pathlib import Path
 
 import shapefile
 
-from .store import Store
+from .store import RESERVED, Store
 
 log = logging.getLogger("shipdet")
 
@@ -87,7 +87,8 @@ class Locked(Exception):
 
 def file_name(image_name: str) -> str:
     """The image name, without characters that Windows does not allow in a file name."""
-    return re.sub(r"[^\w.\-]+", "_", image_name).strip("._")[:180] or "image"
+    name = re.sub(r"[^\w.\-]+", "_", image_name).strip("._")[:180] or "image"
+    return f"image_{name}" if RESERVED.match(name) else name
 
 
 def _values(row: sqlite3.Row) -> list:

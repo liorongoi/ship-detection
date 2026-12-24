@@ -6,13 +6,14 @@ import io
 import json
 import time
 import urllib.error
+import urllib.request
 from types import SimpleNamespace
 
 import pytest
 from shipdet_contracts.api import ImportResult, SearchRequest
 from shipdet_service import search
 from shipdet_service.downloads import Downloads
-from shipdet_service.internet import Internet
+from shipdet_service.internet import Internet, _Redirects
 from shipdet_service.jobs import JobProblem
 
 RADAR = "S1C_IW_GRDH_1SDV_20261221T020629_20261221T020702_010866_015C16"
@@ -215,3 +216,22 @@ def test_online_map_pieces(tmp_path, monkeypatch):
     assert tile(internet, "streets", 3, 1, 2) is None, "not a picture"
     internet.switch(False)
     assert tile(internet, "streets", 3, 1, 2) is None
+
+
+@pytest.mark.parametrize(
+    "address",
+    (
+        "http://storage.googleapis.com/x",
+        "https://else.example/x",
+        "https://storage.googleapis.com@else.example/x",
+        "https://storage.googleapis.com:444/x",
+    ),
+)
+def test_only_known_providers_are_contacted(tmp_path, address):
+    internet = Internet(tmp_path)
+    internet.switch(True)
+    with pytest.raises(JobProblem, match="not safe"):
+        internet.open(address)
+    asked = urllib.request.Request("https://storage.googleapis.com/a")
+    with pytest.raises(urllib.error.URLError):
+        _Redirects().redirect_request(asked, None, 302, "Found", {}, address)

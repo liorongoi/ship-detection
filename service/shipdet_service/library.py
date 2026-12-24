@@ -12,7 +12,7 @@ import subprocess
 import threading
 import uuid
 from collections.abc import Callable, Sequence
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from shipdet_contracts.api import Image, ImportResult
 from shipdet_worker.descriptions import describe
@@ -20,12 +20,13 @@ from shipdet_worker.descriptions import describe
 from .jobs import UNFINISHED, JobProblem, _earlier_image, now
 from .processes import QUIET, WORKER, inspect
 from .shapefiles import file_name, remove
-from .store import Store, own
+from .store import Store, own, safe_parts
 
 log = logging.getLogger(__name__)
 
 VIEWS = {"S1": ("vv", "vh")}
 OPTICAL_VIEWS = ("true", "nir")
+LONGEST_S = 3600  # for one picture
 
 IMAGES = """
     SELECT image.*,
@@ -97,7 +98,13 @@ class Library:
     def images(self) -> list[Image]:
         with self.store.transaction() as db:
             rows = db.execute(IMAGES + " ORDER BY time_utc DESC, name").fetchall()
-            return [self._record(db, row) for row in rows]
+            return [image for row in rows if (image := self._shown(db, row))]
+
+    def check_all(self) -> None:
+        """Fails if there is an image that the app could not show."""
+        with self.store.transaction() as db:
+            for row in db.execute(IMAGES).fetchall():
+                self._record(db, row)
 
     def path(self, image_id: str) -> Path | None:
         with self.store.transaction() as db:
@@ -107,6 +114,14 @@ class Library:
     def _views(self, row: sqlite3.Row) -> list[str]:
         names = VIEWS.get(row["satellite"], OPTICAL_VIEWS)
         return [v for v in names if (own(self.cache, row["id"]) / f"{v}.tif").is_file()]
+
+    def _shown(self, db: sqlite3.Connection, row: sqlite3.Row) -> Image | None:
+        """One image that cannot be read must not hide the others."""
+        try:
+            return self._record(db, row)
+        except (ValueError, LookupError, TypeError):
+            log.exception("image %s cannot be shown", row["id"])
+            return None
 
     def _record(self, db: sqlite3.Connection, row: sqlite3.Row) -> Image:
         state = row["job_state"] or "new"
@@ -177,6 +192,9 @@ class Library:
                     "Check that the disk is not full, then try again.",
                 )
         with self.store.transaction() as db:
+            taken = {file_name(r["name"]).lower() for r in db.execute("SELECT name FROM image")}
+            if file_name(found["name"]).lower() in taken:  # its shapefile needs a name of its own
+                found["name"] += f" {number[:8]}"
             db.execute(
                 """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc,
                                       orbit_direction, footprint, path, in_library, added_utc)
@@ -224,10 +242,10 @@ class Library:
 
     def upload_path(self, batch: str, name: str) -> Path:
         """Where a dropped file is kept until its product is complete. Refuses unsafe names."""
-        parts = PurePosixPath(name).parts
-        if not re.fullmatch(r"[0-9a-f]{32}", batch) or not parts or len(name) > 1000:
+        parts = safe_parts(name)
+        if not re.fullmatch(r"[0-9a-f]{32}", batch) or len(name) > 1000:
             raise JobProblem("This file could not be added.")
-        if any(p in ("..", "/") or re.search(r'[\\:*?"<>|\x00-\x1f]', p) for p in parts):
+        if not parts:
             raise JobProblem("This file has a name that is not safe to use.")
         path = self.images_folder / f".drop-{batch}" / Path(*parts)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -314,7 +332,11 @@ class Library:
                 self._process = process
                 if self._closing:
                     process.kill()
-            process.wait()
+            try:
+                process.wait(LONGEST_S)
+            except subprocess.TimeoutExpired:  # the other images must not wait for ever
+                process.kill()
+                process.wait()
             with self._work:
                 self._process = None
         if self.path(image_id) is None:  # taken off the list meanwhile

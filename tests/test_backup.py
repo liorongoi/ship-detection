@@ -114,10 +114,8 @@ def test_orthophotos_are_written_again(restore, tmp_path):
         10,
         transform=from_origin(400000, 1700000, 10, 10),
     )
-    name = f"orthophotos/{B}"
-    service = restore(
-        files={f"{name}/about.json": about, f"{name}/picture.tif": picture.read_bytes()}
-    )
+    name, honest = f"orthophotos/{B}", picture.read_bytes()
+    service = restore(files={f"{name}/about.json": about, f"{name}/picture.tif": honest})
     [found] = service.orthophotos.all()
     assert found.name == "harbour" and 49 < found.bounds[0] < 51, "measured, not believed"
     text = "<GDAL_WMS><Service name='TMS'/></GDAL_WMS>"
@@ -125,3 +123,9 @@ def test_orthophotos_are_written_again(restore, tmp_path):
         restore(files={f"{name}/about.json": about, f"{name}/picture.tif": text})
     with pytest.raises(JobProblem):
         restore(files={f"{name}/about.json": "x", f"{name}/picture.tif": honest})
+
+
+def test_two_images_with_one_shapefile(restore):
+    other = IMAGE.replace("'c', 'n'", "'d', 'N'")
+    with pytest.raises(JobProblem, match="not a backup"):
+        restore((IMAGE, (A, SHAPE, "x")), (other, (B, SHAPE, "y")))

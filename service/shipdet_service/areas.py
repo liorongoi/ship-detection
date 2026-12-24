@@ -6,8 +6,9 @@ import json
 import math
 import sqlite3
 import struct
+import time
 from collections.abc import Iterator
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pyproj
@@ -18,8 +19,9 @@ from shipdet_contracts.api import LoadedArea
 from .jobs import JobProblem
 
 Point = tuple[float, float]
-MOST_BYTES = 200 * 10**6
+MOST_BYTES = 50 * 10**6
 MOST_CORNERS = 900
+SECONDS_FOR_FILE = 60
 UNREADABLE = (
     "This file cannot be read. Choose a shapefile, GeoPackage, GeoJSON or KML with an area."
 )
@@ -115,13 +117,36 @@ def _kml(path: Path) -> tuple[list, None]:
     return rings, None
 
 
+@contextmanager
+def open_geopackage(path: Path, seconds: float = SECONDS_FOR_FILE) -> Iterator[sqlite3.Connection]:
+    """Read only, and no question may go on for ever."""
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA trusted_schema = OFF")
+        db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MOST_BYTES)
+        end = time.monotonic() + seconds
+        db.set_progress_handler(lambda: time.monotonic() > end, 100_000)
+        for table in ("gpkg_geometry_columns", "gpkg_spatial_ref_sys"):
+            only_table(db, table)
+        yield db
+
+
+def only_table(db: sqlite3.Connection, name: str) -> None:
+    """Refuses a view, which can hold a question that never ends."""
+    row = db.execute(
+        "SELECT type, sql FROM sqlite_schema WHERE name = ? COLLATE NOCASE", (name,)
+    ).fetchone()
+    if row is None or row[0] != "table" or not row[1].upper().startswith("CREATE TABLE"):
+        raise ValueError(f"{name} is not a table")
+
+
 def _geopackage(path: Path) -> tuple[list, pyproj.CRS | None]:
     rings: list = []
-    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+    with open_geopackage(path) as db:
         layers = db.execute(
             "SELECT table_name, column_name, srs_id FROM gpkg_geometry_columns"
         ).fetchall()
         for table, column, number in layers:
+            only_table(db, table)
             name, shape = (text.replace('"', '""') for text in (table, column))
             found = [
                 ring

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -20,7 +21,7 @@ from typing import IO
 import uvicorn
 
 from .app import Service, create_app
-from .security import HEADER, new_secret
+from .security import HEADER, new_secret, page_address
 
 if sys.platform == "win32":
     import msvcrt
@@ -59,10 +60,22 @@ def _claim_or_find(folder: Path) -> IO[bytes] | str:
         time.sleep(0.5)
 
 
+def _session_file(folder: Path) -> Path:
+    """Beside the library, or in Windows always in the user's own profile.
+
+    Windows does not follow the file mode, and others may read a library on a shared disk.
+    """
+    if sys.platform != "win32":
+        return folder / SESSION
+    place = Path(os.environ["LOCALAPPDATA"]) / "ShipDetection" / "sessions"
+    place.mkdir(parents=True, exist_ok=True)
+    return place / f"{hashlib.sha256(str(folder).lower().encode()).hexdigest()[:32]}.json"
+
+
 def _running(folder: Path) -> str | None:
     """The address of an app that already uses this library, if it answers."""
     try:
-        session = json.loads((folder / SESSION).read_text("utf-8"))
+        session = json.loads(_session_file(folder).read_text("utf-8"))
         base = f"http://127.0.0.1:{int(session['port'])}"
         request = urllib.request.Request(  # noqa: S310
             f"{base}/api/status", headers={HEADER: session["secret"]}
@@ -70,14 +83,14 @@ def _running(folder: Path) -> str | None:
         # No proxy: this must never leave the computer.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(request, timeout=5):
-            return f"{base}/open?key={session['secret']}"
+            return page_address(base, session["secret"])
     except (OSError, ValueError, KeyError, urllib.error.URLError):
         return None
 
 
 def _share_session(folder: Path, port: int, secret: str) -> None:
     """Lets a second click on the icon find this app. Only this user can read the file."""
-    path = folder / SESSION
+    path = _session_file(folder)
     path.unlink(missing_ok=True)
     handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(handle, "w", encoding="utf-8") as file:
@@ -133,6 +146,8 @@ def main() -> None:
 
     # Bound here and handed over, so that no other program can take the port in between.
     with claim, socket.socket() as listener:
+        if sys.platform == "win32":  # else another program could take a share of the port
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         listener.bind(("127.0.0.1", args.port))
         listener.listen(64)
         port = listener.getsockname()[1]
@@ -145,7 +160,7 @@ def main() -> None:
         )
         app = create_app(service, secret, port, args.interface)
         _share_session(folder, port, secret)
-        address = f"http://127.0.0.1:{port}/open?key={secret}"
+        address = page_address(f"http://127.0.0.1:{port}", secret)
         print(address, flush=True)
         if not args.no_browser:
             webbrowser.open(address)  # the listener already queues the request
@@ -155,7 +170,7 @@ def main() -> None:
         try:
             server.run(sockets=[listener])
         finally:
-            (folder / SESSION).unlink(missing_ok=True)
+            _session_file(folder).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

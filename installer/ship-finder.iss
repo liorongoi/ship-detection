@@ -6,7 +6,8 @@ AppVersion={#Version}
 AppPublisher=Ship Finder
 DefaultDirName={localappdata}\Programs\Ship Finder
 DisableProgramGroupPage=yes
-DisableDirPage=no
+; Always in the user's own profile, where other users cannot change the program.
+DisableDirPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -34,6 +35,9 @@ Type: filesandordirs; Name: "{app}\python"
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 
+[Tasks]
+Name: "airgapped"; Description: "This computer must never use the internet: leave out all internet functions"; Flags: unchecked
+
 [Icons]
 Name: "{autoprograms}\Ship Finder"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\ship-finder.ico"
 Name: "{autoprograms}\Ship Finder guide"; Filename: "{app}\guide\index.html"
@@ -50,4 +54,6 @@ ConfirmUninstall=Remove %1 from this computer?%n%nYour library with images, revi
 function Start(Param: String): String;
 begin
   Result := ExpandConstant('-I -m shipdet_service.main --models "{app}\models" --area "{app}\area"');
+  if WizardIsTaskSelected('airgapped') then
+    Result := Result + ' --air-gapped';
 end;

@@ -53,7 +53,7 @@ def export(images: Iterable[dict], folder: Path) -> tuple[int, int]:
                             ship
                             | {
                                 "file": name,
-                                "image": product.name,
+                                "image": _plain(product.name),
                                 "satellite": Satellite(product.satellite).value,
                                 "column": round(column - corner[0], 1),
                                 "row": round(row - corner[1], 1),
@@ -63,6 +63,11 @@ def export(images: Iterable[dict], folder: Path) -> tuple[int, int]:
             except (ProductError, OSError):  # its files were moved, or the disk is away
                 left_out += len(image["ships"])
     return saved, left_out
+
+
+def _plain(text: str) -> str:
+    """Keeps a spreadsheet from taking a name for a formula."""
+    return f"'{text}" if text[:1] in tuple("=+-@\t\r") else text
 
 
 def _save(path: Path, pixels, crs: str, place: Affine, bands: tuple[str, ...]) -> None:

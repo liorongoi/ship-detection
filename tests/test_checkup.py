@@ -70,14 +70,19 @@ def test_the_support_file_names_no_image(make, tmp_path):
             """INSERT INTO job (id, image_id, state, position, settings, detector,
                                 detector_version, created_utc, error)
                VALUES ('j', 'i', 'failed', 1, '{}', 'skylight-s1', '1', '2026-01-01T00:00:00Z',
-                       'No memory left')"""
+                       'SECRET_PLACE: No memory left in s1a-iw-grd-20241220t1451.tiff')"""
         )
-    (tmp_path / "app.log").write_text("a fault")
+    (tmp_path / "app.log").write_text("2026-12-24 a fault in /a/S1A_IW_20241220T1451.SAFE")
     checkup.save(tmp_path / "log.zip")
     with zipfile.ZipFile(tmp_path / "log.zip") as file:
-        assert file.read("app.log") == b"a fault"
+        assert file.read("app.log") == b"2026-12-24 a fault in (image)"
         jobs = file.read("jobs.csv").decode()
-    assert "failed" in jobs and "No memory left" in jobs and "SECRET" not in jobs
+    assert (
+        "failed" in jobs
+        and "No memory left" in jobs
+        and "SECRET" not in jobs
+        and "20241220" not in jobs
+    )
 
 
 def test_the_card_that_was_found_is_told(make, tmp_path):

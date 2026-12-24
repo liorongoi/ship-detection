@@ -21,6 +21,17 @@ export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 /** A refusal or failure, in words the operator can use. */
 export class Problem extends Error {}
 
+/** The icon opens this page with the secret after a #. It stays in this tab, and never in a cookie. */
+function readKey(): string {
+  const given = new URLSearchParams(location.hash.slice(1)).get('key');
+  if (given) {
+    sessionStorage.setItem('key', given);
+    history.replaceState(null, '', location.pathname);
+  }
+  return sessionStorage.getItem('key') ?? '';
+}
+export const SIGNED = { 'x-shipdet-session': readKey() };
+
 const LOST = 'The app does not answer. Open it again from its icon.';
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -29,7 +40,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   try {
     answer = await fetch(`/api/${path}`, {
       method,
-      headers: body === undefined || isFile ? {} : { 'content-type': 'application/json' },
+      headers: body === undefined || isFile ? SIGNED : { ...SIGNED, 'content-type': 'application/json' },
       body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
     });
   } catch {
@@ -93,13 +104,41 @@ export const api = {
   setCutoff: (id: string, cutoff: number) => call<void>('PUT', `images/${id}/cutoff`, { cutoff }),
 };
 
-/** Follows the service. The browser itself connects again after a break. */
+/** Follows the service, and connects again after a break. An EventSource could not send the key. */
 export function follow(hear: (now: Now) => void, lost: (yes: boolean) => void): () => void {
-  const source = new EventSource('/api/events');
-  source.onmessage = (event) => {
-    lost(false);
-    hear(JSON.parse(event.data));
+  const end = new AbortController();
+  const listen = async () => {
+    const answer = await fetch('/api/events', { headers: SIGNED, signal: end.signal, cache: 'no-store' });
+    if (!answer.ok || !answer.body) throw new Problem(LOST);
+    const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
+    let text = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      text += value;
+      const parts = text.split('\n\n');
+      text = parts.pop()!;
+      for (const part of parts) {
+        if (!part.startsWith('data: ')) continue;
+        lost(false);
+        hear(JSON.parse(part.slice(6)));
+      }
+    }
   };
-  source.onerror = () => lost(true);
-  return () => source.close();
+  void (async () => {
+    while (!end.signal.aborted) {
+      await listen().catch(() => undefined);
+      if (end.signal.aborted) return;
+      lost(true);
+      await new Promise((again) => setTimeout(again, 2000));
+    }
+  })();
+  return () => end.abort();
+}
+
+/** A picture of a ship, as an address for an <img>. Whoever asks must release it. */
+export async function cropAddress(id: string, at: number[], signal: AbortSignal): Promise<string> {
+  const answer = await fetch(`/api/ships/${id}/crop?at=${at.join()}`, { headers: SIGNED, signal });
+  if (!answer.ok || answer.status === 204) throw new Problem('no picture');
+  return URL.createObjectURL(await answer.blob());
 }

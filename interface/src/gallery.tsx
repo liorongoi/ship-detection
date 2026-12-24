@@ -1,6 +1,6 @@
 // Every ship as a small picture, to accept or decline with the keyboard (REV-2 to REV-6, UI-8).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Ship } from './api';
+import { cropAddress, type Ship } from './api';
 import { imageName } from './jobs';
 import { useApp, type Ships } from './state';
 import { AIS, FLAG, many, percent, REVIEW, SATELLITE } from './text';
@@ -145,9 +145,26 @@ export function Gallery() {
 }
 
 function Crop({ id, at }: { id: string; at: number[] }) {
-  const [missing, setMissing] = useState(false);
-  if (missing) return <span className="soft">Its picture is being made</span>;
-  return <img alt="" draggable={false} src={`/api/ships/${id}/crop?at=${at.join()}`} onError={() => setMissing(true)} />;
+  const [address, setAddress] = useState<string | null>();
+  const where = at.join();
+  useEffect(() => {
+    const end = new AbortController();
+    let made: string | null = null;
+    cropAddress(id, where.split(',').map(Number), end.signal).then(
+      (found) => {
+        made = found;
+        if (end.signal.aborted) URL.revokeObjectURL(found);
+        else setAddress(found);
+      },
+      () => end.signal.aborted || setAddress(null),
+    );
+    return () => {
+      end.abort();
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [id, where]);
+  if (address === null) return <span className="soft">Its picture is being made</span>;
+  return address ? <img alt="" draggable={false} src={address} onError={() => setAddress(null)} /> : null;
 }
 
 /** Single keys, except while the operator types or answers a question. */

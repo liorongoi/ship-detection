@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
     AisCandidate,
@@ -69,7 +69,7 @@ from .matcher import Matcher
 from .orthophotos import Orthophotos
 from .places import load_fixed_objects
 from .processes import WORKER
-from .security import COOKIE, LocalOnly, same_secret
+from .security import LocalOnly
 from .shapefiles import ShapefileWriter
 from .ships import Ships
 from .store import Store
@@ -118,7 +118,7 @@ class Service:
     def try_out(self, folder: Path) -> None:
         """Reads a library that is about to be restored in every way that the page will."""
         other = Service(folder, self.models, self.area, self.library.worker, False, False)
-        other.library.images()
+        other.library.check_all()
         other.jobs.jobs()
         other.orthophotos.all()
         other.ais.layers()
@@ -544,16 +544,6 @@ def create_app(
     )
     def orthophoto_tile(number: str, z: int, x: int, y: int) -> Response:
         return _picture(service.orthophotos.picture(number), z, x, y)
-
-    @app.get("/open", include_in_schema=False)
-    def open_page(key: str) -> Response:
-        """The app's icon opens this address, which signs the browser in."""
-        if not same_secret(key, secret):
-            return JSONResponse({"message": "Open the app from its own icon."}, status_code=403)
-        answer = RedirectResponse("/", status_code=303)
-        answer.set_cookie(COOKIE, secret, httponly=True, samesite="strict")
-        answer.headers["referrer-policy"] = "no-referrer"
-        return answer
 
     if interface and interface.is_dir():
         app.mount("/", StaticFiles(directory=interface, html=True), name="interface")

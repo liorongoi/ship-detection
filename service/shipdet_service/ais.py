@@ -18,19 +18,22 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import pyproj
 import shapefile
 from shipdet_contracts.api import AisColumns, AisFile, AisImport, AisLayer
 
+from .areas import only_table, open_geopackage
 from .jobs import JobProblem
 from .store import Store
 
 log = logging.getLogger("shipdet")
 SAVED_COLUMNS = "ais-columns.json"
 MOST_BYTES = 20 * 10**9
-MOST_BYTES_JSON = 10**9  # is read whole
+MOST_BYTES_JSON = 10**8  # is read whole, and takes twenty times as much memory
+LONGEST_LINE = 1_000_000
+SECONDS_FOR_FILE = 3600  # with many millions of positions
 LOOKED_AT = 200  # rows, to tell what a file holds
 MOST_ON_MAP = 50_000
 AT_ONCE = 20_000  # rows in one transaction, so that a running job can save in between
@@ -81,14 +84,23 @@ def _csv(path: Path) -> Iterator[Table]:
         except UnicodeDecodeError:
             encoding = "cp1252"
     with path.open(encoding=encoding, errors="replace", newline="") as file:
-        head = file.readline().replace("\0", "")
+        head = _line(file).replace("\0", "")
         separator = max(",;\t|", key=head.count)
         if separator not in head:
             raise JobProblem(UNREADABLE)
         [names] = csv.reader([head.strip("\r\n")], delimiter=separator)
         names = [name.strip().lstrip("# ") for name in names]
-        lines = csv.reader((line.replace("\0", "") for line in file), delimiter=separator)
+        lines = csv.reader(
+            (line.replace("\0", "") for line in iter(lambda: _line(file), "")), delimiter=separator
+        )
         yield Table(names, (dict(zip(names, line, strict=False)) for line in lines))
+
+
+def _line(file: TextIO) -> str:
+    line = file.readline(LONGEST_LINE)
+    if len(line) == LONGEST_LINE:
+        raise JobProblem(UNREADABLE)
+    return line
 
 
 def _shapefile(path: Path) -> Iterator[Table]:
@@ -138,11 +150,11 @@ def _geojson(path: Path) -> Iterator[Table]:
 
 
 def _geopackage(path: Path) -> Iterator[Table]:
-    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
-        db.execute("PRAGMA trusted_schema = OFF")
+    with open_geopackage(path, SECONDS_FOR_FILE) as db:
         for table, column, number in db.execute(
             "SELECT table_name, column_name, srs_id FROM gpkg_geometry_columns"
         ).fetchall():
+            only_table(db, table)
             title = table.replace('"', '""')
             row = db.execute(
                 "SELECT definition FROM gpkg_spatial_ref_sys WHERE srs_id = ?", (number,)

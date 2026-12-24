@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
     service = subprocess.Popen(
         [python, "-I", "-m", "shipdet_service.main", *options], stdout=subprocess.PIPE, text=True
     )
-    base, _, key = service.stdout.readline().strip().partition("/open?key=")
+    base, _, key = service.stdout.readline().strip().partition("/#key=")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def call(method, path, body=None):

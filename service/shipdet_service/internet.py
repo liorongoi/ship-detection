@@ -7,18 +7,42 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 from .jobs import JobProblem
 
-AGENT = "ship-finder/0.1"
+AGENT = "ship-finder/0.2"
+# The image providers and the background maps. Nothing else is ever contacted.
+HOSTS = {
+    "planetarycomputer.microsoft.com",
+    "sentinel1euwest.blob.core.windows.net",
+    "storage.googleapis.com",
+    "tiles.maps.eox.at",
+    "tile.openstreetmap.org",
+    "tiles.openseamap.org",
+}
 OFF = "Internet functions are switched off in Settings."
 
 
 class NoAnswer(JobProblem):
     """The other side cannot be reached now, so it is worth trying again later."""
+
+
+def _allowed(url: str) -> bool:
+    parts = urllib.parse.urlsplit(url)
+    return parts.scheme == "https" and parts.netloc in HOSTS
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """A provider may send us on only to an address that we would contact ourselves."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _allowed(newurl):
+            raise urllib.error.URLError("sent on to an address that is not allowed")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class Internet:
@@ -44,7 +68,7 @@ class Internet:
         """An open answer, to be used in a `with` block."""
         if not self._on:
             raise JobProblem(OFF)
-        if not url.startswith("https://"):
+        if not _allowed(url):
             raise JobProblem("An address that is not safe was refused.")
         headers = {"user-agent": AGENT}
         if start:
@@ -53,7 +77,7 @@ class Internet:
             headers["content-type"] = "application/json"
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(url, data, headers, method=method)  # noqa: S310
-        return urllib.request.urlopen(request, timeout=60)  # noqa: S310
+        return urllib.request.build_opener(_Redirects).open(request, timeout=60)
 
     def json(self, url: str, body: Any = None) -> Any:
         try:

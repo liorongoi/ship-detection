@@ -7,9 +7,12 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from importlib.resources import files
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 VERSION = 5
+UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f]|[. ]$')
+# Names of devices in Windows, also with an ending.
+RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)", re.I)
 # What brings a library of an earlier version up to date, one step at a time (DAT-4).
 STEPS = {
     1: """
@@ -71,6 +74,14 @@ def own(folder: Path, number: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{32}", number):
         raise ValueError("not a number of this app")
     return folder / number
+
+
+def safe_parts(name: str) -> tuple[str, ...]:
+    """The folders and the file in a name from outside, or nothing if Windows could mistake one."""
+    parts = PurePosixPath(name).parts
+    if any(p in ("..", "/") or UNSAFE.search(p) or RESERVED.match(p) for p in parts):
+        return ()
+    return parts
 
 
 class StoreError(Exception):

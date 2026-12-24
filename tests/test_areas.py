@@ -1,11 +1,12 @@
 import json
 import sqlite3
 import struct
+from contextlib import closing
 
 import pyproj
 import pytest
 import shapefile
-from shipdet_service.areas import load
+from shipdet_service.areas import load, open_geopackage
 from shipdet_service.jobs import JobProblem
 
 SQUARE = [(56.0, 24.0), (56.0, 25.0), (57.0, 25.0), (57.0, 24.0), (56.0, 24.0)]
@@ -84,3 +85,32 @@ def test_other_files_are_refused(tmp_path, content):
     path.write_text(content)
     with pytest.raises(JobProblem):
         load(path)
+
+
+@pytest.mark.parametrize("what", ("g", "gpkg_geometry_columns"))
+def test_a_view_in_a_geopackage_is_refused(tmp_path, what):
+    path = tmp_path / "a.gpkg"
+    endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT"
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(f"""
+            CREATE TABLE gpkg_spatial_ref_sys (srs_id, definition);
+            CREATE TABLE gpkg_geometry_columns (table_name, column_name, srs_id);
+            INSERT INTO gpkg_geometry_columns VALUES ('g', 'shape', 4326);
+            DROP TABLE IF EXISTS {what};
+            CREATE VIEW {what} AS {endless} 'g' AS table_name, x'00' AS shape FROM n WHERE i < 0;
+        """)
+    with pytest.raises(JobProblem, match="cannot be read"):
+        load(path)
+
+
+def test_a_question_that_takes_too_long_is_stopped(tmp_path):
+    path = tmp_path / "a.gpkg"
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE gpkg_spatial_ref_sys (srs_id, definition);
+            CREATE TABLE gpkg_geometry_columns (table_name, column_name, srs_id);""")
+    with open_geopackage(path, 0.1) as db, pytest.raises(sqlite3.OperationalError):
+        db.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
+            "SELECT i FROM n WHERE i < 0"
+        ).fetchall()

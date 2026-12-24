@@ -17,14 +17,15 @@ import zlib
 from collections.abc import Callable, Sequence
 from contextlib import closing
 from datetime import datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from shipdet_contracts.api import Orthophoto
 
 from . import orthophotos
 from .jobs import JobProblem
 from .processes import WORKER
-from .store import Store, StoreError
+from .shapefiles import file_name
+from .store import Store, StoreError, safe_parts
 
 DATABASE = "project.db"
 READY, DRAFT = ".restore-ready", ".restore-draft"
@@ -140,9 +141,7 @@ def prepare(
 
 def _place(name: str) -> Path:
     """Where an entry goes. Only names that a backup has are allowed (SEC-3)."""
-    parts = PurePosixPath(name).parts
-    if any(p in ("..", "/") or re.search(r'[\\:*?"<>|\x00-\x1f]', p) for p in parts):
-        raise JobProblem(BAD)
+    parts = safe_parts(name)
     known = parts == (DATABASE,) or (
         len(parts) >= 3
         and parts[0] in ("images", "orthophotos")
@@ -187,6 +186,9 @@ def _check_rows(db: sqlite3.Connection) -> None:
         for (number,) in db.execute(f"SELECT id FROM main.{table}"):  # noqa: S608
             if not re.fullmatch(form, number):
                 raise ValueError("a number that this app did not make")
+    names = [file_name(name).lower() for (name,) in db.execute("SELECT name FROM main.image")]
+    if len(set(names)) < len(names):
+        raise ValueError("two images would write the same shapefile")
     for footprint, usable in db.execute("SELECT footprint, usable_area FROM main.image"):
         _check_shape(json.loads(footprint), "Polygon", 1)
         if usable:

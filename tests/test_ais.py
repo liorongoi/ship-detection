@@ -346,3 +346,12 @@ def test_an_earlier_library_gets_the_tables_for_ais(tmp_path):
         )
     Store(path)
     assert shape() == wanted
+
+
+@pytest.mark.parametrize("before", ("", "mmsi,lat,lon\n"))
+def test_a_line_that_does_not_end_is_refused(library, before):
+    *_, ais, folder = library
+    path = folder / "a.csv"
+    path.write_text(before + "1," * 2_000_000)
+    with pytest.raises(JobProblem, match="cannot be read"):
+        load(ais, path)

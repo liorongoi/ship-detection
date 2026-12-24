@@ -4,19 +4,27 @@ The service listens on 127.0.0.1 only. That still leaves web pages open in the
 same browser, which may send requests to any address. So every call must carry a
 secret made at this start, name this computer as its host, and come from our own
 page.
+
+The secret is never in a cookie, because a browser sends the cookies of 127.0.0.1 to
+every server there, also to one of another user. The app's icon opens an address with the
+secret after a #, a part that browsers send to nobody. The page keeps it for its own tab
+and puts it in a header.
 """
 
 from __future__ import annotations
 
 import secrets
-from http.cookies import CookieError, SimpleCookie
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-COOKIE = "shipdet_session"
 HEADER = "x-shipdet-session"
+
+
+def page_address(base: str, secret: str) -> str:
+    """What the app's icon opens."""
+    return f"{base}/#key={secret}"
 
 
 def new_secret() -> str:
@@ -26,14 +34,6 @@ def new_secret() -> str:
 def same_secret(given: str, right: str) -> bool:
     """Compares without telling, by the time it takes, how much was right."""
     return secrets.compare_digest(given.encode(), right.encode())
-
-
-def _cookie(headers: Headers) -> str:
-    try:
-        jar = SimpleCookie(headers.get("cookie", ""))
-    except CookieError:
-        return ""
-    return jar[COOKIE].value if COOKIE in jar else ""
 
 
 class LocalOnly:
@@ -57,7 +57,7 @@ class LocalOnly:
             return "Requests from other web pages are not allowed."
         if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
             return "Requests from other web pages are not allowed."
-        given = headers.get(HEADER) or _cookie(headers)
+        given = headers.get(HEADER, "")
         if not same_secret(given, self.secret):
             return "Open the app from its own icon to sign in."
         return None
@@ -90,6 +90,7 @@ def _hardened(send: Send) -> Send:
             headers = MutableHeaders(scope=message)
             headers["content-security-policy"] = POLICY
             headers["x-content-type-options"] = "nosniff"
+            headers["referrer-policy"] = "no-referrer"
         await send(message)
 
     return with_headers

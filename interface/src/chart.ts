@@ -1,7 +1,7 @@
 // The map itself: MapLibre with only local data. React tells it what to show.
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { FoundImage, Image, Line, Orthophoto, Polygon } from './api';
+import { SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon } from './api';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
@@ -62,6 +62,7 @@ export class Chart {
     const c = COLOURS[theme];
     this.map = new maplibregl.Map({
       container: host,
+      transformRequest: (url) => (url.startsWith(`${location.origin}/api/`) ? { url, headers: SIGNED } : { url }),
       ...lastView,
       minZoom: 1,
       maxZoom: 19,

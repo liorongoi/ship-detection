@@ -61,15 +61,13 @@ def test_other_pages_are_refused(client, headers):
     assert client.get("/api/images", headers=headers).status_code == 403
 
 
-def test_the_icon_signs_the_browser_in(client):
+def test_only_the_header_signs_in(client):
     page = TestClient(client.app, base_url=HOST)
+    page.cookies.set("shipdet_session", "secret")  # browsers send cookies to other servers too
     assert page.get("/api/status").status_code == 403
-    assert page.get("/open?key=wrong", follow_redirects=False).status_code == 403
-    answer = page.get("/open?key=secret", follow_redirects=False)
-    assert answer.status_code == 303 and answer.headers["location"] == "/"
-    assert "HttpOnly" in answer.headers["set-cookie"]
-    assert page.get("/api/status").status_code == 200
-    assert "default-src 'self'" in page.get("/api/status").headers["content-security-policy"]
+    answer = page.get("/api/status", headers={"x-shipdet-session": "secret"})
+    assert answer.status_code == 200 and "set-cookie" not in answer.headers
+    assert "default-src 'self'" in answer.headers["content-security-policy"]
 
 
 def test_dropped_files_become_a_product_in_the_library(client, sentinel2, tmp_path):
@@ -199,10 +197,10 @@ def test_the_app_starts_once_and_closes_cleanly(tmp_path):
     first = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
     try:
         address = first.stdout.readline().strip()
-        base, _, key = address.partition("/open?key=")
+        base, _, key = address.partition("/#key=")
         with httpx.Client(base_url=base, trust_env=False) as page:
             assert page.get("/api/status").status_code == 403
-            assert page.get(f"/open?key={key}").status_code == 303
+            page.headers["x-shipdet-session"] = key
             assert page.get("/api/status").status_code == 200
             # A second start hands over the running app and ends.
             again = subprocess.run(command, capture_output=True, text=True, timeout=30, check=True)

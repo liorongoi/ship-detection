@@ -121,13 +121,13 @@ def test_a_tag_that_names_another_file_is_refused(server, tmp_path, band):
 
 
 def test_impossible_sizes_are_refused(tmp_path):
-    options = {"driver": "GTiff", "count": 1, "dtype": "uint8", "SPARSE_OK": True}
+    options = {"driver": "GTiff", "count": 1, "dtype": "uint16", "SPARSE_OK": True}
     huge = tmp_path / "huge.tif"
     with rasterio.open(huge, "w", width=200_000, height=200_000, tiled=True, **options):
         pass
     one = tmp_path / "one.tif"
     with rasterio.open(
-        one, "w", width=9000, height=9000, blockysize=9000, compress="deflate", **options
+        one, "w", width=9600, height=9600, blockysize=9600, compress="deflate", **options
     ):
         pass
     for path in (huge, one):
