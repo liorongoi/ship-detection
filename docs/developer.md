@@ -56,6 +56,6 @@ The database counts changes that a shapefile does not have yet (`shapefile_due`)
 
 Raise the version in `pyproject.toml`, and push a commit with `[installer]` in its message.
 GitHub then checks that no detector became more than a tenth slower than in the last release
-(`tools/compare_speed.py`), builds the installer, installs it without a network, finds the ships of a test image
-with it, and keeps it as an artifact with `checksums.txt`. For the NVIDIA version run
-`installer/build.ps1 -Gpu` on a Windows computer with internet.
+(`tools/compare_speed.py`), and builds the standard and the NVIDIA installer. It installs each
+without a network, finds the ships of a test image with it, and keeps it as an artifact with
+`checksums.txt`. GitHub has no graphics card, so test the NVIDIA version on one as well.

@@ -33,5 +33,5 @@ developer of the app, and then audited by a reviewer who did not write the code 
 A separate review of version 0.2.0 on 24 December 2026, before its release, found 3 weaknesses of
 high, 3 of medium and 8 of low severity, all in the handling of crafted files, the secret of the
 page and the build of the installer. A second look at the repairs the same day confirmed them and
-found 3 smaller points of medium and 5 of low severity, which are repaired too. The protections above hold the repairs, and the tests named
-there repeat the attacks.
+found 3 smaller points of medium and 5 of low severity, which are repaired too. The protections
+above hold the repairs, and the tests named there repeat the attacks.
