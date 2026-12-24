@@ -6,7 +6,7 @@ import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
 import { useApp, useKept } from './state';
-import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW } from './text';
+import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW, WORKFLOW } from './text';
 
 const START: Layers = {
   picture: { on: true, strength: 1 },
@@ -250,6 +250,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
     <div className="card">
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
+      {!active && <span className="soft">{WORKFLOW[image.satellite]}</span>}
       {image.satellite === 'S1' && (
         <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
       )}
@@ -268,6 +269,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}
       {!image.views.length && <span className="soft">The picture for the map is being made.</span>}
       <div className="row wrap"><JobButtons image={image} />
+        {job?.details && <button onClick={() => app.confirm({ title: 'Details of the failure', about: job.details!, yes: 'Copy', step: () => navigator.clipboard.writeText(job.details!) })}>Details</button>}
         <button className="bad" disabled={active} onClick={remove}>Remove image</button></div>
     </div>
   );

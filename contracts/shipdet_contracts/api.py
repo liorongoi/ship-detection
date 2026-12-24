@@ -150,6 +150,7 @@ class Job(Record):
     detector: str
     whole_image: bool
     error: str | None = None
+    details: str | None = Field(None, description="For whoever repairs the fault (UI-6)")
 
 
 class JobPlace(Record):

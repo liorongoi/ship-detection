@@ -68,6 +68,7 @@ class Live:
     first_done: int | None = None  # tiles that were already finished when this run began
     first_time: float = 0.0
     problem: str | None = None
+    details: str = ""
 
     @property
     def seconds(self) -> float:
@@ -87,6 +88,7 @@ class Live:
     def hear(self, message: dict) -> None:
         self.stage = message.get("stage", self.stage)
         self.problem = message.get("problem", self.problem)
+        self.details = message.get("details", self.details)
         if "done" in message:
             self.done, self.total = message["done"], message["total"]
             self.ships = message["ships"]
@@ -177,6 +179,7 @@ class JobManager:
     def _record(self, row: sqlite3.Row) -> Job:
         live = self._live if self._live and self._live.job_id == row["id"] else None
         settings = json.loads(row["settings"])
+        error, _, details = (row["error"] or "").partition("\n")
         return Job(
             id=row["id"],
             image_id=row["image_id"],
@@ -190,7 +193,8 @@ class JobManager:
             ships_so_far=live.ships if live else (row["ships"] or row["ships_so_far"]),
             detector=f"{row['detector']} {row['detector_version']}",
             whole_image=settings["area"] is None,
-            error=row["error"],
+            error=error or None,
+            details=details or None,
         )
 
     def add(self, request: JobRequest) -> list[Job]:
@@ -403,7 +407,8 @@ class JobManager:
                 self._run(job, self._live)
             except Exception as error:  # one bad image must not end the queue (JOB-9)
                 log.exception("job %s", job["id"])
-                self._end(job["id"], "failed", f"This image could not be processed: {error}")
+                problem = "This image could not be processed. Try again."
+                self._end(job["id"], "failed", f"{problem}\n{type(error).__name__}: {error}")
             self._changed()
 
     def _run(self, job: sqlite3.Row, live: Live) -> None:
@@ -430,13 +435,14 @@ class JobManager:
         else:
             words = (folder / "worker.log").read_text("utf-8", "replace")[-4000:]
             log.error("job %s ended with code %s\n%s", job["id"], code, words)
-            self._end(
-                job["id"],
-                "failed",
-                live.problem
-                or "Processing stopped unexpectedly. Try again; it continues where it was. "
-                "If it happens twice, run the self-test in Settings.",
-            )
+            problem, details = live.problem, live.details
+            if not problem:
+                problem = (
+                    "Processing stopped unexpectedly. Try again; it continues where it was. "
+                    "If it happens twice, run the self-test in Settings."
+                )
+                details = f"Code {code}. {words.strip().splitlines()[-1] if words.strip() else ''}"
+            self._end(job["id"], "failed", f"{problem}\n{details[:300]}".strip())
 
     def _write_order(self, job: sqlite3.Row, folder: Path) -> None:
         settings = json.loads(job["settings"])

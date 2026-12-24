@@ -25,6 +25,7 @@ export function records(count = 24) {
     id: `job-${image.id}`, image_id: image.id, earlier_image_id: null, position: i, stage: 'Finding ships', progress: 0.41, seconds_used: 60, seconds_left: 700,
     state: ['needs_review', 'reviewed'].includes(image.state) ? 'done' : image.state, ships_so_far: 12, detector: 'skylight-s1 20261107', whole_image: true,
     error: image.state === 'failed' ? 'S1A_IW_GRDH_1SDV_20241213T144651: band VH is damaged or incomplete. Copy the product again.' : null,
+    details: image.state === 'failed' ? 'RasterioIOError: vh.tiff, block 12' : null,
   }));
   const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',

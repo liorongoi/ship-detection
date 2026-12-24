@@ -40,7 +40,7 @@ CREATE TABLE job (
     detector         TEXT NOT NULL,
     detector_version TEXT NOT NULL,
     ran_on           TEXT,
-    error            TEXT,
+    error            TEXT,                           -- in plain words, then any details
     created_utc      TEXT NOT NULL,
     finished_utc     TEXT
 ) STRICT;

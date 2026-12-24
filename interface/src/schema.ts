@@ -1267,6 +1267,11 @@ export interface components {
             whole_image: boolean;
             /** Error */
             error?: string | null;
+            /**
+             * Details
+             * @description For whoever repairs the fault (UI-6)
+             */
+            details?: string | null;
         };
         /**
          * JobAction

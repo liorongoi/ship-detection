@@ -329,6 +329,16 @@ test('reviewed ships are exported as training data', async ({ page }) => {
   await expect(page.locator('text=2 ships saved in')).toContainText('1 ship left out');
 });
 
+test('a failure shows its details, and a new image what will be done', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator('.item', { hasText: 'failed' }).locator('.name').first().click();
+  await page.locator('.card button:text-is("Details")').click();
+  await expect(page.locator('dialog')).toContainText('RasterioIOError: vh.tiff, block 12');
+  await page.click('dialog >> text=Cancel');
+  await expect(page.locator('.card')).toContainText(' workflow: ');
+});
+
 test('an empty library invites to add images', async ({ page }) => {
   await service.close();
   service = await serve(records(0));

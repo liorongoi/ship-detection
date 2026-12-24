@@ -227,6 +227,13 @@ seen without this knowledge, about half already lay behind the ship, where chanc
 so the headings from the network are right most of the time too. Two thirds of moving ships show no
 wake. Such a ship still counts as moving if the network gives it 3 knots or more.
 
+**Wakes with no visible ship** (WAK-8) are not searched for. A search of the whole Gulf of Oman image
+for straight bright or dark lines at least 2 km long was tried on 24 December 2026. It found the wakes
+of the ships again. Of the 25 clearest bright lines away from ships, about four were the far end of a
+ship's wake and the rest were waves inside the sea, rain and oil. None was the wake of an unseen ship.
+Dark lines are worse: hundreds are natural slicks. Such a list would cost the operator time and give
+nothing, so it needs a network trained on marked wakes first.
+
 ## Shore waves
 
 Sentinel-2 images of the coast of Israel on 12 December 2026, with surf along about 100 km of

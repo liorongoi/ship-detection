@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0 # the speed is compared with the last release
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -57,6 +58,8 @@ jobs:
           pip-audit -r installer/requirements.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
           if ($LASTEXITCODE) { exit 1 }
           npm audit --prefix interface --audit-level high
+      - name: Compare the speed with the last release
+        run: python tools/compare_speed.py data/models
       - name: Build
         shell: pwsh
         run: |

@@ -210,6 +210,16 @@ def test_after_a_crash_the_job_waits_and_carries_on(bench, large_image):
     assert len(bench.shapes()) == len(SHIPS)
 
 
+def test_a_worker_that_dies_is_explained_with_details(bench, large_image):
+    [image] = bench.add(large_image)
+    [job] = bench.begin(image)
+    bench.under_way(job)
+    bench.service.jobs._live.process.kill()
+    failed = bench.until(job, "failed")
+    assert "Try again; it continues where it was" in failed.error and "Code" not in failed.error
+    assert failed.details.startswith("Code ")
+
+
 def test_order_of_the_queue(bench, large_image, tmp_path):
     jobs = bench.service.jobs
     ids = bench.add(

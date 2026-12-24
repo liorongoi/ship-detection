@@ -37,7 +37,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (!answer.ok) {
     const content = await answer.json().catch(() => null);
-    throw new Problem(typeof content?.message === 'string' ? content.message : 'This did not work. Try again.');
+    throw new Problem(typeof content?.message === 'string' ? `${content.message}${content.details ? ` (${content.details})` : ''}` : 'This did not work. Try again.');
   }
   return answer.status === 204 ? (undefined as T) : answer.json();
 }
