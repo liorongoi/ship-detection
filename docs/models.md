@@ -110,8 +110,8 @@ marked ships in them. A detection within 100 m of a marked ship is right.
 
 | Only scores above | Marked ships found | Detections that are marked ships |
 |---|---|---|
-| 0.7 | 97 % | 68 % |
-| **0.8, as in this app** | 95 % | 74 % |
+| 0.7 | 97 % | 67 % |
+| **0.8, as in this app** | 95 % | 73 % |
 | 0.9 | 92 % | 83 % |
 | 0.95 | 86 % | 89 % |
 
@@ -130,7 +130,7 @@ Each cell holds the mean confidence and the share that really were marked ships.
 
 | | below 20 % | 20 to 40 % | 40 to 60 % | 60 to 80 % | above 80 % |
 |---|---|---|---|---|---|
-| Sentinel-2, 982 detections | 5 / 7 | 29 / 27 | 50 / 48 | 71 / 61 | 95 / 96 |
+| Sentinel-2, 1004 detections | 5 / 7 | 29 / 27 | 50 / 47 | 71 / 61 | 95 / 96 |
 | Sentinel-1 with an earlier image, 417 | 14 / 25 | 32 / 38 | 50 / 60 | 71 / 70 | 89 / 85 |
 | Sentinel-1 without, 571 | 9 / 72 | 30 / 43 | 51 / 37 | 72 / 64 | 84 / 89 |
 | Landsat, 1693 | 14 / 21 | 28 / 21 | 52 / 49 | 71 / 67 | 88 / 90 |
