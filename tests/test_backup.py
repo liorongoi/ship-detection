@@ -161,6 +161,13 @@ def test_a_view_hidden_behind_a_trigger(restore, script):
         restore(script="DROP TABLE fixed_object;" + script)
 
 
+def test_a_view_that_says_VIEW(restore):
+    hidden = f"""CREATE VIEW other AS {HANGS} i FROM n; PRAGMA writable_schema = ON;
+        UPDATE sqlite_schema SET type = 'VIEW' WHERE name = 'other';"""
+    with pytest.raises(JobProblem, match="not a backup"):
+        restore(script=hidden)
+
+
 def test_a_trigger_with_the_name_of_a_table_is_dropped(tmp_path):
     path = tmp_path / "x.db"
     Store(path)

@@ -105,6 +105,7 @@ def _orthophoto(args: argparse.Namespace) -> int:
 def _training(args: argparse.Namespace) -> None:
     from .training import export
 
+    limit_memory()
     print(json.dumps(export(json.load(sys.stdin), args.folder)))
 
 

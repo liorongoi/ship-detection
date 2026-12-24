@@ -27,6 +27,7 @@ JOBS = """SELECT job.created_utc, job.finished_utc, image.satellite, job.state, 
 
 
 # A path in quotes, or without them up to the end of the line, because it may hold spaces.
+LONGEST_LINE = 2000
 START = r"(?:[A-Za-z]:[\\/]|[\\/]{2}|/(?=\w))"
 PATHS = re.compile(rf"""(["']){START}[^"'\n]*\1|(?<![\w:/<.]){START}[^"'\n]*""")
 
@@ -35,6 +36,8 @@ def _without_names(text: str, names: Iterable[str] = ()) -> str:
     """Takes out the given names, every path, and every word with a date as products have it."""
     for name in sorted(filter(None, names), key=len, reverse=True):
         text = text.replace(name, "(image)")
+    # Cut, because the search takes very long in a line without an end.
+    text = "\n".join(line[:LONGEST_LINE] for line in text.split("\n"))
     text = PATHS.sub(_program_file, text)
     return re.sub(r"[^\s\"']*\d{8}[^\s\"']*", "(image)", text)
 

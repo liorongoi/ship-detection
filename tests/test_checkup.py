@@ -92,6 +92,13 @@ def test_the_card_that_was_found_is_told(make, tmp_path):
     assert checkup.card == "Using the graphics card RTX."
 
 
+def test_a_very_long_line_is_cut():
+    begin = time.monotonic()
+    assert len(_without_names("a1" * 500_000 + "\nnext")) < 5000
+    assert len(_without_names('"/a' * 300_000)) < 5000
+    assert time.monotonic() - begin < 5
+
+
 def test_no_place_of_a_file_is_told():
     told = _without_names(
         "/home/dana/my images/harbour north.zip is damaged\n"

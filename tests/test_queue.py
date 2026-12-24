@@ -379,7 +379,9 @@ def test_the_score_cutoff_changes_without_a_new_run(bench, large_image):
 @pytest.mark.parametrize("with_images", [False, True])
 def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_path, with_images):
     [image] = bench.add(large_image)
-    bench.until(bench.begin(image)[0], "done")
+    # In a drawn area, because the shapes in a backup are checked.
+    jobs = bench.service.jobs.add(JobRequest(image_ids=[image], area=bench.image().footprint))
+    bench.until(jobs[0].id, "done")
     ships = bench.service.ships
     found = [f["properties"]["id"] for f in ships.on_map(None)["features"]]
     ships.change(found[0], ShipChange(review="declined"))

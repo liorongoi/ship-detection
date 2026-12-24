@@ -24,6 +24,9 @@ developer of the app, and then audited by a reviewer who did not write the code 
 
 ## Left to do
 
+- The limits on time and memory cover the import, the pictures, the orthophotos and the export of
+  training data. A detection has none, because it needs much memory itself. The limits on the size
+  of an image do apply to it.
 - Sign the installer (SEC-7). Without a certificate Windows warns before it opens it.
 - For two model files the publisher states no checksum in the usual place. Ours are from the first
   download, so they show a later change but not a wrong first file.
