@@ -58,11 +58,20 @@ class MotionBasis(StrEnum):
     OPERATOR = "operator"
 
 
+class Coverage(Record):
+    """Whether the offline packages are installed."""
+
+    coastline: bool
+    background: bool
+    models: list[str] = Field(description="Satellites whose detector is installed")
+
+
 class Status(Record):
     version: str
     air_gapped: bool
-    processor: str = Field(description="What detection will run on, in one sentence")
     free_disk_gb: float
+    folder: str
+    packages: Coverage
 
 
 class Image(Record):
@@ -72,9 +81,18 @@ class Image(Record):
     product_type: str
     time_utc: datetime
     footprint: dict[str, Any] = Field(description="GeoJSON polygon")
-    state: Literal["new", "queued", "running", "paused", "needs_review", "reviewed", "failed"]
-    ships: int
+    state: Literal[
+        "new", "queued", "running", "paused", "stopped", "failed", "needs_review", "reviewed"
+    ]
+    ships: int = Field(description="Ships that are not declined and not removed by a filter")
     to_review: int
+    removed: int = Field(description="Detections that a filter removed (FLT-4)")
+    in_library: bool
+    views: list[str] = Field(description="Pictures ready for the map: true, nir, vv, vh")
+    earlier_image_id: str | None = Field(
+        None, description="Sentinel-1: the older image that a new job would use (DET-5)"
+    )
+    shapefile: str | None = Field(None, description="Where its shapefile is")
 
 
 class ImportRequest(Record):
@@ -100,6 +118,7 @@ class JobRequest(Record):
 class Job(Record):
     id: str
     image_id: str
+    earlier_image_id: str | None
     state: JobState
     position: int
     stage: str | None
@@ -108,7 +127,27 @@ class Job(Record):
     seconds_left: float | None
     ships_so_far: int
     detector: str
+    whole_image: bool
     error: str | None = None
+
+
+class JobPlace(Record):
+    place: int = Field(ge=0, description="New place among the waiting jobs, from 0")
+
+
+class Choice(Record):
+    kind: Literal["files", "folder"]
+
+
+class Now(Record):
+    """What the interface shows live. Sent again after every change."""
+
+    jobs: list[Job]
+    library: int = Field(description="Goes up when images or ships changed, so fetch them again")
+    making_pictures: int
+    locked_shapefiles: list[str] = Field(
+        description="Images whose shapefile another program holds open (OUT-6)"
+    )
 
 
 class ShipChange(Record):

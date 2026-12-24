@@ -1,0 +1,365 @@
+"""One detection job, run in its own process and saved as it goes.
+
+The service starts this with a job folder and talks to it through its input and
+output. `pause` on the input, or the input closing because the service is gone, ends
+the work after the current group of tiles. Progress goes to the output, one JSON
+object per line.
+
+The folder holds:
+  order.json    what to do, written by the service and never changed afterwards
+  tiles.jsonl   one line per finished group of tiles; a new process carries on from it
+  result.json   the ships, written when all tiles are done
+
+Killing the process at any moment loses only the group it was working on.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import BinaryIO, TextIO
+
+import psutil
+import torch
+from shipdet_contracts.detector import RawDetection, ShipDetection
+
+from .area import inside, touches
+from .descriptions import describe
+from .detect import finish, on_map, search
+from .detectors import ModelError, SkylightDetector, load_detector
+from .device import DeviceChoice, choose_device
+from .land import LandMap
+from .products import ProductError, recognise
+from .scenes import Scene, open_scene
+from .tiling import Tile, merge_duplicates, plan_tiles
+
+ORDER, TILES, RESULT = "order.json", "tiles.jsonl", "result.json"
+PAUSED = 3  # exit code
+SAVE_SECONDS = 5.0
+
+
+@dataclass(frozen=True)
+class Order:
+    """Frozen when the job is made, so that a continued job gives the same result (JOB-5)."""
+
+    product: str
+    models: str
+    earlier: str | None = None
+    land: str | None = None
+    area: list[tuple[float, float]] | None = None  # longitude and latitude
+    cutoff: float | None = None
+    threads: int | None = None
+    allow_gpu: bool = True
+
+    @classmethod
+    def read(cls, folder: Path) -> Order:
+        return cls(**json.loads((folder / ORDER).read_text("utf-8")))
+
+    def write(self, folder: Path) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        write_whole(folder / ORDER, json.dumps(asdict(self)))
+
+
+class JobError(Exception):
+    """The job cannot go on. The message is written for the operator."""
+
+
+def write_whole(path: Path, text: str) -> None:
+    """Leaves either the old file or the complete new one, whatever happens."""
+    new = path.with_name(path.name + ".new")
+    with new.open("w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(new, path)
+
+
+@contextmanager
+def only_one(folder: Path, wait_seconds: float = 60) -> Iterator[None]:
+    """Keeps out a second worker: after a crash of the service, the old one may still be ending."""
+    deadline = time.monotonic() + wait_seconds
+    with (folder / "lock").open("a+b") as file:
+        while not _lock(file):
+            if time.monotonic() > deadline:
+                raise JobError("This image is still being processed by an earlier run. Try again.")
+            time.sleep(0.2)
+        yield  # the system releases the lock when the process ends, however it ends
+
+
+def _lock(file: BinaryIO) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+class Progress:
+    """The finished groups of tiles, on disk."""
+
+    def __init__(self, folder: Path) -> None:
+        self.path = folder / TILES
+        self.about: dict | None = None
+        self.done = self.skipped = 0
+        self.found: list[RawDetection] = []
+        self._read()
+        self._file: TextIO | None = None
+        self._saved = time.monotonic()
+
+    def _read(self) -> None:
+        if not self.path.is_file():
+            return
+        good = 0
+        with self.path.open("rb") as file:
+            for line in file:
+                try:
+                    if not line.endswith(b"\n"):
+                        break
+                    self._take(json.loads(line))
+                except (ValueError, KeyError, TypeError):
+                    break  # cut short by a crash; everything before it is complete
+                good += len(line)
+        if good < self.path.stat().st_size:
+            os.truncate(self.path, good)
+
+    def _take(self, entry: dict) -> None:
+        if self.about is None:
+            self.about = entry
+            return
+        ships = [
+            RawDetection(x, y, score, tuple(box) if box else None)
+            for x, y, score, box in entry["ships"]
+        ]
+        self.done += entry["tiles"]
+        self.skipped += entry["skipped"]
+        self.found += ships
+
+    def start(self, about: dict) -> None:
+        if self.about is None:
+            self._write(about, sync=True)
+            self.about = about
+
+    def add(self, tiles: int, skipped: int, ships: list[RawDetection]) -> None:
+        entry = {
+            "tiles": tiles,
+            "skipped": skipped,
+            "ships": [[s.x, s.y, s.score, s.box] for s in ships],
+        }
+        self._write(entry, sync=time.monotonic() - self._saved > SAVE_SECONDS)
+        self.done += tiles
+        self.skipped += skipped
+        self.found += ships
+
+    def _write(self, entry: dict, sync: bool) -> None:
+        if self._file is None:
+            self._file = self.path.open("a", encoding="utf-8", newline="\n")
+        self._file.write(json.dumps(entry) + "\n")
+        self._file.flush()  # survives the end of this process
+        if sync:
+            os.fsync(self._file.fileno())  # survives a power cut
+            self._saved = time.monotonic()
+
+    def close(self) -> None:
+        if self._file:
+            self._file.flush()
+            os.fsync(self._file.fileno())
+            self._file.close()
+            self._file = None
+
+
+def _useful(scene: Scene, tiles: list[Tile], order: Order) -> list[Tile]:
+    """Leaves out tiles outside the drawn area, and tiles with nothing but land (PER-11)."""
+    if order.area:
+        ring = [scene.pixel(lon, lat) for lon, lat in order.area]
+        tiles = [
+            t for t in tiles if touches(t.column, t.row, t.column + t.size, t.row + t.size, ring)
+        ]
+    if order.land:
+        land = LandMap(Path(order.land))
+        tiles = [t for t in tiles if not _on_land(scene, land, t)]
+        land.close()
+    return tiles
+
+
+def _on_land(scene: Scene, land: LandMap, tile: Tile) -> bool:
+    right, bottom = tile.column + tile.size, tile.row + tile.size
+    corners = [scene.lonlat(x, y) for x in (tile.column, right) for y in (tile.row, bottom)]
+    lons, lats = zip(*corners, strict=True)
+    return land.only_land(min(lons), min(lats), max(lons), max(lats))
+
+
+def _keep_inside(ships: list[ShipDetection], order: Order) -> list[ShipDetection]:
+    return [s for s in ships if not order.area or inside(s.lon, s.lat, order.area)]
+
+
+def _batch_size(device: torch.device) -> int:
+    if device.type == "cpu":
+        return 2
+    free, _ = torch.cuda.mem_get_info(device)
+    # About 1 GB for each pair of radar tiles; halved during the job if that is too much.
+    return max(2, min(8, int(free / 1e9) - 2))
+
+
+def run_job(
+    folder: Path,
+    say: Callable[[dict], None],
+    paused: threading.Event,
+    load: Callable[..., SkylightDetector] = load_detector,
+) -> bool:
+    """Does the job, or the rest of it. False if it was paused before the end."""
+    order = Order.read(folder)
+    say({"stage": "Opening the image"})
+    product = recognise(Path(order.product))
+    earlier = recognise(Path(order.earlier)) if order.earlier else None
+    if order.threads:
+        torch.set_num_threads(order.threads)
+    choice = choose_device(allow_gpu=order.allow_gpu)
+    with open_scene(product, earlier) as scene:
+        say({"stage": "Loading the detector"})
+        detector = load(
+            product.satellite,
+            Path(order.models),
+            choice.device,
+            order.threads,
+            allow_graphics=order.allow_gpu,
+        )
+        about = detector.description
+        tiles = _useful(
+            scene, plan_tiles(scene.width, scene.height, about.tile_size, about.overlap), order
+        )
+        progress = Progress(folder)
+        try:
+            return _search(scene, detector, order, tiles, progress, folder, say, paused, choice)
+        finally:
+            progress.close()
+
+
+def _search(scene, detector, order, tiles, progress, folder, say, paused, choice) -> bool:
+    about = detector.description
+    kind = {"detector": about.name, "version": about.version, "tiles": len(tiles)}
+    if progress.about and {k: progress.about.get(k) for k in kind} != kind:
+        raise JobError(
+            "The detector or the coastline has changed since this job began. "
+            "Stop the job and start it again."
+        )
+    # Groups of the same tiles give the same numbers, so the group size is kept too.
+    progress.start(kind | {"group": _batch_size(choice.device)})
+    group = progress.about["group"]
+    cutoff = about.score_cutoff if order.cutoff is None else order.cutoff
+
+    def report() -> None:
+        ships = [s for s in merge_duplicates(progress.found) if s.score > cutoff]
+        say(
+            {
+                "stage": "Finding ships",
+                "done": progress.done,
+                "total": len(tiles),
+                "ships": len(ships),
+            }
+        )
+
+    report()
+    for result in search(scene, detector, tiles[progress.done :], group):
+        progress.add(result.tiles, result.skipped, result.ships)
+        report()
+        if paused.is_set() and progress.done < len(tiles):
+            return False
+    say({"stage": "Checking the ships"})
+    ships = _keep_inside(finish(scene, detector, progress.found, cutoff), order)
+    result = _result(ships, progress, len(tiles), _ran_on(detector, choice))
+    write_whole(folder / RESULT, json.dumps(result))
+    return True
+
+
+def _ran_on(detector: SkylightDetector, choice: DeviceChoice) -> str:
+    if choice.is_gpu:
+        return torch.cuda.get_device_name(choice.device)
+    fast = getattr(detector, "fast", None)
+    return "Intel graphics" if fast is not None and fast.on_graphics else "Processor"
+
+
+def _result(ships: list[ShipDetection], progress: Progress, total: int, ran_on: str) -> dict:
+    return {
+        "complete": progress.done == total,
+        "detector": progress.about["detector"] if progress.about else "",
+        "version": progress.about["version"] if progress.about else "",
+        "tiles": total,
+        "skipped": progress.skipped,
+        "ran_on": ran_on,
+        "ships": [
+            {"lon": s.lon, "lat": s.lat, "score": s.score, "column": s.column, "row": s.row}
+            for s in ships
+        ],
+    }
+
+
+def finish_early(folder: Path) -> bool:
+    """Writes the ships of a job that was stopped half-way (JOB-6). Needs no detector."""
+    order, progress = Order.read(folder), Progress(folder)
+    product = recognise(Path(order.product))
+    total = progress.about["tiles"] if progress.about else 0
+    cutoff = describe(product.satellite).score_cutoff if order.cutoff is None else order.cutoff
+    found = [s for s in merge_duplicates(progress.found) if s.score > cutoff]
+    with open_scene(product) as scene:
+        ships = _keep_inside([on_map(scene, s) for s in found], order)
+    ships.sort(key=lambda s: (-s.score, s.column, s.row))
+    result = _result(ships, progress, total, "") | {"complete": False}
+    write_whole(folder / RESULT, json.dumps(result))
+    return True
+
+
+def main(
+    folder: Path, early: bool = False, load: Callable[..., SkylightDetector] = load_detector
+) -> int:
+    paused = threading.Event()
+
+    def listen() -> None:
+        for line in sys.stdin:
+            if line.strip() == "pause":
+                break
+        paused.set()
+
+    def say(message: dict) -> None:
+        try:
+            print(json.dumps(message), flush=True)
+        except OSError:
+            paused.set()  # nobody is listening any more
+
+    threading.Thread(target=listen, daemon=True).start()
+    me = psutil.Process()
+    # The computer stays usable while a job runs (PER-12).
+    me.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if sys.platform == "win32" else 5)
+    try:
+        with only_one(folder):
+            done = finish_early(folder) if early else run_job(folder, say, paused, load)
+        return 0 if done else PAUSED
+    except (ProductError, ModelError, JobError) as error:
+        say({"problem": str(error)})
+    except torch.OutOfMemoryError:
+        say({"problem": "The graphics card ran out of memory. Close other programs and try again."})
+    except MemoryError:
+        say({"problem": "The computer ran out of memory. Close other programs and try again."})
+    except OSError as error:
+        say(
+            {
+                "problem": "A file could not be read or written. Check that the drive is connected "
+                "and not full, then try again.",
+                "details": str(error),
+            }
+        )
+    return 1

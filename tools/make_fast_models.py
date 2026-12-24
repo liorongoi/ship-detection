@@ -19,7 +19,8 @@ from pathlib import Path
 
 import torch
 from shipdet_contracts.detector import Satellite
-from shipdet_worker.detectors import FAST_WEIGHTS, describe, load_detector
+from shipdet_worker.descriptions import FAST_WEIGHTS, describe
+from shipdet_worker.detectors import load_detector
 
 # The converter reports its use to Google Analytics unless this package is absent.
 sys.modules["openvino_telemetry"] = None  # type: ignore[assignment]

@@ -67,6 +67,26 @@ def _recognise(args: argparse.Namespace) -> None:
     print(f"{product.satellite} {product.product_type} {product.time.isoformat()} {product.name}")
 
 
+def _job(args: argparse.Namespace) -> int:
+    from .job import main as run_job
+
+    return run_job(args.folder, args.finish_early)
+
+
+def _inspect(_: argparse.Namespace) -> None:
+    """Answers one line of JSON for each path on the input. Files are opened only here (SEC-3)."""
+    from .intake import inspect
+
+    for line in sys.stdin:
+        print(json.dumps(inspect(Path(json.loads(line)))), flush=True)
+
+
+def _picture(args: argparse.Namespace) -> None:
+    from .picture import make_picture
+
+    make_picture(recognise(args.product), args.output)
+
+
 def _selftest(args: argparse.Namespace) -> int:
     from .selftest import run
 
@@ -94,6 +114,19 @@ def main() -> int:
     command.add_argument("--threads", type=int, help="limit on processor use")
     command.add_argument("--cpu", action="store_true", help="use only the processor")
     command.set_defaults(run=_detect)
+
+    command = commands.add_parser("job", help="do the job in a folder, or the rest of it")
+    command.add_argument("folder", type=Path)
+    command.add_argument("--finish-early", action="store_true", help="keep what was found so far")
+    command.set_defaults(run=_job)
+
+    command = commands.add_parser("inspect", help="check products named on the input")
+    command.set_defaults(run=_inspect)
+
+    command = commands.add_parser("picture", help="make a copy of an image for the map")
+    command.add_argument("product", type=Path)
+    command.add_argument("output", type=Path)
+    command.set_defaults(run=_picture)
 
     command = commands.add_parser("selftest", help="check results, speed and memory here")
     command.add_argument("--models", type=Path, required=True)

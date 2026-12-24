@@ -91,6 +91,40 @@ def _second_look(
     return kept
 
 
+@dataclass
+class GroupResult:
+    """What one group of tiles gave: ships in image pixels, before duplicates are joined."""
+
+    tiles: int
+    skipped: int
+    ships: list[RawDetection]
+
+
+def search(
+    scene: Scene, detector: SkylightDetector, tiles: list[Tile], batch_size: int
+) -> Iterator[GroupResult]:
+    """Runs the detector over the tiles, one group at a time."""
+    for group in _groups(scene, detector, tiles, batch_size):
+        full = [(tile, pixels) for tile, pixels in group if pixels is not None]
+        ships: list[RawDetection] = []
+        if full:
+            results = _predict(detector, torch.stack([pixels for _, pixels in full]))
+            for (tile, _), seen in zip(full, results, strict=True):
+                ships += [_place(ship, tile) for ship in seen if ship.score > LOWEST_SCORE]
+        yield GroupResult(len(group), len(group) - len(full), ships)
+
+
+def finish(
+    scene: Scene, detector: SkylightDetector, found: list[RawDetection], cutoff: float
+) -> list[ShipDetection]:
+    """Joins duplicates and keeps the ships above the cut-off, best score first."""
+    ships = [s for s in merge_duplicates(found) if s.score > cutoff]
+    if isinstance(detector, LandsatDetector):
+        ships = _second_look(scene, detector, ships, cutoff)
+    ships.sort(key=lambda s: (-s.score, s.x, s.y))
+    return [on_map(scene, ship) for ship in ships]
+
+
 def detect(
     scene: Scene,
     detector: SkylightDetector,
@@ -108,22 +142,14 @@ def detect(
     )
     found: list[RawDetection] = []
     skipped = done = 0
-    for group in _groups(scene, detector, tiles, batch_size):
-        full = [(tile, pixels) for tile, pixels in group if pixels is not None]
-        skipped += len(group) - len(full)
-        if full:
-            results = _predict(detector, torch.stack([pixels for _, pixels in full]))
-            for (tile, _), ships in zip(full, results, strict=True):
-                found += [_place(ship, tile) for ship in ships if ship.score > LOWEST_SCORE]
-        done += len(group)
+    for result in search(scene, detector, tiles, batch_size):
+        found += result.ships
+        skipped += result.skipped
+        done += result.tiles
         if progress:
             progress(done, len(tiles))
-    ships = [s for s in merge_duplicates(found) if s.score > cutoff]
-    if isinstance(detector, LandsatDetector):
-        ships = _second_look(scene, detector, ships, cutoff)
-    ships.sort(key=lambda s: (-s.score, s.x, s.y))
     return DetectionRun(
-        ships=[_on_map(scene, ship) for ship in ships],
+        ships=finish(scene, detector, found, cutoff),
         tiles_total=len(tiles),
         tiles_skipped=skipped,
         batch_size=batch_size,
@@ -138,6 +164,6 @@ def _place(ship: RawDetection, tile: Tile) -> RawDetection:
     return replace(ship, x=ship.x + tile.column, y=ship.y + tile.row, box=box)
 
 
-def _on_map(scene: Scene, ship: RawDetection) -> ShipDetection:
+def on_map(scene: Scene, ship: RawDetection) -> ShipDetection:
     lon, lat = scene.lonlat(ship.x, ship.y)
     return ShipDetection(ship.x, ship.y, lon, lat, ship.score, ship.box)

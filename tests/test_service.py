@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from shipdet_service.app import create_app
+from shipdet_service.app import Service, create_app
 from shipdet_service.store import Store, StoreError
 
 HOST = "http://127.0.0.1:8123"
@@ -12,7 +12,7 @@ HOST = "http://127.0.0.1:8123"
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(tmp_path / "library", "secret", 8123)
+    app = create_app(Service(tmp_path / "library", tmp_path, tmp_path), "secret", 8123)
     return TestClient(app, base_url=HOST, headers={"x-shipdet-session": "secret"})
 
 
@@ -26,6 +26,12 @@ def test_import_reports_each_file(client, sentinel2, landsat, tmp_path):
     assert "not found" in answers[4]["problem"]
     images = client.get("/api/images").json()
     assert [i["satellite"] for i in images] == ["S2", "L9"]
+
+
+def test_a_folder_with_several_products_adds_them_all(client, sentinel2, landsat, sentinel1):
+    (sentinel2.parent / "notes").mkdir()
+    answers = client.post("/api/images", json={"paths": [str(sentinel2.parent)]}).json()
+    assert sorted(a["image"]["satellite"] for a in answers) == ["L9", "S1", "S2"]
 
 
 def test_status(client):
@@ -47,10 +53,55 @@ def test_other_pages_are_refused(client, headers):
     assert client.get("/api/images", headers=headers).status_code == 403
 
 
-def test_cookie_also_opens_the_service(tmp_path):
-    app = create_app(tmp_path / "library", "secret", 8123)
-    client = TestClient(app, base_url=HOST, cookies={"shipdet_session": "secret"})
-    assert client.get("/api/status").status_code == 200
+def test_the_icon_signs_the_browser_in(client):
+    page = TestClient(client.app, base_url=HOST)
+    assert page.get("/api/status").status_code == 403
+    assert page.get("/open?key=wrong", follow_redirects=False).status_code == 403
+    answer = page.get("/open?key=secret", follow_redirects=False)
+    assert answer.status_code == 303 and answer.headers["location"] == "/"
+    assert "HttpOnly" in answer.headers["set-cookie"]
+    assert page.get("/api/status").status_code == 200
+    assert "default-src 'self'" in page.get("/api/status").headers["content-security-policy"]
+
+
+def test_dropped_files_become_a_product_in_the_library(client, sentinel2, tmp_path):
+    batch = client.post("/api/drops").json()
+    for file in sentinel2.rglob("*"):
+        if file.is_file():
+            name = file.relative_to(sentinel2.parent).as_posix()
+            answer = client.put(f"/api/drops/{batch}/{name}", content=file.read_bytes())
+            assert answer.status_code == 204
+    [answer] = client.post(f"/api/drops/{batch}").json()
+    assert answer["image"]["in_library"] and answer["path"] == sentinel2.name
+    image = answer["image"]["id"]
+    kept = tmp_path / "library" / "images"
+    assert [p.name for p in kept.iterdir()] == [image]
+    assert client.delete(f"/api/images/{image}").status_code == 204
+    assert list(kept.iterdir()) == [] and client.get("/api/images").json() == []
+
+
+@pytest.mark.parametrize("name", ["%2e%2e/%2e%2e/x", "a/%2e%2e/%2e%2e/%2e%2e/x", "C:%5Cx", "a%3Ab"])
+def test_dropped_files_stay_in_their_folder(client, name):
+    batch = client.post("/api/drops").json()
+    answer = client.put(f"/api/drops/{batch}/{name}", content=b"x")
+    assert answer.status_code in (404, 405, 409)
+    assert client.put(f"/api/drops/zz/{name}", content=b"x").status_code in (404, 405, 409)
+
+
+def test_copying_into_the_library_leaves_the_original(client, landsat):
+    [answer] = client.post(
+        "/api/images", json={"paths": [str(landsat)], "copy_to_library": True}
+    ).json()
+    assert answer["image"]["in_library"] and landsat.is_dir()
+
+
+def test_what_the_page_needs_at_the_start(client):
+    now = client.get("/api/now").json()
+    assert now["jobs"] == [] and now["locked_shapefiles"] == []
+    assert client.get("/api/ships").json()["features"] == []
+    assert client.post("/api/jobs", json={"image_ids": ["none"]}).status_code == 409
+    assert client.get("/api/images/abc/tiles/true/1/0/0").status_code == 204
+    assert client.get("/api/images/abc/tiles/other/1/0/0").status_code == 404
 
 
 def test_published_api_description_is_current(client):
@@ -62,7 +113,7 @@ def test_published_api_description_is_current(client):
 
 IMAGE = (
     "INSERT INTO image VALUES (?, ?, 'n', 'S2', 'MSIL1C', '2024-01-01T00:00:00Z',"
-    " NULL, '{}', 'p', 0, NULL, 't')"
+    " NULL, '{}', 'p', 0, NULL, 0, 't')"
 )
 SHIP = (
     "INSERT INTO detection (id, image_id, source, lon, lat, motion, motion_by, zone)"

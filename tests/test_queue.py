@@ -1,0 +1,262 @@
+"""The job queue with real worker processes, a stand-in model and real shapefiles."""
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import psutil
+import pytest
+import shapefile
+from shipdet_contracts.api import JobAction, JobRequest, ShipChange
+from shipdet_service import jobs as jobs_module
+from shipdet_service.app import Service
+from shipdet_service.jobs import JobProblem
+
+from .conftest import SHIPS, large_sentinel2, make_sentinel1
+from .test_job import make_land
+
+FAKE = [sys.executable, str(Path(__file__).with_name("fake_worker.py"))]
+
+
+def wait(check, seconds: float = 60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if answer := check():
+            return answer
+        time.sleep(0.05)
+    raise AssertionError("waited too long")
+
+
+class Bench:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.area = folder.parent / "area"
+        self.open()
+
+    def open(self) -> None:
+        self.service = Service(self.folder, self.folder, self.area, FAKE, pictures=False)
+        self.service.start()
+
+    def add(self, *paths: Path) -> list[str]:
+        answers = self.service.library.add(paths, False)
+        assert [a.problem for a in answers] == [None] * len(answers)
+        return [a.image.id for a in answers]
+
+    def begin(self, *image_ids: str) -> list[str]:
+        return [j.id for j in self.service.jobs.add(JobRequest(image_ids=image_ids))]
+
+    def job(self, job_id: str):
+        return next((j for j in self.service.jobs.jobs() if j.id == job_id), None)
+
+    def until(self, job_id: str, state: str):
+        return wait(lambda: (j := self.job(job_id)) and j.state == state and j)
+
+    def under_way(self, job_id: str):
+        return wait(lambda: (j := self.job(job_id)) and j.seconds_left and j)
+
+    def image(self):
+        return self.service.library.images()[0]
+
+    def shapes(self) -> list[dict]:
+        path = wait(lambda: self.image().shapefile)
+        wait(lambda: not due(self.service))
+        with shapefile.Reader(path) as reader:
+            return [r.as_dict() for r in reader.records()]
+
+
+def due(service: Service) -> bool:
+    with service.jobs.store.transaction() as db:
+        return bool(db.execute("SELECT 1 FROM image WHERE shapefile_due <> 0").fetchone())
+
+
+@pytest.fixture
+def bench(tmp_path):
+    bench = Bench(tmp_path / "library")
+    yield bench
+    bench.service.close()
+
+
+def test_pause_resume_and_the_result(bench, large_image):
+    [image] = bench.add(large_image)
+    assert bench.image().state == "new"
+    [job] = bench.begin(image)
+    assert bench.begin(image) == []  # already in the queue
+    bench.under_way(job)
+    process = bench.service.jobs._live.process
+    started = time.monotonic()
+    bench.service.jobs.act(job, JobAction.PAUSE)
+    paused = bench.until(job, "paused")
+    assert time.monotonic() - started < 10
+    assert not psutil.pid_exists(process.pid) or process.poll() is not None
+    assert 0 < paused.progress < 1
+    bench.service.jobs.act(job, JobAction.RESUME)
+    done = bench.until(job, "done")
+    assert done.ships_so_far == len(SHIPS) and done.progress == 1
+
+    rows = bench.shapes()
+    assert len(rows) == len(SHIPS)
+    row = rows[0]
+    assert Path(bench.image().shapefile).stem == row["IMG_NAME"]
+    assert row["SATELLITE"] == "S2" and row["TIME_UTC"] == "2024-12-21T07:02:19Z"
+    assert (row["REVIEW"], row["MOTION"], row["WAKE"]) == ("unreviewed", "standing", "n/a")
+    assert row["CONFID"] == -9999 and 0.9 < row["SCORE"] < 1
+    assert row["MODEL"] == "skylight-s2 20250213" and row["FLAGS"] == "no_coastline"
+    assert abs(row["LAT"] - 15.37) < 0.3 and abs(row["LON"] - 50.07) < 0.3
+    assert not any((bench.folder / "jobs").iterdir())
+
+
+def test_review_changes_the_shapefile_and_survives_a_new_run(bench, large_image):
+    [image] = bench.add(large_image)
+    bench.until(bench.begin(image)[0], "done")
+    ids = [r["DET_ID"] for r in bench.shapes()]
+    bench.service.ships.change(ids[0], ShipChange(review="declined"))
+    bench.service.ships.change(ids[1], ShipChange(length_m=120, motion="moving"))
+    rows = bench.shapes()
+    assert ids[0] not in [r["DET_ID"] for r in rows] and len(rows) == len(SHIPS) - 1
+    changed = next(r for r in rows if r["DET_ID"] == ids[1])
+    assert (changed["REVIEW"], changed["LENGTH_M"]) == ("edited", 120)
+    assert (changed["MOTION"], changed["MOTION_BY"]) == ("moving", "operator")
+
+    bench.until(bench.begin(image)[0], "done")
+    again = {r["DET_ID"]: r for r in bench.shapes()}
+    assert len(again) == len(SHIPS) - 1 and ids[0] not in again
+    assert again[ids[1]]["LENGTH_M"] == 120
+    bench.service.ships.change(ids[0], ShipChange(review="accepted"))
+    assert len(bench.shapes()) == len(SHIPS)
+
+
+def test_stop_keeps_what_was_found_but_writes_no_shapefile(bench, large_image):
+    [image] = bench.add(large_image)
+    [job] = bench.begin(image)
+    wait(lambda: (j := bench.job(job)).ships_so_far > 0 and j)
+    bench.service.jobs.act(job, JobAction.STOP)
+    bench.until(job, "stopped")
+    found = wait(lambda: bench.service.ships.on_map(None)["features"])
+    ship = bench.service.ships.one(found[0]["properties"]["id"])
+    assert "incomplete" in ship.flags
+    assert bench.image().shapefile is None and bench.image().state == "stopped"
+    with pytest.raises(JobProblem, match="stopped"):
+        bench.service.jobs.act(job, JobAction.RESUME)
+    bench.service.jobs.act(job, JobAction.RETRY)
+    assert bench.job(job).progress == 0
+    bench.until(job, "done")
+    assert len(bench.shapes()) == len(SHIPS)
+
+
+def test_delete_removes_results_and_keeps_the_image(bench, large_image, tmp_path):
+    before = sorted((p, p.stat().st_size, p.stat().st_mtime_ns) for p in large_image.rglob("*"))
+    other = large_sentinel2(tmp_path / "second", 11)
+    ids = bench.add(large_image, other)
+    first, second = bench.begin(*ids)
+    bench.until(first, "done")
+    path = Path(wait(lambda: next(i for i in bench.service.library.images()
+                                  if i.id == ids[0]).shapefile))  # fmt: skip
+    bench.service.jobs.delete(first)
+    wait(lambda: not path.exists() and not path.with_suffix(".dbf").exists())
+    bench.under_way(second)
+    bench.service.jobs.delete(second)
+    wait(lambda: bench.job(second) is None)
+    assert bench.service.ships.on_map(None)["features"] == []
+    assert {i.state for i in bench.service.library.images()} == {"new"}
+    after = sorted((p, p.stat().st_size, p.stat().st_mtime_ns) for p in large_image.rglob("*"))
+    assert after == before
+
+
+def test_a_failed_image_does_not_stop_the_others(bench, large_image, tmp_path):
+    broken = large_sentinel2(tmp_path / "second", 11)
+    ids = bench.add(broken, large_image)
+    for band in broken.rglob("*_B08.jp2"):
+        band.write_bytes(b"nothing")
+    bad, good = bench.begin(*ids)
+    bench.until(good, "done")
+    failed = bench.job(bad)
+    assert failed.state == "failed" and "Copy the product again" in failed.error
+
+
+def test_after_a_crash_the_job_waits_and_carries_on(bench, large_image):
+    [image] = bench.add(large_image)
+    [job] = bench.begin(image)
+    bench.under_way(job)
+    live = bench.service.jobs._live
+    # As if the whole service had died: nobody reads, stores or writes any more.
+    bench.service.jobs._save = bench.service.jobs._end = lambda *_, **__: None
+    bench.service.jobs._closing = True
+    live.process.kill()
+    bench.service.jobs._thread.join(10)
+    bench.service.shapefiles.close()
+    bench.open()
+    assert bench.job(job).state == "paused"
+    bench.service.jobs.act(job, JobAction.RESUME)
+    bench.until(job, "done")
+    assert len(bench.shapes()) == len(SHIPS)
+
+
+def test_order_of_the_queue(bench, large_image, tmp_path):
+    jobs = bench.service.jobs
+    ids = bench.add(
+        large_image, large_sentinel2(tmp_path / "2", 11), large_sentinel2(tmp_path / "3", 12)
+    )
+    first, second, third = bench.begin(*ids)
+    bench.under_way(first)
+    jobs.move(third, 0)
+    assert [j.id for j in jobs.jobs()] == [first, third, second]
+    with pytest.raises(JobProblem):
+        jobs.move(first, 1)
+
+
+def test_land_and_fixed_objects_are_removed_with_a_reason(bench, large_image):
+    # Land covers the south of the image, down from the middle.
+    pixels = np.zeros((3000, 3000), "uint8")
+    pixels[-252:, :] = 1  # 15.0 to 15.252 N
+    make_land(bench.area / "land", "N15E048", pixels)
+    (bench.area / "land" / "blocks.json").write_text(json.dumps(["N15E048"]))
+    [image] = bench.add(large_image)
+    with bench.service.jobs.store.transaction() as db:
+        db.execute(
+            """INSERT INTO fixed_object (lon, lat, kind, source, added_utc)
+               VALUES (50.0779, 15.3655, 'platform', 'operator', 't')"""
+        )
+    bench.until(bench.begin(image)[0], "done")
+    found = bench.service.ships.on_map(None)["features"]
+    reasons = sorted(f["properties"]["removed"] for f in found)
+    assert reasons.count("fixed_object") == 1 and reasons.count("land") == 1
+    assert len(bench.shapes()) == len(found) - 2
+    removed = next(f["properties"]["id"] for f in found if f["properties"]["removed"] == "land")
+    bench.service.ships.change(removed, ShipChange(review="accepted"))
+    assert removed in [r["DET_ID"] for r in bench.shapes()]
+
+
+def test_the_earlier_radar_image_is_found(bench, tmp_path):
+    ids = {}
+    for number, (day, direction) in enumerate(
+        {
+            "2024-12-20": "DESCENDING",
+            "2024-10-21": "DESCENDING",  # 60 days older
+            "2024-11-14": "DESCENDING",  # 36 days older
+            "2024-10-20": "ASCENDING",
+            "2024-12-08": "DESCENDING",  # too recent
+        }.items()
+    ):
+        product = make_sentinel1(
+            tmp_path / f"S1A_IW_{number}.SAFE", f"{day}T14:51:00.123456", direction
+        )
+        [ids[day]] = bench.add(product)
+    images = {i.id: i for i in bench.service.library.images()}
+    assert images[ids["2024-12-20"]].earlier_image_id == ids["2024-10-21"]
+    assert images[ids["2024-10-21"]].earlier_image_id is None
+
+
+def test_low_disk_space_is_said(bench, large_image, monkeypatch):
+    monkeypatch.setattr(jobs_module, "LEAST_FREE_BYTES", 10**18)
+    [image] = bench.add(large_image)
+    [job] = bench.begin(image)
+    assert "disk is almost full" in bench.until(job, "failed").error
+
+
+def test_the_service_never_loads_the_model_library():
+    code = "import sys, shipdet_service.main; print('torch' in sys.modules)"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "False"

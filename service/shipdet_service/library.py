@@ -1,0 +1,292 @@
+"""The images: adding them, keeping them, and their pictures for the map (IMP-1 to IMP-7)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import threading
+import uuid
+from collections.abc import Callable, Sequence
+from pathlib import Path, PurePosixPath
+
+from shipdet_contracts.api import Image, ImportResult
+from shipdet_worker.descriptions import describe
+
+from .jobs import UNFINISHED, JobProblem, _earlier_image, now
+from .processes import QUIET, WORKER, inspect
+from .shapefiles import file_name, remove
+from .store import Store
+
+VIEWS = {"S1": ("vv", "vh")}
+OPTICAL_VIEWS = ("true", "nir")
+
+IMAGES = """
+    SELECT image.*,
+           (SELECT state FROM job WHERE image_id = image.id
+             ORDER BY created_utc DESC, position DESC LIMIT 1) AS job_state,
+           EXISTS (SELECT 1 FROM job WHERE image_id = image.id AND state = 'done') AS finished,
+           (SELECT count(*) FROM detection d WHERE d.image_id = image.id
+               AND d.review <> 'declined'
+               AND (d.filter_reason IS NULL OR d.review <> 'unreviewed')) AS ships,
+           (SELECT count(*) FROM detection d WHERE d.image_id = image.id
+               AND d.review = 'unreviewed' AND d.filter_reason IS NULL) AS to_review,
+           (SELECT count(*) FROM detection d WHERE d.image_id = image.id
+               AND d.review = 'unreviewed' AND d.filter_reason IS NOT NULL) AS removed
+      FROM image
+"""
+
+
+class Library:
+    def __init__(
+        self,
+        store: Store,
+        folder: Path,
+        changed: Callable[[], None] = lambda: None,
+        worker: Sequence[str] = WORKER,
+        pictures: bool = True,
+    ) -> None:
+        self.store, self.folder, self.worker = store, folder, tuple(worker)
+        self.images_folder, self.cache = folder / "images", folder / "cache"
+        self.output = folder / "output"
+        self._changed = changed
+        self._adding = threading.Lock()
+        self._make_pictures = pictures
+        self._waiting: list[str] = []
+        self._work = threading.Condition()
+        self._closing = False
+        self._process: subprocess.Popen | None = None
+        self._thread = threading.Thread(target=self._loop, name="pictures", daemon=True)
+        for path in (self.images_folder, self.cache):
+            path.mkdir(parents=True, exist_ok=True)
+        for left in self.images_folder.glob(".*"):
+            shutil.rmtree(left, ignore_errors=True)  # copies cut short by a crash
+
+    def start(self) -> None:
+        with self.store.transaction() as db:
+            rows = db.execute("SELECT id, satellite FROM image ORDER BY added_utc DESC").fetchall()
+        with self._work:
+            self._waiting += [r["id"] for r in rows if len(self._views(r)) < 2]
+        self._thread.start()
+
+    def close(self) -> None:
+        with self._work:
+            self._closing = True
+            if self._process:
+                self._process.kill()
+            self._work.notify_all()
+        if self._thread.is_alive():
+            self._thread.join(timeout=10)
+
+    # ---- the list ----
+
+    def images(self) -> list[Image]:
+        with self.store.transaction() as db:
+            rows = db.execute(IMAGES + " ORDER BY time_utc DESC, name").fetchall()
+            return [self._record(db, row) for row in rows]
+
+    def path(self, image_id: str) -> Path | None:
+        with self.store.transaction() as db:
+            row = db.execute("SELECT path FROM image WHERE id = ?", (image_id,)).fetchone()
+        return Path(row["path"]) if row else None
+
+    def _views(self, row: sqlite3.Row) -> list[str]:
+        names = VIEWS.get(row["satellite"], OPTICAL_VIEWS)
+        return [v for v in names if (self.cache / row["id"] / f"{v}.tif").is_file()]
+
+    def _record(self, db: sqlite3.Connection, row: sqlite3.Row) -> Image:
+        state = row["job_state"] or "new"
+        if state == "done":
+            state = "needs_review" if row["to_review"] else "reviewed"
+        saved = self.output / (file_name(row["name"]) + ".shp")
+        return Image(
+            id=row["id"],
+            name=row["name"],
+            satellite=row["satellite"],
+            product_type=row["product_type"],
+            time_utc=row["time_utc"],
+            footprint=json.loads(row["footprint"]),
+            state=state,
+            ships=row["ships"],
+            to_review=row["to_review"],
+            removed=row["removed"],
+            in_library=bool(row["in_library"]),
+            views=self._views(row),
+            earlier_image_id=_earlier_image(db, row, None),
+            shapefile=str(saved) if row["finished"] and saved.is_file() else None,
+        )
+
+    # ---- adding ----
+
+    def add(self, paths: Sequence[Path], copy: bool) -> list[ImportResult]:
+        """Checks and registers products. The operator's own files are never changed (IMP-6)."""
+        with self._adding:
+            return [self._add(found, copy) for found in inspect(paths, self.worker)]
+
+    def _add(self, found: dict, copy: bool, move: bool = False) -> ImportResult:
+        path = Path(found["path"])
+        if found.get("problem"):
+            return ImportResult(path=str(path), problem=found["problem"])
+        about = describe(found["satellite"])
+        if found["product_type"] not in about.products:
+            return ImportResult(
+                path=str(path),
+                problem=f"{path.name} is a {found['product_type']} product. "
+                f"The detector needs {' or '.join(about.products)}.",
+            )
+        with self.store.transaction() as db:
+            row = db.execute(
+                IMAGES + " WHERE checksum = ? OR (name = ? AND satellite = ?)",
+                (found["checksum"], found["name"], found["satellite"]),
+            ).fetchone()
+            if row:
+                return ImportResult(path=str(path), image=self._record(db, row), already_added=True)
+        number = uuid.uuid4().hex
+        if copy or move:
+            try:
+                path = self._take(path, number, move)
+            except OSError:
+                return ImportResult(
+                    path=str(path),
+                    problem=f"{path.name} could not be copied into the library. "
+                    "Check that the disk is not full, then try again.",
+                )
+        with self.store.transaction() as db:
+            db.execute(
+                """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc,
+                                      orbit_direction, footprint, path, in_library, added_utc)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    number,
+                    found["checksum"],
+                    found["name"],
+                    found["satellite"],
+                    found["product_type"],
+                    found["time_utc"],
+                    found["orbit_direction"],
+                    json.dumps(found["footprint"]),
+                    str(path.resolve()),
+                    int(copy or move),
+                    now(),
+                ),
+            )
+            row = db.execute(IMAGES + " WHERE id = ?", (number,)).fetchone()
+            image = self._record(db, row)
+        with self._work:
+            self._waiting.append(number)
+            self._work.notify_all()
+        self._changed()
+        return ImportResult(path=found["path"], image=image)
+
+    def _take(self, path: Path, number: str, move: bool) -> Path:
+        """Copies a product into the library. It appears there only when it is complete."""
+        draft = self.images_folder / f".{number}"
+        draft.mkdir()
+        try:
+            if move:
+                os.replace(path, draft / path.name)
+            elif path.is_dir():
+                shutil.copytree(path, draft / path.name, symlinks=True)
+            else:
+                shutil.copy2(path, draft / path.name)
+            os.replace(draft, self.images_folder / number)
+        except OSError:
+            shutil.rmtree(draft, ignore_errors=True)
+            raise
+        return self.images_folder / number / path.name
+
+    # ---- files dropped into the window ----
+
+    def upload_path(self, batch: str, name: str) -> Path:
+        """Where a dropped file is kept until its product is complete. Refuses unsafe names."""
+        parts = PurePosixPath(name).parts
+        if not re.fullmatch(r"[0-9a-f]{32}", batch) or not parts or len(name) > 1000:
+            raise JobProblem("This file could not be added.")
+        if any(p in ("..", "/") or re.search(r'[\\:*?"<>|\x00-\x1f]', p) for p in parts):
+            raise JobProblem("This file has a name that is not safe to use.")
+        path = self.images_folder / f".drop-{batch}" / Path(*parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def add_dropped(self, batch: str) -> list[ImportResult]:
+        folder = self.upload_path(batch, "x").parent
+        try:
+            tops = sorted(folder.iterdir())
+            with self._adding:
+                answers = [self._add(f, False, move=True) for f in inspect(tops, self.worker)]
+            for answer in answers:
+                answer.path = Path(answer.path).name
+            return answers
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    # ---- removing ----
+
+    def remove(self, image_id: str) -> None:
+        """Takes an image off the list, with its results. An original file is never deleted."""
+        with self.store.transaction() as db:
+            row = db.execute("SELECT * FROM image WHERE id = ?", (image_id,)).fetchone()
+            if row is None:
+                return
+            if db.execute(
+                "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
+                (image_id, *UNFINISHED),
+            ).fetchone():
+                raise JobProblem("This image is being processed. Stop the job first.")
+            try:
+                remove(self.output, row["name"])
+            except OSError as error:
+                raise JobProblem(
+                    "Its shapefile is open in another program. Close it there, then try again."
+                ) from error
+            db.execute("DELETE FROM image WHERE id = ?", (image_id,))
+        shutil.rmtree(self.cache / image_id, ignore_errors=True)
+        shutil.rmtree(self.images_folder / image_id, ignore_errors=True)
+        self._changed()
+
+    # ---- pictures for the map ----
+
+    @property
+    def pictures_left(self) -> int:
+        with self._work:
+            return len(self._waiting) if self._make_pictures else 0
+
+    def _loop(self) -> None:
+        while self._make_pictures:
+            with self._work:
+                while not self._waiting and not self._closing:
+                    self._work.wait()
+                if self._closing:
+                    return
+                image_id = self._waiting[0]
+            self._picture(image_id)
+            with self._work:
+                self._waiting.remove(image_id)
+            self._changed()
+
+    def _picture(self, image_id: str) -> None:
+        path = self.path(image_id)
+        if path is None:
+            return
+        folder = self.cache / image_id
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / "picture.log").open("wb") as log:
+            process = subprocess.Popen(  # noqa: S603
+                [*self.worker, "picture", str(path), str(folder)],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+                **QUIET,
+            )
+            with self._work:
+                self._process = process
+                if self._closing:
+                    process.kill()
+            process.wait()
+            with self._work:
+                self._process = None
+        if self.path(image_id) is None:  # taken off the list meanwhile
+            shutil.rmtree(folder, ignore_errors=True)

@@ -16,6 +16,9 @@ CREATE TABLE image (
     path            TEXT NOT NULL,
     in_library      INTEGER NOT NULL CHECK (in_library IN (0, 1)),
     usable_area     TEXT,                            -- GeoJSON, after detection (FLT-6)
+    -- Counts changes that the shapefile does not have yet: 0 when it is up to date, -1 when
+    -- the file must be removed (OUT-5).
+    shapefile_due   INTEGER NOT NULL DEFAULT 0,
     added_utc       TEXT NOT NULL
 ) STRICT;
 
@@ -29,10 +32,12 @@ CREATE TABLE job (
     stage            TEXT,
     progress         REAL NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1),
     seconds_used     REAL NOT NULL DEFAULT 0,
+    ships_so_far     INTEGER NOT NULL DEFAULT 0,
     -- Frozen when the job starts, so that a resumed job gives the same result (JOB-5).
     settings         TEXT NOT NULL,                  -- JSON
     detector         TEXT NOT NULL,
     detector_version TEXT NOT NULL,
+    ran_on           TEXT,
     error            TEXT,
     created_utc      TEXT NOT NULL,
     finished_utc     TEXT
@@ -84,6 +89,18 @@ END;
 CREATE TRIGGER detection_removed AFTER DELETE ON detection BEGIN
     DELETE FROM detection_place WHERE number = old.number;
 END;
+
+-- Platforms, wind turbines, rocks and fish traps, which are not ships (FLT-2).
+CREATE TABLE fixed_object (
+    id        INTEGER PRIMARY KEY,
+    lon       REAL NOT NULL CHECK (lon BETWEEN -180 AND 180),
+    lat       REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    kind      TEXT NOT NULL,
+    source    TEXT NOT NULL,                         -- 'operator', or the package it came from
+    added_utc TEXT NOT NULL,
+    removed   INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1)) -- taken off by the operator
+) STRICT;
+CREATE INDEX fixed_object_place ON fixed_object (lat, lon);
 
 CREATE TABLE wake (
     id           TEXT PRIMARY KEY,

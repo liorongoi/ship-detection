@@ -112,3 +112,38 @@ def make_sentinel1(root: Path, start: str, direction: str = "DESCENDING") -> Pat
 @pytest.fixture
 def sentinel1(tmp_path: Path) -> Path:
     return make_sentinel1(tmp_path / f"{S1}.SAFE", "2024-12-20T14:51:00.123456")
+
+
+SHIPS = [(100, 100), (470, 900), (1500, 1490), (2300, 60), (2399, 2399), (1200, 700)]
+
+
+def large_sentinel2(root: Path, day: int = 21) -> Path:
+    """An image of 2400 by 2400 pixels, 36 tiles, with a bright pixel for each ship."""
+    name = S2.replace("20241221T070219", f"202412{day}T070219")
+    root = root / f"{name}.SAFE"
+    root.mkdir(parents=True)
+    (root / "MTD_MSIL1C.xml").write_text(
+        f"""<n1:Level-1C_User_Product xmlns:n1="https://example/1C"><n1:General_Info>
+        <PRODUCT_START_TIME>2024-12-{day}T07:02:19.024Z</PRODUCT_START_TIME>
+        <PRODUCT_URI>{name}.SAFE</PRODUCT_URI><PRODUCT_TYPE>S2MSI1C</PRODUCT_TYPE>
+        </n1:General_Info></n1:Level-1C_User_Product>"""
+    )
+    images = root / "GRANULE" / "L1C_T39PVS" / "IMG_DATA"
+    for band in ("B02", "B03", "B04", "B08", "B05", "B06", "B07", "B11", "B12"):
+        factor = 1 if band in ("B02", "B03", "B04", "B08") else 2
+        pixels = np.full((2400 // factor, 2400 // factor), 500, "uint16")
+        for x, y in SHIPS:
+            pixels[y // factor, x // factor] = 10000
+        save(
+            images / f"T39PVS_202412{day}_{band}.jp2",
+            pixels,
+            10 * factor,
+            tiled=True,
+            compress="deflate",
+        )
+    return root
+
+
+@pytest.fixture
+def large_image(tmp_path: Path) -> Path:
+    return large_sentinel2(tmp_path / "originals")

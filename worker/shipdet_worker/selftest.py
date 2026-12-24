@@ -20,7 +20,8 @@ import psutil
 import torch
 from shipdet_contracts.detector import DetectorDescription, RawDetection, Satellite
 
-from .detectors import DESCRIPTIONS, ModelError, SkylightDetector, load_detector
+from .descriptions import DESCRIPTIONS
+from .detectors import ModelError, SkylightDetector, load_detector
 from .device import DeviceChoice, choose_device
 
 # Tiles with a 64-pixel overlap in a typical full image.
@@ -103,7 +104,7 @@ def _computer(choice: DeviceChoice) -> list[str]:
         f"({psutil.cpu_count()} threads)",
         f"Memory                    {_gb(memory.total)}, {_gb(memory.available)} free",
         f"PyTorch                   {torch.__version__}",
-        f"Detection runs on         {choice.reason}",
+        f"NVIDIA graphics card      {choice.reason}",
     ]
     battery = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
     if battery is not None and not battery.power_plugged:

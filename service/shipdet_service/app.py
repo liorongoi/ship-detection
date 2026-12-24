@@ -1,126 +1,140 @@
-"""The web API that the interface talks to.
-
-Image import and the status call work now. Jobs, ships and AIS follow the records
-in shipdet_contracts.api and arrive with their phase of the plan.
-"""
+"""The web API that the interface talks to, and the interface's own files."""
 
 from __future__ import annotations
 
-import hashlib
-import json
+import asyncio
 import shutil
-import sqlite3
 import uuid
-from collections.abc import Callable
-from datetime import UTC, datetime
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from shipdet_contracts.api import Image, ImportRequest, ImportResult, Problem, Status
-from shipdet_worker.products import Product, ProductError, recognise
-from shipdet_worker.scenes import footprint
+from fastapi import FastAPI, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from shipdet_contracts.api import (
+    Choice,
+    Coverage,
+    Image,
+    ImportRequest,
+    ImportResult,
+    Job,
+    JobAction,
+    JobPlace,
+    JobRequest,
+    Now,
+    Problem,
+    Ship,
+    ShipChange,
+    Status,
+)
+from shipdet_worker.descriptions import DESCRIPTIONS
 
-from .security import LocalOnly
+from . import tiles
+from .choose import choose
+from .jobs import JobManager, JobProblem
+from .library import Library
+from .places import load_fixed_objects
+from .processes import WORKER
+from .security import COOKIE, LocalOnly, same_secret
+from .shapefiles import ShapefileWriter
+from .ships import Ships
 from .store import Store
 
-
-def fingerprint(path: Path) -> str:
-    """Tells products apart by their file names and sizes, without reading gigabytes."""
-    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
-    root = path.parent if path.is_file() else path
-    listing = "\n".join(f"{f.relative_to(root).as_posix()} {f.stat().st_size}" for f in files)
-    return hashlib.sha256(listing.encode()).hexdigest()
+BACKGROUND = "background.pmtiles"
+LARGEST_UPLOAD = 20 * 10**9
 
 
-def _record(row: sqlite3.Row) -> Image:
-    return Image(
-        id=row["id"],
-        name=row["name"],
-        satellite=row["satellite"],
-        product_type=row["product_type"],
-        time_utc=row["time_utc"],
-        footprint=json.loads(row["footprint"]),
-        state="new",
-        ships=0,
-        to_review=0,
-    )
+class Service:
+    """Everything that runs for one library folder."""
 
-
-class Library:
-    def __init__(self, store: Store) -> None:
-        self.store = store
-
-    def images(self) -> list[Image]:
-        with self.store.transaction() as db:
-            return [_record(r) for r in db.execute("SELECT * FROM image ORDER BY time_utc DESC")]
-
-    def add(self, path: Path) -> ImportResult:
-        """Recognises and registers one product. The file itself is never changed (IMP-6)."""
-        try:
-            if not path.exists():
-                raise ProductError(f"{path.name} was not found. Check that the drive is connected.")
-            product = recognise(path)
-            outline = footprint(product)
-            checksum = fingerprint(path)
-        except ProductError as error:
-            return ImportResult(path=str(path), problem=str(error))
-        except OSError:
-            return ImportResult(
-                path=str(path), problem=f"{path.name} cannot be read. Copy it again."
-            )
-        with self.store.transaction() as db:
-            row = db.execute(
-                "SELECT * FROM image WHERE checksum = ? OR (name = ? AND satellite = ?)",
-                (checksum, product.name, product.satellite),
-            ).fetchone()
-            if row:
-                return ImportResult(path=str(path), image=_record(row), already_added=True)
-            number = uuid.uuid4().hex
-            self._insert(db, number, product, outline, checksum, path)
-            row = db.execute("SELECT * FROM image WHERE id = ?", (number,)).fetchone()
-            return ImportResult(path=str(path), image=_record(row))
-
-    @staticmethod
-    def _insert(
-        db: sqlite3.Connection,
-        number: str,
-        product: Product,
-        outline: dict,
-        checksum: str,
-        path: Path,
+    def __init__(
+        self,
+        folder: Path,
+        models: Path,
+        area: Path,
+        worker: Sequence[str] = WORKER,
+        pictures: bool = True,
     ) -> None:
-        db.execute(
-            """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc,
-                                  orbit_direction, footprint, path, in_library, added_utc)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
-            (
-                number,
-                checksum,
-                product.name,
-                product.satellite,
-                product.product_type,
-                product.time.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                product.orbit_direction,
-                json.dumps(outline),
-                str(path.resolve()),
-                datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            ),
+        folder.mkdir(parents=True, exist_ok=True)
+        self.folder, self.models, self.area = folder, models, area
+        self.change = 0
+        self.library_change = 0
+        self._seen: tuple = ()
+        store = Store(folder / "project.db")
+        with store.transaction() as db:
+            load_fixed_objects(db, area / "fixed_objects.json")
+        self.shapefiles = ShapefileWriter(store, folder / "output", self.changed)
+        self.library = Library(store, folder, self.library_changed, worker, pictures)
+        self.jobs = JobManager(
+            store, folder / "jobs", models, area, self.shapefiles, self.changed, worker
+        )
+        self.ships = Ships(store, self.shapefiles, self.library_changed)
+
+    def changed(self) -> None:
+        self.change += 1
+
+    def library_changed(self) -> None:
+        self.library_change += 1
+        self.change += 1
+
+    def start(self) -> None:
+        self.shapefiles.start()
+        self.library.start()
+        self.jobs.start()
+
+    def close(self) -> None:
+        self.jobs.close()
+        self.library.close()
+        self.shapefiles.close()
+
+    def now(self) -> Now:
+        jobs = self.jobs.jobs()
+        locked = sorted(self.shapefiles.locked.values())
+        # A job that begins or ends also changes its image and ships.
+        seen = (tuple((job.id, job.state) for job in jobs), tuple(locked))
+        if seen != self._seen:
+            self._seen = seen
+            self.library_change += 1
+        return Now(
+            jobs=jobs,
+            library=self.library_change,
+            making_pictures=self.library.pictures_left,
+            locked_shapefiles=locked,
+        )
+
+    def coverage(self) -> Coverage:
+        return Coverage(
+            coastline=(self.area / "land" / "blocks.json").is_file(),
+            background=(self.area / BACKGROUND).is_file(),
+            models=[
+                satellite
+                for about in DESCRIPTIONS
+                if all((self.models / file.name).is_file() for file in about.weights)
+                for satellite in about.satellites
+            ],
         )
 
 
 def create_app(
-    folder: Path,
+    service: Service,
     secret: str,
     port: int,
-    processor: Callable[[], str] = lambda: "Not tested yet.",
     air_gapped: bool = True,
+    interface: Path | None = None,
 ) -> FastAPI:
+    @asynccontextmanager
+    async def life(_: FastAPI) -> AsyncIterator[None]:
+        service.start()
+        yield
+        await asyncio.to_thread(service.close)
+
     # No interactive documentation: that page loads files from the internet.
-    app = FastAPI(title="Ship detection", version="1", docs_url=None, redoc_url=None)
-    library = Library(Store(folder / "library.db"))
-    problems: dict[int | str, dict] = {403: {"model": Problem}, 500: {"model": Problem}}
+    app = FastAPI(title="Ship detection", version="1", docs_url=None, redoc_url=None, lifespan=life)
+    problems: dict[int | str, dict] = {n: {"model": Problem} for n in (403, 404, 409, 500)}
+    library, jobs, ships = service.library, service.jobs, service.ships
 
     @app.exception_handler(Exception)
     async def failed(_: Request, error: Exception) -> JSONResponse:
@@ -130,14 +144,48 @@ def create_app(
         )
         return JSONResponse(problem.model_dump(), status_code=500)
 
+    @app.exception_handler(JobProblem)
+    async def refused(_: Request, error: JobProblem) -> JSONResponse:
+        return JSONResponse(Problem(message=str(error)).model_dump(), status_code=409)
+
     @app.get("/api/status", responses=problems)
     def status() -> Status:
         return Status(
             version=version("ship-detection"),
             air_gapped=air_gapped,
-            processor=processor(),
-            free_disk_gb=round(shutil.disk_usage(folder).free / 1e9, 1),
+            free_disk_gb=round(shutil.disk_usage(service.folder).free / 1e9, 1),
+            folder=str(service.folder),
+            packages=service.coverage(),
         )
+
+    @app.get("/api/now", responses=problems)
+    def now() -> Now:
+        return service.now()
+
+    @app.get("/api/events", response_class=StreamingResponse, responses=problems)
+    async def events(request: Request) -> StreamingResponse:
+        """Sends `Now` again after every change, for as long as the page is open."""
+
+        async def stream() -> AsyncIterator[str]:
+            last, quiet = -1, 0
+            while not await request.is_disconnected() and not app.state.ending:
+                if service.change != last:
+                    last, quiet = service.change, 0
+                    content = await asyncio.to_thread(service.now)
+                    yield f"data: {content.model_dump_json()}\n\n"
+                elif quiet >= 30:
+                    quiet = 0
+                    yield ": still here\n\n"
+                quiet += 1
+                await asyncio.sleep(0.5)
+
+        return StreamingResponse(
+            stream(), media_type="text/event-stream", headers={"cache-control": "no-store"}
+        )
+
+    app.state.ending = False
+
+    # ---- images ----
 
     @app.get("/api/images", responses=problems)
     def images() -> list[Image]:
@@ -145,7 +193,108 @@ def create_app(
 
     @app.post("/api/images", responses=problems)
     def add_images(request: ImportRequest) -> list[ImportResult]:
-        return [library.add(Path(path)) for path in request.paths]
+        return library.add([Path(path) for path in request.paths], request.copy_to_library)
+
+    @app.delete("/api/images/{image_id}", status_code=204, responses=problems)
+    def remove_image(image_id: str) -> None:
+        library.remove(image_id)
+
+    @app.post("/api/choose", responses=problems)
+    def choose_paths(choice: Choice) -> list[str]:
+        """Opens the Windows window for choosing files or a folder, and waits for the answer."""
+        return choose(choice.kind)
+
+    @app.post("/api/drops", responses=problems)
+    def begin_drop() -> str:
+        return uuid.uuid4().hex
+
+    @app.put("/api/drops/{batch}/{name:path}", status_code=204, responses=problems)
+    async def drop_file(batch: str, name: str, request: Request) -> None:
+        """Receives one dropped file. A browser gives a page the content, never the place."""
+        path = library.upload_path(batch, name)
+        size = 0
+        with path.open("wb") as file:
+            async for part in request.stream():
+                size += len(part)
+                if size > LARGEST_UPLOAD:
+                    raise JobProblem("This file is too large to be a satellite product.")
+                await asyncio.to_thread(file.write, part)
+
+    @app.post("/api/drops/{batch}", responses=problems)
+    def end_drop(batch: str) -> list[ImportResult]:
+        return library.add_dropped(batch)
+
+    @app.get(
+        "/api/images/{image_id}/tiles/{view}/{z}/{x}/{y}",
+        response_class=Response,
+        responses=problems,
+    )
+    def tile(image_id: str, view: str, z: int, x: int, y: int) -> Response:
+        if view not in ("true", "nir", "vv", "vh") or not image_id.isalnum():
+            return Response(status_code=404)
+        path = library.cache / image_id / f"{view}.tif"
+        content = tiles.piece(path, z, x, y) if path.is_file() else None
+        # An empty answer is normal: the picture does not reach this piece of the map.
+        if content is None:
+            return Response(status_code=204)
+        return Response(
+            content, media_type="image/webp", headers={"cache-control": "private, max-age=86400"}
+        )
+
+    # ---- jobs ----
+
+    @app.post("/api/jobs", responses=problems)
+    def add_jobs(request: JobRequest) -> list[Job]:
+        return jobs.add(request)
+
+    @app.post("/api/jobs/{job_id}/{action}", status_code=204, responses=problems)
+    def change_job(job_id: str, action: JobAction) -> None:
+        jobs.act(job_id, action)
+
+    @app.put("/api/jobs/{job_id}/place", status_code=204, responses=problems)
+    def move_job(job_id: str, place: JobPlace) -> None:
+        jobs.move(job_id, place.place)
+
+    @app.delete("/api/jobs/{job_id}", status_code=204, responses=problems)
+    def delete_job(job_id: str) -> None:
+        jobs.delete(job_id)
+
+    # ---- ships ----
+
+    @app.get("/api/ships", responses=problems)
+    def ships_on_map(
+        image: Annotated[str | None, Query()] = None,
+    ) -> dict[str, Any]:
+        """Every ship as GeoJSON points, with only what the map needs to draw them."""
+        return ships.on_map(image)
+
+    @app.get("/api/ships/{ship_id}", responses=problems)
+    def ship(ship_id: str) -> Ship:
+        return ships.one(ship_id)
+
+    @app.patch("/api/ships/{ship_id}", responses=problems)
+    def change_ship(ship_id: str, change: ShipChange) -> Ship:
+        return ships.change(ship_id, change)
+
+    # ---- the page itself ----
+
+    @app.get("/api/background", response_class=FileResponse, responses=problems)
+    def background() -> Response:
+        path = service.area / BACKGROUND
+        return FileResponse(path) if path.is_file() else Response(status_code=404)
+
+    @app.get("/open", include_in_schema=False)
+    def open_page(key: str) -> Response:
+        """The app's icon opens this address, which signs the browser in."""
+        if not same_secret(key, secret):
+            return JSONResponse({"message": "Open the app from its own icon."}, status_code=403)
+        answer = RedirectResponse("/", status_code=303)
+        answer.set_cookie(COOKIE, secret, httponly=True, samesite="strict")
+        answer.headers["referrer-policy"] = "no-referrer"
+        return answer
+
+    if interface and interface.is_dir():
+        app.mount("/", StaticFiles(directory=interface, html=True), name="interface")
 
     app.add_middleware(LocalOnly, secret=secret, port=port)
     return app

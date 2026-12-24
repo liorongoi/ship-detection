@@ -10,7 +10,8 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from shipdet_worker.detectors import describe, load_detector
+from shipdet_worker.descriptions import describe
+from shipdet_worker.detectors import load_detector
 from shipdet_worker.products import recognise
 from shipdet_worker.scenes import open_scene
 from shipdet_worker.tiling import Tile

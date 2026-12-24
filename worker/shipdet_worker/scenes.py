@@ -111,6 +111,11 @@ class Scene:
         grid = self.transform  # always north up, so no rotation terms
         return self._to_degrees.transform(grid.a * column + grid.c, grid.e * row + grid.f)
 
+    def pixel(self, lon: float, lat: float) -> tuple[float, float]:
+        grid = self.transform
+        x, y = self._to_degrees.transform(lon, lat, direction="INVERSE")
+        return (x - grid.c) / grid.a, (y - grid.f) / grid.e
+
     def _set_grid(self, crs: CRS, transform: Affine, width: int, height: int) -> None:
         self.crs, self.transform = crs, transform
         self.width, self.height = width, height

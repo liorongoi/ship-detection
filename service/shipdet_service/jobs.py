@@ -1,0 +1,646 @@
+"""The job queue: one worker process at a time, and every job recoverable (JOB-1 to JOB-11).
+
+The worker saves its own progress in `jobs/<id>`. Only this file changes the job
+records and stores the ships. Killing a worker is therefore always safe, and that is
+how a job is stopped, deleted, or paused when the worker does not answer in time.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import subprocess
+import threading
+import time
+import uuid
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from shipdet_contracts.api import Job, JobAction, JobRequest, JobState
+from shipdet_worker.area import inside
+from shipdet_worker.descriptions import describe
+from shipdet_worker.land import LandMap
+
+from .places import distance_m, judge, zone
+from .processes import QUIET, WORKER
+from .shapefiles import ShapefileWriter
+from .store import Store
+
+UNFINISHED = ("queued", "running", "paused")
+PAUSE_SECONDS = 8.0  # the promise is 10 (JOB-4)
+SAVE_SECONDS = 5.0
+LEAST_FREE_BYTES = 2 * 10**9
+SAME_SHIP_M = 100
+PAUSED = 3  # exit code of the worker
+
+
+class JobProblem(Exception):
+    """A request that cannot be done. The message is written for the operator."""
+
+
+def now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclass
+class Live:
+    """What is known about the running job between two saves."""
+
+    job_id: str
+    seconds_before: float
+    process: subprocess.Popen | None = None
+    wanted: str | None = None  # pause, stop or delete
+    started: float = field(default_factory=time.monotonic)
+    stage: str = "Starting"
+    done: int = 0
+    total: int = 0
+    ships: int = 0
+    first_done: int | None = None  # tiles that were already finished when this run began
+    first_time: float = 0.0
+    problem: str | None = None
+
+    @property
+    def seconds(self) -> float:
+        return self.seconds_before + time.monotonic() - self.started
+
+    @property
+    def progress(self) -> float:
+        return min(1.0, self.done / self.total) if self.total else 0.0
+
+    @property
+    def seconds_left(self) -> float | None:
+        if self.first_done is None or self.done <= self.first_done:
+            return None
+        each = (time.monotonic() - self.first_time) / (self.done - self.first_done)
+        return each * (self.total - self.done)
+
+    def hear(self, message: dict) -> None:
+        self.stage = message.get("stage", self.stage)
+        self.problem = message.get("problem", self.problem)
+        if "done" in message:
+            self.done, self.total = message["done"], message["total"]
+            self.ships = message["ships"]
+            if self.first_done is None:
+                self.first_done, self.first_time = self.done, time.monotonic()
+
+
+class JobManager:
+    def __init__(
+        self,
+        store: Store,
+        folder: Path,
+        models: Path,
+        area: Path,
+        shapefiles: ShapefileWriter,
+        changed: Callable[[], None] = lambda: None,
+        worker: Sequence[str] = WORKER,
+    ) -> None:
+        self.store, self.folder, self.models, self.area = store, folder, models, area
+        self.shapefiles, self.worker = shapefiles, tuple(worker)
+        self.threads: int | None = None
+        self.allow_gpu = True
+        self._changed = changed
+        self._lock = threading.RLock()
+        self._work = threading.Condition(self._lock)
+        self._live: Live | None = None
+        self._closing = False
+        self._recover()
+        self._thread = threading.Thread(target=self._loop, name="jobs", daemon=True)
+
+    # ---- life ----
+
+    def _recover(self) -> None:
+        """After a crash or restart, unfinished jobs wait for the operator (JOB-8)."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        with self.store.transaction() as db:
+            db.execute("UPDATE job SET state = 'paused' WHERE state IN ('running', 'queued')")
+            known = {row["id"] for row in db.execute("SELECT id FROM job WHERE state <> 'done'")}
+        for folder in self.folder.iterdir():
+            if folder.name not in known:
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def close(self) -> None:
+        """Pauses the running job and waits for its last save."""
+        with self._work:
+            self._closing = True
+            if self._live and self._live.wanted is None:
+                self._ask("pause")
+            self._work.notify_all()
+        if self._thread.is_alive():
+            self._thread.join(timeout=PAUSE_SECONDS + 5)
+
+    # ---- what the operator asks ----
+
+    def jobs(self) -> list[Job]:
+        with self._lock:
+            with self.store.transaction() as db:
+                rows = db.execute(
+                    """SELECT job.*, (SELECT count(*) FROM detection d
+                                       WHERE d.job_id = job.id AND d.filter_reason IS NULL) AS ships
+                         FROM job ORDER BY position"""
+                ).fetchall()
+            return [self._record(row) for row in rows]
+
+    def _record(self, row: sqlite3.Row) -> Job:
+        live = self._live if self._live and self._live.job_id == row["id"] else None
+        settings = json.loads(row["settings"])
+        return Job(
+            id=row["id"],
+            image_id=row["image_id"],
+            earlier_image_id=row["earlier_image_id"],
+            state=row["state"],
+            position=row["position"],
+            stage=live.stage if live else row["stage"],
+            progress=max(live.progress, row["progress"]) if live else row["progress"],
+            seconds_used=live.seconds if live else row["seconds_used"],
+            seconds_left=live.seconds_left if live else None,
+            ships_so_far=live.ships if live else (row["ships"] or row["ships_so_far"]),
+            detector=f"{row['detector']} {row['detector_version']}",
+            whole_image=settings["area"] is None,
+            error=row["error"],
+        )
+
+    def add(self, request: JobRequest) -> list[Job]:
+        """Puts images in the queue. An image that already waits or runs is left alone."""
+        ring = _ring(request.area) if request.area else None
+        made = []
+        with self._work:
+            with self.store.transaction() as db:
+                for image_id in dict.fromkeys(request.image_ids):
+                    image = db.execute("SELECT * FROM image WHERE id = ?", (image_id,)).fetchone()
+                    if image is None:
+                        raise JobProblem("This image is no longer in the library.")
+                    active = db.execute(
+                        "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
+                        (image_id, *UNFINISHED),
+                    ).fetchone()
+                    if active:
+                        continue
+                    chosen = request.earlier_image_ids.get(image_id)
+                    earlier = _earlier_image(db, image, chosen)
+                    made.append(self._insert(db, image, earlier, ring))
+            self._work.notify_all()
+        self._changed()
+        return [job for job in self.jobs() if job.id in made]
+
+    def _insert(
+        self,
+        db: sqlite3.Connection,
+        image: sqlite3.Row,
+        earlier: str | None,
+        ring: list | None,
+    ) -> str:
+        # Earlier attempts that never finished say nothing about this image any more.
+        for old in db.execute(
+            "SELECT id FROM job WHERE image_id = ? AND state IN ('stopped', 'failed')",
+            (image["id"],),
+        ).fetchall():
+            db.execute("DELETE FROM job WHERE id = ?", (old["id"],))
+            shutil.rmtree(self.folder / old["id"], ignore_errors=True)
+        about = describe(image["satellite"])
+        job_id = uuid.uuid4().hex
+        settings = {
+            "area": ring,
+            "cutoff": about.score_cutoff,
+            "threads": self.threads,
+            "allow_gpu": self.allow_gpu,
+        }
+        db.execute(
+            """INSERT INTO job (id, image_id, earlier_image_id, state, position, settings,
+                                detector, detector_version, created_utc)
+               VALUES (?, ?, ?, 'queued', (SELECT coalesce(max(position), 0) + 1 FROM job),
+                       ?, ?, ?, ?)""",
+            (job_id, image["id"], earlier, json.dumps(settings), about.name, about.version, now()),
+        )
+        return job_id
+
+    def act(self, job_id: str, action: JobAction) -> None:
+        with self._work:
+            state = self._state(job_id)
+            running = self._live is not None and self._live.job_id == job_id
+            allowed = {
+                JobAction.PAUSE: ("queued", "running"),
+                JobAction.RESUME: ("paused",),
+                JobAction.STOP: UNFINISHED,
+                JobAction.RETRY: ("failed", "stopped"),
+            }[action]
+            if state not in allowed:
+                raise JobProblem(f"This job is {state}, so it cannot be changed that way.")
+            if running:
+                self._ask(action.value)
+            elif action == JobAction.PAUSE:
+                self._set(job_id, "paused")
+            elif action == JobAction.STOP:
+                self._set(job_id, "stopped", finished=True)
+                threading.Thread(target=self._keep_partial, args=(job_id,), daemon=True).start()
+            else:
+                if state == "stopped":
+                    self._forget(job_id)  # a stopped job starts from the beginning
+                self._set(job_id, "queued")
+            self._work.notify_all()
+        self._changed()
+
+    def delete(self, job_id: str) -> None:
+        """Removes the job, its ships and its shapefile. The image stays (JOB-7)."""
+        with self._work:
+            self._state(job_id)
+            if self._live and self._live.job_id == job_id:
+                self._ask("delete")
+            else:
+                self._remove(job_id)
+        self._changed()
+
+    def move(self, job_id: str, place: int) -> None:
+        """Gives a waiting job another place in the queue, counted from 0 (JOB-10)."""
+        with self._work, self.store.transaction() as db:
+            queue = db.execute(
+                "SELECT id, position FROM job WHERE state IN ('queued', 'paused') ORDER BY position"
+            ).fetchall()
+            order = [row["id"] for row in queue]
+            if job_id not in order:
+                raise JobProblem("Only a waiting job can be moved.")
+            order.remove(job_id)
+            order.insert(max(0, place), job_id)
+            for row, moved in zip(queue, order, strict=True):
+                db.execute("UPDATE job SET position = ? WHERE id = ?", (row["position"], moved))
+        self._changed()
+
+    # ---- records ----
+
+    def _state(self, job_id: str) -> str:
+        with self.store.transaction() as db:
+            row = db.execute("SELECT state FROM job WHERE id = ?", (job_id,)).fetchone()
+        if row is None:
+            raise JobProblem("This job no longer exists.")
+        return row["state"]
+
+    def _set(
+        self, job_id: str, state: str, error: str | None = None, finished: bool = False
+    ) -> None:
+        with self.store.transaction() as db:
+            db.execute(
+                "UPDATE job SET state = ?, error = ?, finished_utc = ? WHERE id = ?",
+                (JobState(state), error, now() if finished else None, job_id),
+            )
+
+    def _forget(self, job_id: str) -> None:
+        """Drops saved progress and the ships found so far."""
+        shutil.rmtree(self.folder / job_id, ignore_errors=True)
+        with self.store.transaction() as db:
+            db.execute("DELETE FROM detection WHERE job_id = ?", (job_id,))
+            db.execute(
+                "UPDATE job SET progress = 0, seconds_used = 0, ships_so_far = 0 WHERE id = ?",
+                (job_id,),
+            )
+
+    def _remove(self, job_id: str) -> None:
+        shutil.rmtree(self.folder / job_id, ignore_errors=True)
+        with self.store.transaction() as db:
+            row = db.execute(
+                """SELECT image.id, image.name, job.state FROM job JOIN image
+                   ON image.id = job.image_id WHERE job.id = ?""",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                return
+            db.execute("DELETE FROM job WHERE id = ?", (job_id,))
+            manual = db.execute(
+                "SELECT 1 FROM detection WHERE image_id = ? AND source = 'manual'", (row["id"],)
+            ).fetchone()
+            if row["state"] == "done":
+                if manual:
+                    ShapefileWriter.mark(db, row["id"])
+                else:
+                    ShapefileWriter.mark_removed(db, row["id"])
+        self.shapefiles.look()
+
+    # ---- the running job ----
+
+    def _ask(self, what: str) -> None:
+        """Tells the running worker to end. Call with the lock held."""
+        live = self._live
+        if live is None:
+            return
+        live.wanted = what
+        process = live.process
+        if process is None:
+            return
+        if what == "pause":
+            live.stage = "Pausing"
+            _tell(process, "pause")
+            timer = threading.Timer(PAUSE_SECONDS, process.kill)
+            timer.daemon = True
+            timer.start()
+        else:
+            process.kill()
+
+    def _next(self) -> sqlite3.Row | None:
+        with self.store.transaction() as db:
+            row = db.execute(
+                """SELECT job.*, image.path, image.satellite, earlier.path AS earlier_path
+                     FROM job JOIN image ON image.id = job.image_id
+                     LEFT JOIN image earlier ON earlier.id = job.earlier_image_id
+                    WHERE job.state = 'queued' ORDER BY job.position LIMIT 1"""
+            ).fetchone()
+            if row:
+                db.execute(
+                    "UPDATE job SET state = 'running', error = NULL WHERE id = ?", (row["id"],)
+                )
+            return row
+
+    def _loop(self) -> None:
+        while True:
+            with self._work:
+                job = None
+                while not self._closing and (job := self._next()) is None:
+                    self._work.wait()
+                if job is None:
+                    return
+                self._live = Live(job["id"], job["seconds_used"])
+            self._changed()
+            try:
+                self._run(job, self._live)
+            except Exception as error:  # one bad image must not end the queue (JOB-9)
+                self._end(job["id"], "failed", f"This image could not be processed: {error}")
+            self._changed()
+
+    def _run(self, job: sqlite3.Row, live: Live) -> None:
+        folder = self.folder / job["id"]
+        if shutil.disk_usage(self.folder).free < LEAST_FREE_BYTES:
+            self._end(
+                job["id"], "failed", "The disk is almost full. Free at least 2 GB, then try again."
+            )
+            return
+        self._write_order(job, folder)
+        code = self._work_through(folder, live)
+        with self._lock:
+            wanted = live.wanted
+            if wanted == "delete":
+                self._live = None
+                self._remove(job["id"])
+                return
+            if wanted == "stop":
+                self._end(job["id"], "stopped")
+        if wanted == "stop":
+            self._keep_partial(job["id"])
+        elif code == 0 and (folder / "result.json").is_file():
+            self._finish(job, folder)
+        elif wanted == "pause" or code == PAUSED:
+            self._end(job["id"], "paused")
+        else:
+            self._end(
+                job["id"],
+                "failed",
+                live.problem
+                or "Processing stopped unexpectedly. Try again; it continues where it was. "
+                "If it happens twice, run the self-test in Settings.",
+            )
+
+    def _write_order(self, job: sqlite3.Row, folder: Path) -> None:
+        settings = json.loads(job["settings"])
+        folder.mkdir(parents=True, exist_ok=True)
+        land = self.area / "land"
+        order = {
+            "product": job["path"],
+            "models": str(self.models),
+            "earlier": job["earlier_path"],
+            "land": str(land) if (land / "blocks.json").is_file() else None,
+            **settings,
+        }
+        path = folder / "order.json"
+        if path.is_file():
+            # Files may have moved with their drive letter; everything else stays as it was.
+            old = json.loads(path.read_text("utf-8"))
+            order |= {k: v for k, v in old.items() if k in settings}
+        new = path.with_name("order.json.new")
+        new.write_text(json.dumps(order), "utf-8")
+        new.replace(path)
+
+    def _work_through(self, folder: Path, live: Live) -> int:
+        """Runs the worker and follows its progress until it ends."""
+        with (folder / "worker.log").open("ab") as log:
+            process = subprocess.Popen(  # noqa: S603
+                [*self.worker, "job", str(folder)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=log,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                **QUIET,
+            )
+            with self._lock:
+                live.process = process
+                if live.wanted:
+                    self._ask(live.wanted)  # asked while the worker was starting
+            saved = time.monotonic()
+            for line in process.stdout or ():
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                with self._lock:
+                    if live.wanted:
+                        message.pop("stage", None)
+                    live.hear(message)
+                if time.monotonic() - saved > SAVE_SECONDS:
+                    self._save(live)
+                    saved = time.monotonic()
+                self._changed()
+            code = process.wait()
+            for pipe in (process.stdin, process.stdout):
+                if pipe:
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
+            self._save(live)
+            return code
+
+    def _save(self, live: Live) -> None:
+        with self.store.transaction() as db:
+            db.execute(
+                """UPDATE job SET stage = ?, seconds_used = ?, progress = max(progress, ?),
+                                  ships_so_far = ? WHERE id = ?""",
+                (live.stage, live.seconds, live.progress, live.ships, live.job_id),
+            )
+
+    def _end(self, job_id: str, state: str, error: str | None = None) -> None:
+        with self._lock:
+            self._set(job_id, state, error, finished=state != "paused")
+            self._live = None
+
+    # ---- results ----
+
+    def _finish(self, job: sqlite3.Row, folder: Path) -> None:
+        result = json.loads((folder / "result.json").read_text("utf-8"))
+        with self._lock:
+            with self.store.transaction() as db:
+                self._store(db, job, result)
+                db.execute(
+                    """UPDATE job SET state = 'done', progress = 1, stage = NULL, error = NULL,
+                                      ran_on = ?, finished_utc = ? WHERE id = ?""",
+                    (result["ran_on"], now(), job["id"]),
+                )
+                ShapefileWriter.mark(db, job["image_id"])
+            self._live = None
+        self.shapefiles.look()
+        shutil.rmtree(folder, ignore_errors=True)
+
+    def _store(self, db: sqlite3.Connection, job: sqlite3.Row, result: dict) -> None:
+        """Saves the ships, and carries over what the operator decided before (JOB-11)."""
+        kept = db.execute(
+            """SELECT * FROM detection WHERE image_id = ? AND job_id <> ?
+               AND (review <> 'unreviewed')""",
+            (job["image_id"], job["id"]),
+        ).fetchall()
+        db.execute("DELETE FROM detection WHERE job_id = ?", (job["id"],))
+        for old in kept:
+            db.execute("UPDATE detection SET job_id = ? WHERE id = ?", (job["id"], old["id"]))
+        db.execute("DELETE FROM job WHERE image_id = ? AND id <> ?", (job["image_id"], job["id"]))
+        manual = db.execute(
+            "SELECT * FROM detection WHERE image_id = ? AND source = 'manual'", (job["image_id"],)
+        ).fetchall()
+        known = [(row["lon"], row["lat"]) for row in [*kept, *manual]]
+        self._insert_ships(db, job, result, known)
+
+    def _insert_ships(
+        self, db: sqlite3.Connection, job: sqlite3.Row, result: dict, known: list
+    ) -> None:
+        land = LandMap(self.area / "land")
+        general = [] if result["complete"] else ["incomplete"]
+        if job["satellite"] == "S1" and job["earlier_image_id"] is None:
+            general.append("no_earlier_image")
+        try:
+            for ship in result["ships"]:
+                lon, lat = ship["lon"], ship["lat"]
+                if any(distance_m(lon, lat, *place) <= SAME_SHIP_M for place in known):
+                    continue
+                reason, flags = judge(db, land, lon, lat)
+                db.execute(
+                    """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score,
+                                              motion, motion_by, filter_reason, flags, zone)
+                       VALUES (?, ?, ?, 'auto', ?, ?, ?, 'standing', 'no_search', ?, ?, ?)""",
+                    (
+                        str(uuid.uuid4()),
+                        job["image_id"],
+                        job["id"],
+                        lon,
+                        lat,
+                        ship["score"],
+                        reason,
+                        ";".join([*general, *flags]),
+                        zone(lon, lat),
+                    ),
+                )
+        finally:
+            land.close()
+
+    def _keep_partial(self, job_id: str) -> None:
+        """Shows what a stopped job had found, marked incomplete, without a shapefile (JOB-6)."""
+        folder = self.folder / job_id
+        if not (folder / "order.json").is_file():
+            return
+        subprocess.run(  # noqa: S603
+            [*self.worker, "job", str(folder), "--finish-early"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=300,
+            check=False,
+            **QUIET,
+        )
+        with self._lock, self.store.transaction() as db:
+            job = db.execute(
+                """SELECT job.*, image.satellite FROM job JOIN image ON image.id = job.image_id
+                   WHERE job.id = ? AND job.state = 'stopped'""",
+                (job_id,),
+            ).fetchone()
+            other = (
+                job
+                and db.execute(
+                    "SELECT 1 FROM job WHERE image_id = ? AND state = 'done'", (job["image_id"],)
+                ).fetchone()
+            )
+            if job and not other and (folder / "result.json").is_file():
+                result = json.loads((folder / "result.json").read_text("utf-8"))
+                db.execute("DELETE FROM detection WHERE job_id = ?", (job_id,))
+                self._insert_ships(db, job, result, [])
+            if job:  # if it was started again meanwhile, the folder is in use
+                shutil.rmtree(folder, ignore_errors=True)
+        self._changed()
+
+
+def _tell(process: subprocess.Popen, word: str) -> None:
+    try:
+        if process.stdin:
+            process.stdin.write(word + "\n")
+            process.stdin.flush()
+    except OSError:
+        pass  # it has already ended
+
+
+def _ring(area: dict) -> list[tuple[float, float]]:
+    try:
+        ring = [(float(x), float(y)) for x, y in area["coordinates"][0]]
+    except (KeyError, IndexError, TypeError, ValueError):
+        ring = []
+    if area.get("type") != "Polygon" or not 4 <= len(ring) <= 1000:
+        raise JobProblem("The drawn area is not valid. Draw it again.")
+    return ring
+
+
+def _earlier_image(db: sqlite3.Connection, image: sqlite3.Row, chosen: str | None) -> str | None:
+    """The best older radar image of the same place in the library (DET-5)."""
+    wanted = describe(image["satellite"]).earlier_image
+    if wanted is None:
+        return None
+    taken = datetime.fromisoformat(image["time_utc"])
+    if chosen:
+        row = db.execute("SELECT * FROM image WHERE id = ?", (chosen,)).fetchone()
+        if (
+            row is None
+            or row["satellite"] != image["satellite"]
+            or row["orbit_direction"] != image["orbit_direction"]
+            or datetime.fromisoformat(row["time_utc"]) >= taken
+        ):
+            raise JobProblem(
+                "The earlier image must be an older Sentinel-1 image with the same orbit direction."
+            )
+        return chosen
+    best = None
+    for row in db.execute(
+        "SELECT * FROM image WHERE satellite = ? AND orbit_direction = ? AND id <> ?",
+        (image["satellite"], image["orbit_direction"], image["id"]),
+    ):
+        age = (taken - datetime.fromisoformat(row["time_utc"])).total_seconds() / 86400
+        if not wanted.newest_days <= age <= wanted.oldest_days:
+            continue
+        if _shared(json.loads(image["footprint"]), json.loads(row["footprint"])) < 0.9:
+            continue
+        distance = abs(age - wanted.ideal_age_days)
+        if best is None or distance < best[0]:
+            best = (distance, row["id"])
+    return best[1] if best else None
+
+
+def _shared(footprint: dict, other: dict) -> float:
+    """The part of a four-cornered footprint that another one covers, from 100 test points."""
+    a, b, c, d = footprint["coordinates"][0][:4]
+    ring = [tuple(p) for p in other["coordinates"][0]]
+    hits = 0
+    for i in range(10):
+        for j in range(10):
+            u, v = (i + 0.5) / 10, (j + 0.5) / 10
+            x, y = (
+                (1 - v) * ((1 - u) * a[k] + u * b[k]) + v * ((1 - u) * d[k] + u * c[k])
+                for k in (0, 1)
+            )
+            hits += inside(x, y, ring)
+    return hits / 100

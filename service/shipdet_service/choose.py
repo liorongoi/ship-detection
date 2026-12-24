@@ -1,0 +1,46 @@
+"""The system's own window for choosing files. A web page never learns where a file is."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+
+from .processes import QUIET
+
+ENDINGS = "*.zip *.tar *.tar.gz *.tgz"
+
+
+def choose(kind: str) -> list[str]:
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", __name__, kind],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        **QUIET,
+    )
+    return json.loads(done.stdout) if done.returncode == 0 and done.stdout else []
+
+
+def main() -> None:
+    import tkinter
+    from tkinter import filedialog
+
+    window = tkinter.Tk()
+    window.withdraw()
+    window.attributes("-topmost", True)  # otherwise it opens behind the browser
+    if sys.argv[1] == "files":
+        types = [("Satellite products", ENDINGS), ("All files", "*.*")]
+        chosen = filedialog.askopenfilenames(parent=window, title="Add images", filetypes=types)
+    else:
+        folder = filedialog.askdirectory(
+            parent=window, title="Choose a product folder, or a folder with several", mustexist=True
+        )
+        chosen = [folder] if folder else []
+    print(json.dumps(list(chosen)))
+
+
+if __name__ == "__main__":
+    main()

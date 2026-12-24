@@ -3,7 +3,7 @@ import pytest
 import torch
 from shipdet_contracts.detector import RawDetection
 from shipdet_worker import selftest
-from shipdet_worker.detectors import DESCRIPTIONS
+from shipdet_worker.descriptions import DESCRIPTIONS
 from shipdet_worker.selftest import SampleError, differences, load_sample
 
 EXPECTED = np.array([[10, 10, 0.95], [50, 50, 0.81]])

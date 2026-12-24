@@ -11,9 +11,9 @@ from __future__ import annotations
 import secrets
 from http.cookies import CookieError, SimpleCookie
 
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 COOKIE = "shipdet_session"
 HEADER = "x-shipdet-session"
@@ -21,6 +21,11 @@ HEADER = "x-shipdet-session"
 
 def new_secret() -> str:
     return secrets.token_urlsafe(32)
+
+
+def same_secret(given: str, right: str) -> bool:
+    """Compares without telling, by the time it takes, how much was right."""
+    return secrets.compare_digest(given.encode(), right.encode())
 
 
 def _cookie(headers: Headers) -> str:
@@ -53,7 +58,7 @@ class LocalOnly:
         if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
             return "Requests from other web pages are not allowed."
         given = headers.get(HEADER) or _cookie(headers)
-        if not secrets.compare_digest(given.encode(), self.secret.encode()):
+        if not same_secret(given, self.secret):
             return "Open the app from its own icon to sign in."
         return None
 
@@ -62,9 +67,29 @@ class LocalOnly:
             await self.app(scope, receive, send)
             return
         refusal = self._refusal(scope)
+        send = _hardened(send)
         if refusal is None:
             await self.app(scope, receive, send)
         elif scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
         else:
             await JSONResponse({"message": refusal}, status_code=403)(scope, receive, send)
+
+
+# The page may load only its own files. MapLibre draws in a worker made from a blob.
+POLICY = (
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+    "worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'"
+)
+
+
+def _hardened(send: Send) -> Send:
+    async def with_headers(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            headers = MutableHeaders(scope=message)
+            headers["content-security-policy"] = POLICY
+            headers["x-content-type-options"] = "nosniff"
+        await send(message)
+
+    return with_headers

@@ -1,33 +1,96 @@
-"""Starts the local service on this computer only."""
+"""Starts the app on this computer only, and opens it in the browser."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import socket
+import urllib.error
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 import uvicorn
 
-from .app import create_app
-from .security import new_secret
+from .app import Service, create_app
+from .security import HEADER, new_secret
+
+SESSION = "session.json"
+
+
+def _running(folder: Path) -> str | None:
+    """The address of an app that already uses this library, if it answers."""
+    try:
+        session = json.loads((folder / SESSION).read_text("utf-8"))
+        base = f"http://127.0.0.1:{int(session['port'])}"
+        request = urllib.request.Request(  # noqa: S310
+            f"{base}/api/status", headers={HEADER: session["secret"]}
+        )
+        # No proxy: this must never leave the computer.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(request, timeout=5):
+            return f"{base}/open?key={session['secret']}"
+    except (OSError, ValueError, KeyError, urllib.error.URLError):
+        return None
+
+
+def _share_session(folder: Path, port: int, secret: str) -> None:
+    """Lets a second click on the icon find this app. Only this user can read the file."""
+    path = folder / SESSION
+    path.unlink(missing_ok=True)
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        json.dump({"port": port, "secret": secret}, file)
+
+
+class _Server(uvicorn.Server):
+    """Tells open pages to let go, so that closing does not wait for them."""
+
+    def handle_exit(self, sig: int, frame: object) -> None:
+        self.config.app.state.ending = True
+        super().handle_exit(sig, frame)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="shipdet-service", description=__doc__)
     default = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ShipDetection"
+    beside = Path(__file__).parent / "interface"
     parser.add_argument("--folder", type=Path, default=default, help="where the library is kept")
+    parser.add_argument("--models", type=Path, help="default: `models` in the library folder")
+    parser.add_argument("--area", type=Path, help="default: `area` in the library folder")
+    parser.add_argument("--interface", type=Path, default=beside, help="the built web page")
     parser.add_argument("--port", type=int, default=0, help="0 picks a free one")
+    parser.add_argument("--online", action="store_true", help="allow internet functions")
+    parser.add_argument("--no-browser", action="store_true", help="only print the address")
     args = parser.parse_args()
-    args.folder.mkdir(parents=True, exist_ok=True)
+    folder = args.folder.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+
+    if address := _running(folder):
+        print(address, flush=True)
+        if not args.no_browser:
+            webbrowser.open(address)
+        return
+
     # Bound here and handed over, so that no other program can take the port in between.
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", args.port))
+        listener.listen(64)
         port = listener.getsockname()[1]
         secret = new_secret()
-        print(f"http://127.0.0.1:{port} session {secret}", flush=True)
-        app = create_app(args.folder, secret, port)
-        uvicorn.Server(uvicorn.Config(app, log_level="warning")).run(sockets=[listener])
+        service = Service(folder, args.models or folder / "models", args.area or folder / "area")
+        app = create_app(service, secret, port, not args.online, args.interface)
+        _share_session(folder, port, secret)
+        address = f"http://127.0.0.1:{port}/open?key={secret}"
+        print(address, flush=True)
+        if not args.no_browser:
+            webbrowser.open(address)  # the listener already queues the request
+        config = uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=3)
+        try:
+            _Server(config).run(sockets=[listener])
+        finally:
+            (folder / SESSION).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

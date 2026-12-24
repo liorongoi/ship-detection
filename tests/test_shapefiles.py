@@ -1,0 +1,130 @@
+import os
+from pathlib import Path
+
+import pytest
+import shapefile
+from shipdet_service import shapefiles
+from shipdet_service.shapefiles import PARTS, Locked, ShapefileWriter, file_name, recover, swap
+from shipdet_service.store import Store
+
+from .test_service import IMAGE
+
+SHIP = (
+    "INSERT INTO detection (id, image_id, source, lon, lat, motion, motion_by, zone)"
+    " VALUES (?, 'i', 'manual', 50, 15, 'standing', 'operator', 'sea')"
+)
+
+
+@pytest.fixture
+def writer(tmp_path):
+    store = Store(tmp_path / "project.db")
+    with store.transaction() as db:
+        db.execute(IMAGE, ("i", "c"))
+        ShapefileWriter.mark(db, "i")
+    writer = ShapefileWriter(store, tmp_path / "output")
+    writer.write_due()
+    return writer
+
+
+def add_ship(writer, name="d"):
+    with writer.store.transaction() as db:
+        db.execute(SHIP, (name,))
+        ShapefileWriter.mark(db, "i")
+
+
+def count(output: Path) -> int:
+    with shapefile.Reader(str(output / "n")) as reader:
+        assert len(reader.shapes()) == len(reader.records())
+        return len(reader)
+
+
+def test_no_ships_gives_a_valid_empty_file(writer):
+    assert count(writer.output) == 0
+    assert {p.name for p in writer.output.iterdir()} == {f"n{part}" for part in PARTS}
+
+
+def test_a_crash_at_any_moment_leaves_the_old_or_the_new_file(writer, monkeypatch):
+    real = os.replace
+    for step in range(1, 13):
+        for name in ("d1", "d2"):
+            with writer.store.transaction() as db:
+                db.execute("DELETE FROM detection")
+            add_ship(writer, name)
+        before = count(writer.output)
+        calls = 0
+
+        def crash(source, target, limit=step):
+            nonlocal calls
+            calls += 1
+            if calls >= limit:
+                raise KeyboardInterrupt  # not an error that the code handles
+            real(source, target)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(shapefiles.os, "replace", crash)
+            try:
+                writer.write_due()
+            except KeyboardInterrupt:
+                pass
+        recover(writer.output)
+        assert count(writer.output) in (before, 1)
+        assert {p.name for p in writer.output.iterdir()} == {f"n{part}" for part in PARTS}
+        writer.write_due()
+        assert count(writer.output) == 1
+        with writer.store.transaction() as db:
+            db.execute("DELETE FROM detection")
+            ShapefileWriter.mark(db, "i")
+        writer.write_due()
+
+
+@pytest.mark.parametrize("held", PARTS)
+def test_a_file_held_open_keeps_the_old_set_and_is_written_later(writer, monkeypatch, held):
+    real = os.replace
+
+    def locked(source, target):
+        if Path(source).name == f"n{held}" and Path(source).parent == writer.output:
+            raise PermissionError
+        real(source, target)
+
+    add_ship(writer)
+    with monkeypatch.context() as patched:
+        patched.setattr(shapefiles.os, "replace", locked)
+        writer.write_due()
+        assert writer.locked == {"i": "n"}
+        assert count(writer.output) == 0
+    writer.write_due()
+    assert writer.locked == {} and count(writer.output) == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows locks open files")
+def test_a_real_open_file(writer):
+    add_ship(writer)
+    with (writer.output / "n.dbf").open("rb"):
+        writer.write_due()
+        assert writer.locked
+    writer.write_due()
+    assert count(writer.output) == 1
+
+
+def test_swap_says_locked(tmp_path, monkeypatch):
+    (tmp_path / ".ready-a").mkdir()
+    for part in PARTS:
+        (tmp_path / f"a{part}").write_text("old")
+        (tmp_path / ".ready-a" / f"a{part}").write_text("new")
+
+    def refuse(source, target):
+        if str(source).endswith("a.shp"):
+            raise PermissionError
+        os.rename(source, target)
+
+    monkeypatch.setattr(shapefiles.os, "replace", refuse)
+    with pytest.raises(Locked):
+        swap(tmp_path, "a")
+    assert [p.name for p in tmp_path.iterdir() if p.is_dir()] == []
+
+
+def test_file_names():
+    long = "S2A_MSIL1C_20180904T110621_N0206_R137_T30UYD_20180904T133425"
+    assert file_name(long) == long
+    assert file_name("../..\\evil:name?") == "evil_name"
+    assert file_name("...") == "image"

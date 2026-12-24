@@ -26,7 +26,7 @@ jobs:
       - run: pip install -e .[dev]
       - run: ruff format --check .
       - run: ruff check .
-      - run: pytest
+      - run: pytest -n 4
 
   interface:
     runs-on: windows-latest

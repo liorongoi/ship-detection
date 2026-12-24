@@ -1,0 +1,90 @@
+"""Decides what lies where a detection is: land, a known fixed object, or sea."""
+
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from shipdet_worker.land import METRES_PER_DEGREE, LandMap
+
+# Distance within which a detection is taken for the fixed object itself, as in the
+# published pipeline.
+FIXED_OBJECT_M = 100
+
+# Test zones, in the order they are tried: name, west, south, east, north.
+ZONES = (
+    ("Panama Canal", -81.0, 7.0, -78.0, 10.8),
+    ("Hormuz and Oman Gulf", 55.8, 22.3, 61.5, 27.4),
+    ("Persian Gulf", 47.4, 23.6, 55.8, 30.6),
+    ("Red Sea and Aden", 34.8, 11.5, 43.5, 28.2),
+    ("Red Sea and Aden", 32.4, 21.0, 34.8, 29.6),
+    ("Red Sea and Aden", 42.0, 10.3, 51.3, 16.0),
+    ("Eastern Mediterranean", 22.0, 29.8, 36.5, 37.0),
+    ("Coastal Arabian Sea", 51.0, 10.0, 75.0, 26.0),
+)
+
+
+def zone(lon: float, lat: float) -> str:
+    for name, west, south, east, north in ZONES:
+        if west <= lon <= east and south <= lat <= north:
+            return name
+    return "Other"
+
+
+def distance_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    """Good to better than 1% over the few hundred metres used here."""
+    across = (lon1 - lon2) * math.cos(math.radians((lat1 + lat2) / 2))
+    return math.hypot(across, lat1 - lat2) * METRES_PER_DEGREE
+
+
+def nearest_fixed_object(db: sqlite3.Connection, lon: float, lat: float) -> float:
+    """Distance in metres to the nearest fixed object, or infinity if none is close."""
+    high = FIXED_OBJECT_M / METRES_PER_DEGREE
+    wide = high / max(0.05, math.cos(math.radians(lat)))
+    rows = db.execute(
+        """SELECT lon, lat FROM fixed_object
+           WHERE removed = 0 AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?""",
+        (lat - high, lat + high, lon - wide, lon + wide),
+    )
+    return min((distance_m(lon, lat, r["lon"], r["lat"]) for r in rows), default=math.inf)
+
+
+def judge(
+    db: sqlite3.Connection, land: LandMap, lon: float, lat: float
+) -> tuple[str | None, list[str]]:
+    """Why a detection must be removed, if it must, and what to warn about (FLT-1, FLT-2)."""
+    place = land.describe(lon, lat)
+    flags = {"near_shore": ["near_shore"], "unknown": ["no_coastline"]}.get(place, [])
+    if place == "land":
+        return "land", []
+    if nearest_fixed_object(db, lon, lat) <= FIXED_OBJECT_M:
+        return "fixed_object", flags
+    return None, flags
+
+
+def load_fixed_objects(db: sqlite3.Connection, package: Path) -> None:
+    """Takes over a new package of fixed objects, and keeps what the operator changed."""
+    if not package.is_file():
+        return
+    content = json.loads(package.read_text("utf-8"))
+    source = content["name"]
+    if db.execute("SELECT 1 FROM fixed_object WHERE source = ? LIMIT 1", (source,)).fetchone():
+        return
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    taken_off = db.execute(
+        "SELECT lon, lat FROM fixed_object WHERE source <> 'operator' AND removed = 1"
+    ).fetchall()
+    db.execute("DELETE FROM fixed_object WHERE source <> 'operator'")
+    db.executemany(
+        "INSERT INTO fixed_object (lon, lat, kind, source, added_utc) VALUES (?, ?, ?, ?, ?)",
+        ((lon, lat, kind, source, now) for lon, lat, kind in content["objects"]),
+    )
+    for row in taken_off:
+        db.execute(
+            """UPDATE fixed_object SET removed = 1
+               WHERE source = ? AND abs(lat - ?) < 0.0003 AND abs(lon - ?) < 0.0003""",
+            (source, row["lat"], row["lon"]),
+        )
