@@ -1,4 +1,5 @@
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -154,3 +155,42 @@ def test_outlines_and_wakes_are_optional(writer):
     writer.switch_extra(False)
     writer.write_due()
     assert not list(writer.output.glob("n_*")) and count(writer.output) == 1
+
+
+def test_one_image_that_cannot_be_written_does_not_stop_the_others(writer, monkeypatch):
+    with writer.store.transaction() as db:
+        db.execute(IMAGE.replace("'n'", "'m'"), ("k", "e"))
+        ShapefileWriter.mark(db, "k")
+    add_ship(writer)
+    real = writer.write
+
+    def write(image_id, name):
+        if image_id == "i":
+            raise ValueError("unexpected")
+        real(image_id, name)
+
+    monkeypatch.setattr(writer, "write", write)
+    assert writer.write_due()
+    assert (writer.output / "m.shp").exists() and count(writer.output) == 0
+    monkeypatch.undo()
+    assert not writer.write_due()
+    assert count(writer.output) == 1
+
+
+def test_writing_goes_on_after_an_unexpected_error(writer):
+    calls = []
+
+    def before():
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("unexpected")
+
+    writer._before, writer.settle_seconds, writer.trouble_seconds = before, 0, 0.05
+    add_ship(writer)
+    writer.start()
+    for _ in range(100):
+        if count(writer.output) == 1:
+            break
+        time.sleep(0.05)
+    writer.close()
+    assert count(writer.output) == 1 and len(calls) >= 2

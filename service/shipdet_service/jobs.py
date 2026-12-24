@@ -392,11 +392,9 @@ class JobManager:
         self._write_order(job, folder)
         code = self._work_through(folder, live)
         with self._lock:
-            wanted = live.wanted
-            if wanted == "delete":
-                self._live = None
-                self._remove(job["id"])
+            if self._removed(job["id"]):
                 return
+            wanted = live.wanted
             if wanted == "stop":
                 self._end(job["id"], "stopped")
         if wanted == "stop":
@@ -487,14 +485,26 @@ class JobManager:
 
     def _end(self, job_id: str, state: str, error: str | None = None) -> None:
         with self._lock:
+            if self._removed(job_id):
+                return
             self._set(job_id, state, error, finished=state != "paused")
             self._live = None
+
+    def _removed(self, job_id: str) -> bool:
+        """Deletes the running job if that was asked in its last moment. Needs the lock."""
+        if self._live is None or self._live.wanted != "delete":
+            return False
+        self._live = None
+        self._remove(job_id)
+        return True
 
     # ---- results ----
 
     def _finish(self, job: sqlite3.Row, folder: Path) -> None:
         result = json.loads((folder / "result.json").read_text("utf-8"))
         with self._lock:
+            if self._removed(job["id"]):
+                return
             with self.store.transaction() as db:
                 self._store(db, job, result)
                 db.execute(

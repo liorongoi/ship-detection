@@ -167,6 +167,20 @@ def test_delete_removes_results_and_keeps_the_image(bench, large_image, tmp_path
     assert after == before
 
 
+def test_a_job_deleted_in_its_last_moment_is_gone(bench, large_image, monkeypatch):
+    jobs = bench.service.jobs
+    finish = jobs._finish
+
+    def late(job, folder):
+        jobs.delete(job["id"])
+        finish(job, folder)
+
+    monkeypatch.setattr(jobs, "_finish", late)
+    [job] = bench.begin(*bench.add(large_image))
+    wait(lambda: bench.job(job) is None)
+    assert bench.service.ships.on_map(None)["features"] == []
+
+
 def test_a_failed_image_does_not_stop_the_others(bench, large_image, tmp_path):
     broken = large_sentinel2(tmp_path / "second", 11)
     ids = bench.add(broken, large_image)

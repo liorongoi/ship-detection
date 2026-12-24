@@ -10,6 +10,7 @@ put back whole and the swap is tried again later.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import re
@@ -23,6 +24,8 @@ from pathlib import Path
 import shapefile
 
 from .store import Store
+
+log = logging.getLogger("shipdet")
 
 PARTS = (".shp", ".shx", ".dbf", ".prj", ".cpg")
 EXTRA = ("_outline", "_wake")  # the optional files beside the one with the ships
@@ -237,6 +240,7 @@ class ShapefileWriter:
         self.store, self.output = store, output
         self.settle_seconds, self.retry_seconds = settle_seconds, retry_seconds
         self.locked: dict[str, str] = {}  # image id to its name, while a file is held open
+        self.trouble_seconds = 60.0
         self._changed = changed
         self._before = before  # puts the matches with AIS in the database first
         self._wake = threading.Event()
@@ -294,24 +298,31 @@ class ShapefileWriter:
         db.execute("UPDATE image SET shapefile_due = -1 WHERE id = ?", (image_id,))
 
     def _loop(self) -> None:
+        trouble = False
         while not self._closing:
-            self._wake.wait(timeout=self.retry_seconds if self.locked else None)
+            soon = self.retry_seconds if self.locked else None
+            self._wake.wait(timeout=self.trouble_seconds if trouble else soon)
             if self._closing:
                 break
             if self._wake.is_set():
                 # Several quick decisions become one write.
                 time.sleep(self.settle_seconds)
             self._wake.clear()
-            self._before()
-            self.write_due()
+            try:
+                self._before()
+                trouble = self.write_due()
+            except Exception:  # this thread must live on, or no file is ever written again
+                log.exception("shapefiles")
+                trouble = True
 
-    def write_due(self) -> None:
+    def write_due(self) -> bool:
+        """Writes what has changed. True if something unexpected went wrong with an image."""
         with self.store.transaction() as db:
             due = db.execute(
                 "SELECT id, name, shapefile_due FROM image WHERE shapefile_due <> 0"
             ).fetchall()
         before = dict(self.locked)
-        news = False
+        news = trouble = False
         for image in due:
             try:
                 if image["shapefile_due"] < 0:
@@ -321,6 +332,10 @@ class ShapefileWriter:
                     self.write(image["id"], image["name"])
             except (Locked, OSError):
                 self.locked[image["id"]] = image["name"]
+                continue
+            except Exception:  # the other images must still get their files
+                log.exception("shapefile of image %s", image["id"])
+                trouble = True
                 continue
             self.locked.pop(image["id"], None)
             with self.store.transaction() as db:
@@ -333,6 +348,7 @@ class ShapefileWriter:
         self.locked = {k: v for k, v in self.locked.items() if k in waiting}
         if news or self.locked != before:
             self._changed()
+        return trouble
 
     def write(self, image_id: str, image_name: str) -> None:
         with self.store.transaction() as db:
