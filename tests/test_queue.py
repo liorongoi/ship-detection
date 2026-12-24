@@ -10,7 +10,7 @@ import numpy as np
 import psutil
 import pytest
 import shapefile
-from shipdet_contracts.api import JobAction, JobRequest, ShipChange
+from shipdet_contracts.api import Decisions, JobAction, JobRequest, Line, NewShip, ShipChange
 from shipdet_service import jobs as jobs_module
 from shipdet_service.app import Service
 from shipdet_service.jobs import JobProblem
@@ -279,3 +279,44 @@ def test_the_operator_edits_the_map_of_fixed_objects(bench, large_image):
     ]
     assert ships.set_fixed(again["id"], False).filter_reason is None
     assert len(bench.shapes()) == count and ships.fixed_objects()["features"] == []
+
+
+def test_a_missed_ship_is_drawn_and_corrected(bench, large_image):
+    [image] = bench.add(large_image)
+    ships = bench.service.ships
+    line = Line(stern=(50.10, 15.20), bow=(50.10, 15.2018))
+    ship = ships.draw(NewShip(image_id=image, line=line))
+    assert (ship.source, ship.review, ship.heading_deg) == ("manual", "accepted", 0)
+    assert 199 < ship.length_m < 201
+    [row] = bench.shapes()  # also before the image was processed
+    assert row["SOURCE"] == "manual" and row["REVIEW"] == "accepted"
+    east = Line(stern=(50.10, 15.20), bow=(50.101, 15.20))
+    ship = ships.change(ship.id, ShipChange(line=east, note="tanker"))
+    assert (ship.heading_deg, ship.review, ship.note) == (90, "edited", "tanker")
+    with pytest.raises(JobProblem):
+        ships.draw(NewShip(image_id=image, line=Line(stern=(50, 15), bow=(50.1, 15))))
+    # It stays when the image is processed, and many are decided together.
+    bench.until(bench.begin(image)[0], "done")
+    found = [f["properties"]["id"] for f in ships.on_map(None)["features"]]
+    assert ship.id in found and len(bench.shapes()) == len(found)
+    ships.decide(Decisions(ids=found, review="declined"))
+    assert bench.shapes() == []
+    ships.decide(Decisions(ids=found[:2], review="unreviewed"))
+    assert len(bench.shapes()) == 2
+
+
+def test_the_score_cutoff_changes_without_a_new_run(bench, large_image):
+    [image] = bench.add(large_image)
+    bench.until(bench.begin(image)[0], "done")
+    ships = bench.service.ships
+    [record] = bench.service.library.images()
+    count = record.ships
+    assert record.cutoff == 0.8 and count == len(bench.shapes())
+    keep = ships.on_map(None)["features"][0]["properties"]["id"]
+    ships.change(keep, ShipChange(review="accepted"))
+    ships.set_cutoff(image, 0.999)
+    assert [r["DET_ID"] for r in bench.shapes()] == [keep]
+    [record] = bench.service.library.images()
+    assert (record.ships, record.to_review, record.removed) == (1, 0, 0)
+    ships.set_cutoff(image, 0.5)
+    assert len(bench.shapes()) == count

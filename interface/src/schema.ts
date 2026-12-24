@@ -302,11 +302,13 @@ export interface paths {
          */
         get: operations["ships_on_map_api_ships_get"];
         put?: never;
-        post?: never;
+        /** Draw Ship */
+        post: operations["draw_ship_api_ships_post"];
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Decide */
+        patch: operations["decide_api_ships_patch"];
         trace?: never;
     };
     "/api/ships/{ship_id}": {
@@ -325,6 +327,43 @@ export interface paths {
         head?: never;
         /** Change Ship */
         patch: operations["change_ship_api_ships__ship_id__patch"];
+        trace?: never;
+    };
+    "/api/images/{image_id}/cutoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Cutoff */
+        put: operations["set_cutoff_api_images__image_id__cutoff_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ships/{ship_id}/crop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Crop
+         * @description The ship in the middle of a small picture.
+         */
+        get: operations["crop_api_ships__ship_id__crop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/ships/{ship_id}/fixed": {
@@ -464,6 +503,23 @@ export interface components {
             models: components["schemas"]["Satellite"][];
         };
         /**
+         * Cutoff
+         * @description Detections with a lower score are left out (DET-7).
+         */
+        Cutoff: {
+            /** Cutoff */
+            cutoff: number;
+        };
+        /**
+         * Decisions
+         * @description One decision for several ships (REV-4).
+         */
+        Decisions: {
+            /** Ids */
+            ids: string[];
+            review: components["schemas"]["Review"];
+        };
+        /**
          * FixedChange
          * @description Whether something that is not a ship always stands where a detection is (FLT-2).
          */
@@ -531,6 +587,11 @@ export interface components {
              * @description Where its shapefile is
              */
             shapefile?: string | null;
+            /**
+             * Cutoff
+             * @description Score cut-off of its last run (DET-7)
+             */
+            cutoff?: number | null;
         };
         /** ImportRequest */
         ImportRequest: {
@@ -624,6 +685,22 @@ export interface components {
          */
         JobState: "queued" | "running" | "paused" | "stopped" | "failed" | "done";
         /**
+         * Line
+         * @description Drawn along a ship, from its stern to its bow. Gives place, length and heading.
+         */
+        Line: {
+            /** Stern */
+            stern: [
+                number,
+                number
+            ];
+            /** Bow */
+            bow: [
+                number,
+                number
+            ];
+        };
+        /**
          * Motion
          * @enum {string}
          */
@@ -633,6 +710,15 @@ export interface components {
          * @enum {string}
          */
         MotionBasis: "wake" | "no_wake" | "no_search" | "bands" | "ais" | "operator";
+        /**
+         * NewShip
+         * @description A ship that the detector missed (REV-7).
+         */
+        NewShip: {
+            /** Image Id */
+            image_id: string;
+            line: components["schemas"]["Line"];
+        };
         /**
          * Now
          * @description What the interface shows live. Sent again after every change.
@@ -735,12 +821,17 @@ export interface components {
             filter_reason: string | null;
             /** Zone */
             zone: string;
+            /** Note */
+            note: string | null;
         };
         /**
          * ShipChange
          * @description What an operator can change. Empty fields stay as they are.
          */
         ShipChange: {
+            line?: components["schemas"]["Line"] | null;
+            /** Note */
+            note?: string | null;
             review?: components["schemas"]["Review"] | null;
             /** Lon */
             lon?: number | null;
@@ -1933,6 +2024,142 @@ export interface operations {
             };
         };
     };
+    draw_ship_api_ships_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewShip"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ship"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decide_api_ships_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decisions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     ship_api_ships__ship_id__get: {
         parameters: {
             query?: never;
@@ -2023,6 +2250,142 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Ship"];
                 };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_cutoff_api_images__image_id__cutoff_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cutoff"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    crop_api_ships__ship_id__crop_get: {
+        parameters: {
+            query?: {
+                metres?: number;
+            };
+            header?: never;
+            path: {
+                ship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Forbidden */
             403: {

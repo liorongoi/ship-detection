@@ -1,0 +1,168 @@
+// Every ship as a small picture, to accept or decline with the keyboard (REV-2 to REV-6, UI-8).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Ship } from './api';
+import { imageName } from './jobs';
+import { useApp, type Ships } from './state';
+import { FLAG, many, REVIEW, SATELLITE } from './text';
+
+type Feature = Ships['features'][number];
+type Show = 'waiting' | 'kept' | 'declined' | 'removed' | 'all';
+type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
+
+const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
+const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
+const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['Space', 'tick'], ['M', 'map']];
+
+const state = ({ properties: p }: Feature): Show =>
+  p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
+const by = (key: string, empty: number) => (f: Feature) => (f.properties![key] as number | null) ?? empty;
+const ORDER: Record<Sort, (a: Feature, b: Feature) => number> = {
+  doubtful: (a, b) => by('score', 2)(a) - by('score', 2)(b),
+  sure: (a, b) => by('score', 2)(b) - by('score', 2)(a),
+  long: (a, b) => by('length', -1)(b) - by('length', -1)(a),
+  short: (a, b) => by('length', 1e9)(a) - by('length', 1e9)(b),
+  image: () => 0,
+};
+
+// Kept when the operator goes to the map and comes back.
+let last = { show: 'waiting' as Show, where: '', flag: '', sort: 'doubtful' as Sort };
+
+export function Gallery() {
+  const app = useApp();
+  const [view, setView] = useState(last);
+  const [ticked, setTicked] = useState(new Set<string>());
+  const change = (part: Partial<typeof last>) => { last = { ...view, ...part }; setView(last); setTicked(new Set()); };
+  const images = useMemo(() => new Map(app.images.map((i) => [i.id, i])), [app.images]);
+  const items = useMemo(() => app.ships.features
+    .filter((f) => {
+      const p = f.properties!;
+      return (view.show === 'all' || state(f) === view.show)
+        && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where)
+        && (!view.flag || p.flags.split(';').includes(view.flag));
+    })
+    .sort(ORDER[view.sort]), [app.ships, view, images]);
+  const flags = useMemo(() => [...new Set(app.ships.features.flatMap((f) => (f.properties!.flags as string).split(';')))].filter(Boolean), [app.ships]);
+
+  const host = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ columns: 1, rows: 1 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const { clientWidth, clientHeight } = host.current!;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const columns = Math.max(1, Math.floor((clientWidth + 0.6 * rem) / (11.6 * rem)));
+      const side = (clientWidth + 0.6 * rem) / columns - 0.6 * rem;
+      setFit({ columns, rows: Math.max(1, Math.floor((clientHeight + 0.6 * rem) / (side + 3.7 * rem))) });
+    };
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(host.current!);
+    return () => watcher.disconnect();
+  }, []);
+
+  const size = fit.columns * fit.rows;
+  const at = Math.max(0, items.findIndex((f) => f.properties!.id === app.shipId));
+  const page = Math.floor(at / size);
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const here = items[at];
+  const choose = (index: number) => app.setShip(items[Math.min(Math.max(index, 0), items.length - 1)]?.properties!.id ?? null);
+
+  const decide = (review: Ship['review']) => {
+    const ids = ticked.size ? [...ticked] : here ? [here.properties!.id as string] : [];
+    if (!ids.length) return;
+    const taken = new Set(ids);
+    const next = items.slice(at + 1).find((f) => !taken.has(f.properties!.id)) ?? items.slice(0, at).findLast((f) => !taken.has(f.properties!.id));
+    app.decide(ids, review);
+    app.setShip(next?.properties!.id ?? null);
+    setTicked(new Set());
+  };
+  const tick = (id: string) => setTicked((old) => { const now = new Set(old); if (!now.delete(id)) now.add(id); return now; });
+  const map = (id: string) => { const ship = items.find((f) => f.properties!.id === id)!; app.show(ship.properties!.image, id); };
+
+  useKeys({
+    ArrowRight: () => choose(at + 1), ArrowLeft: () => choose(at - 1),
+    ArrowDown: () => choose(at + fit.columns), ArrowUp: () => choose(at - fit.columns),
+    PageDown: () => choose((page + 1) * size), PageUp: () => choose((page - 1) * size),
+    a: () => decide('accepted'), d: () => decide('declined'), u: app.undo,
+    ' ': () => here && tick(here.properties!.id), m: () => here && map(here.properties!.id),
+  });
+
+  return (
+    <div className="gallery">
+      <div className="row wrap">
+        <h2>Review</h2>
+        <select aria-label="Show" value={view.show} onChange={(e) => change({ show: e.target.value as Show })}>
+          {Object.entries(SHOW).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <select className="short" aria-label="Images" value={view.where} onChange={(e) => change({ where: e.target.value })}>
+          <option value="">All images</option>
+          {[...new Set(app.images.map((i) => i.satellite))].map((s) => <option key={s} value={s}>Only {SATELLITE[s]}</option>)}
+          {app.images.filter((i) => i.ships || i.removed).map((i) => <option key={i.id} value={i.id}>{imageName(i)}</option>)}
+        </select>
+        <select className="short" aria-label="Notes" value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
+          <option value="">Any note</option>
+          {flags.map((f) => <option key={f} value={f}>{FLAG[f] ?? f}</option>)}
+        </select>
+        <select aria-label="Order" value={view.sort} onChange={(e) => change({ sort: e.target.value as Sort })}>
+          {Object.entries(SORT).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <span className="soft">{many(items.length, 'ship')}</span>
+      </div>
+      <div className="crops" ref={host} style={{ gridTemplateColumns: `repeat(${fit.columns}, minmax(0, 1fr))` }}>
+        {!items.length && <p className="soft">{view.show === 'waiting' ? 'Nothing left to review.' : 'No ships match.'}</p>}
+        {items.slice(page * size, (page + 1) * size).map((f) => {
+          const p = f.properties!;
+          const image = images.get(p.image);
+          return (
+            <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
+              <button aria-label="Choose this ship" title="Open on the map with a double click" onClick={() => app.setShip(p.id)} onDoubleClick={() => map(p.id)}>
+                <Crop id={p.id} at={f.geometry.coordinates} />
+              </button>
+              <input type="checkbox" aria-label="Tick this ship" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
+              <div className="row"><b>{p.score === null ? 'drawn' : `${Math.round(p.score * 100)}%`}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span><span className="push cut">{p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']]}</span></div>
+              <span className="soft cut" title={image?.name}>{image && imageName(image)}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="row wrap">
+        <button className="main" disabled={!here} onClick={() => decide('accepted')}>Accept{ticked.size ? ` ${ticked.size}` : ''}</button>
+        <button disabled={!here} onClick={() => decide('declined')}>Decline{ticked.size ? ` ${ticked.size}` : ''}</button>
+        <button disabled={!app.canUndo} onClick={app.undo}>Undo</button>
+        <button disabled={!here} onClick={() => map(here!.properties!.id)}>Show on the map</button>
+        <span className="soft wide">{KEYS.map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
+        <span className="push" />
+        {pages > 1 && <div className="pages">
+          <button disabled={page === 0} onClick={() => choose((page - 1) * size)}>‹ Back</button>
+          <span>Page {page + 1} of {pages}</span>
+          <button disabled={page === pages - 1} onClick={() => choose((page + 1) * size)}>Next ›</button>
+        </div>}
+      </div>
+    </div>
+  );
+}
+
+function Crop({ id, at }: { id: string; at: number[] }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return <span className="soft">Its picture is being made</span>;
+  return <img alt="" draggable={false} src={`/api/ships/${id}/crop?at=${at.join()}`} onError={() => setMissing(true)} />;
+}
+
+/** Single keys, except while the operator types or answers a question. */
+export function useKeys(keys: Record<string, () => void>) {
+  const now = useRef(keys);
+  now.current = keys;
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      const at = event.target as HTMLElement;
+      const typing = at.matches('select, textarea, input:not([type=checkbox])') || document.querySelector('dialog[open]');
+      if (typing || event.ctrlKey || event.altKey || event.metaKey) return;
+      // Space on a button that was just used would press it again.
+      const step = now.current[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+      if (!step) return;
+      event.preventDefault();
+      step();
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, []);
+}

@@ -93,6 +93,7 @@ class Image(Record):
         None, description="Sentinel-1: the older image that a new job would use (DET-5)"
     )
     shapefile: str | None = Field(None, description="Where its shapefile is")
+    cutoff: float | None = Field(None, description="Score cut-off of its last run (DET-7)")
 
 
 class ImportRequest(Record):
@@ -162,8 +163,18 @@ class Now(Record):
     )
 
 
+class Line(Record):
+    """Drawn along a ship, from its stern to its bow. Gives place, length and heading."""
+
+    stern: tuple[Longitude, Latitude]
+    bow: tuple[Longitude, Latitude]
+
+
 class ShipChange(Record):
     """What an operator can change. Empty fields stay as they are."""
+
+    line: Line | None = None
+    note: str | None = Field(None, max_length=1000)
 
     review: Review | None = None
     lon: Longitude | None = None
@@ -175,6 +186,19 @@ class ShipChange(Record):
     ship_type: str | None = Field(None, max_length=24)
 
 
+class Decisions(Record):
+    """One decision for several ships (REV-4)."""
+
+    ids: list[str] = Field(min_length=1, max_length=100_000)
+    review: Review
+
+
+class Cutoff(Record):
+    """Detections with a lower score are left out (DET-7)."""
+
+    cutoff: float = Field(ge=0.05, lt=1)
+
+
 class FixedChange(Record):
     """Whether something that is not a ship always stands where a detection is (FLT-2)."""
 
@@ -182,10 +206,10 @@ class FixedChange(Record):
 
 
 class NewShip(Record):
+    """A ship that the detector missed (REV-7)."""
+
     image_id: str
-    lon: Longitude
-    lat: Latitude
-    outline: dict[str, Any] | None = None
+    line: Line
 
 
 class Ship(Record):
@@ -209,15 +233,7 @@ class Ship(Record):
     flags: list[str]
     filter_reason: str | None
     zone: str
-
-
-class ShipPage(Record):
-    """One screenful. Lists come in pages because no screen may scroll (UI-1)."""
-
-    ships: list[Ship]
-    total: int
-    page: int
-    pages: int
+    note: str | None
 
 
 class Problem(Record):

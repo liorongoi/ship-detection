@@ -40,6 +40,12 @@ def distance_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     return math.hypot(across, lat1 - lat2) * METRES_PER_DEGREE
 
 
+def bearing(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    """Degrees clockwise from north, for the short lines used here."""
+    across = (lon2 - lon1) * math.cos(math.radians((lat1 + lat2) / 2))
+    return math.degrees(math.atan2(across, lat2 - lat1)) % 360
+
+
 def box(lon: float, lat: float) -> tuple[float, float, float, float]:
     """South, north, west and east of all that is within reach of a fixed object."""
     high = FIXED_OBJECT_M / METRES_PER_DEGREE

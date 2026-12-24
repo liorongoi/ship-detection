@@ -68,6 +68,7 @@ SHIPS = """
       LEFT JOIN ais_match m ON m.detection_id = d.id
       LEFT JOIN ais_position p ON p.id = m.position_id
      WHERE d.image_id = ? AND d.review <> 'declined'
+       AND (d.source = 'manual' OR j.state = 'done')
        AND (d.filter_reason IS NULL OR d.review IN ('accepted', 'edited'))
      ORDER BY d.score DESC, d.number
 """

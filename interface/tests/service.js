@@ -15,6 +15,7 @@ export function records(count = 24) {
       satellite: ['S1', 'S2', 'L8', 'L9'][i % 4], product_type: 'IW_GRDH', time_utc: `2024-12-${10 + (i % 20)}T14:46:51Z`,
       footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
       state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: [], earlier_image_id: null,
+      cutoff: i % 8 > 3 && i % 8 < 7 ? 0.7 : null,
       shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
     };
   });
@@ -26,7 +27,7 @@ export function records(count = 24) {
   const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
-    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto' },
+    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, flags: 'near_shore', noted: false },
   })));
   const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
   return { images, jobs, ships, orthophotos };
@@ -65,13 +66,16 @@ export async function serve(data = records()) {
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
     if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
     if (call.endsWith('/fixed')) data.ships.find((s) => path.includes(`/${s.properties.id}/`)).properties.removed = JSON.parse(body).fixed ? 'fixed_object' : '';
+    if (path.endsWith('/crop')) { answer.setHeader('content-type', 'image/svg+xml'); return answer.end('<svg xmlns="http://www.w3.org/2000/svg"/>'); }
+    if (call === 'PATCH /api/ships') { for (const id of JSON.parse(body).ids) data.ships.find((s) => s.properties.id === id).properties.review = JSON.parse(body).review; change(); }
+    if (call === 'POST /api/ships') return json({ ...data.ships[0].properties, id: 'image5-0' });
     if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/') || call.endsWith('/fixed')) {
       const ship = data.ships.find((s) => path.replace('/fixed', '').endsWith(s.properties.id));
       if (body && !path.endsWith('/fixed')) Object.assign(ship.properties, JSON.parse(body));
       const p = ship.properties;
       return json({
         id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: null, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
-        ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: null, mmsi: null, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean',
+        ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: null, mmsi: null, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
     if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: true, free_disk_gb: 212.4, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });

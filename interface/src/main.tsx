@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
+import { Gallery } from './gallery';
 import { Home } from './home';
 import { MapScreen } from './map';
 import { Settings } from './settings';
@@ -12,6 +13,7 @@ import { AppContext, useKept, useLive, type App, type Question, type Screen, typ
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
   { id: 'map', name: 'Map', icon: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14' },
+  { id: 'gallery', name: 'Review', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
   { id: 'settings', name: 'Settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M11 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0' },
 ];
 
@@ -65,8 +67,9 @@ function Whole() {
     jobOf: (id) => jobs.get(id),
     go, setShip, setArea, setTheme, say, attempt,
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
-    show: (id) => { setImage(id); setShip(null); go('map'); },
+    show: (id, ship) => { setImage(id); setShip(ship ?? null); go('map'); },
     tick: (ids, on) => setTicked((old) => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }),
+    undo: () => { const id = live.undo(); if (id) setShip(id); },
     add: () => setAdding({ dropped: null }),
     confirm: setQuestion,
   };
@@ -93,6 +96,7 @@ function Whole() {
         <main>
           {screen === 'home' && <Home />}
           {screen === 'map' && <MapScreen key={String(dark)} dark={dark} />}
+          {screen === 'gallery' && <Gallery />}
           {screen === 'settings' && <Settings />}
         </main>
       </div>
@@ -104,7 +108,7 @@ function Whole() {
             <p>{question.about}</p>
             <div className="row"><span className="push" />
               <button autoFocus onClick={() => setQuestion(null)}>Cancel</button>
-              <button className="bad" onClick={() => { void attempt(question.step); setQuestion(null); }}>{question.yes}</button></div>
+              <button className={question.harmless ? 'main' : 'bad'} onClick={() => { void attempt(question.step); setQuestion(null); }}>{question.yes}</button></div>
           </div>
         </Dialog>
       )}

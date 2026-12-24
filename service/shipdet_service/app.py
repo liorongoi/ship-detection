@@ -18,6 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
     Choice,
     Coverage,
+    Cutoff,
+    Decisions,
     FixedChange,
     Image,
     ImportRequest,
@@ -26,6 +28,7 @@ from shipdet_contracts.api import (
     JobAction,
     JobPlace,
     JobRequest,
+    NewShip,
     Now,
     Orthophoto,
     OrthophotoRequest,
@@ -305,6 +308,29 @@ def create_app(
     @app.patch("/api/ships/{ship_id}", responses=problems)
     def change_ship(ship_id: str, change: ShipChange) -> Ship:
         return ships.change(ship_id, change)
+
+    @app.post("/api/ships", status_code=201, responses=problems)
+    def draw_ship(new: NewShip) -> Ship:
+        return ships.draw(new)
+
+    @app.patch("/api/ships", status_code=204, responses=problems)
+    def decide(request: Decisions) -> None:
+        ships.decide(request)
+
+    @app.put("/api/images/{image_id}/cutoff", status_code=204, responses=problems)
+    def set_cutoff(image_id: str, change: Cutoff) -> None:
+        ships.set_cutoff(image_id, change.cutoff)
+
+    @app.get("/api/ships/{ship_id}/crop", response_class=Response, responses=problems)
+    def crop(ship_id: str, metres: Annotated[float, Query(ge=100, le=20_000)] = 1200) -> Response:
+        """The ship in the middle of a small picture."""
+        ship = ships.one(ship_id)
+        for view in ("vv", "true"):
+            path = library.cache / ship.image_id / f"{view}.tif"
+            if path.is_file() and (content := tiles.crop(path, ship.lon, ship.lat, metres)):
+                headers = {"cache-control": "private, max-age=86400"}
+                return Response(content, media_type="image/webp", headers=headers)
+        return Response(status_code=204, headers={"cache-control": "no-store"})
 
     @app.post("/api/ships/{ship_id}/fixed", responses=problems)
     def set_fixed(ship_id: str, change: FixedChange) -> Ship:

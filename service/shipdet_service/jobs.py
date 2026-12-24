@@ -214,11 +214,20 @@ class JobManager:
             "allow_gpu": self.allow_gpu,
         }
         db.execute(
-            """INSERT INTO job (id, image_id, earlier_image_id, state, position, settings,
+            """INSERT INTO job (id, image_id, earlier_image_id, state, position, settings, cutoff,
                                 detector, detector_version, created_utc)
                VALUES (?, ?, ?, 'queued', (SELECT coalesce(max(position), 0) + 1 FROM job),
-                       ?, ?, ?, ?)""",
-            (job_id, image["id"], earlier, json.dumps(settings), about.name, about.version, now()),
+                       ?, ?, ?, ?, ?)""",
+            (
+                job_id,
+                image["id"],
+                earlier,
+                json.dumps(settings),
+                about.score_cutoff,
+                about.name,
+                about.version,
+                now(),
+            ),
         )
         return job_id
 
@@ -528,6 +537,8 @@ class JobManager:
                 if any(distance_m(lon, lat, *place) <= SAME_SHIP_M for place in known):
                     continue
                 reason, flags = judge(db, land, lon, lat)
+                if reason is None and ship["score"] <= job["cutoff"]:
+                    reason = "score"
                 db.execute(
                     """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score,
                                               motion, motion_by, filter_reason, flags, zone)

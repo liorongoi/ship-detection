@@ -8,7 +8,16 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
+# What brings a library of an earlier version up to date, one step at a time (DAT-4).
+STEPS = {
+    1: """
+        ALTER TABLE job ADD COLUMN cutoff REAL;
+        UPDATE job SET cutoff = json_extract(settings, '$.cutoff');
+        ALTER TABLE detection DROP COLUMN crop_path;
+        ALTER TABLE detection ADD COLUMN note TEXT;
+    """,
+}
 
 
 class StoreError(Exception):
@@ -28,6 +37,10 @@ class Store:
             if found == 0:
                 schema = files("shipdet_contracts").joinpath("schema.sql").read_text("utf-8")
                 db.executescript(f"BEGIN;\n{schema}\nCOMMIT;")
+            for version in range(found or VERSION, VERSION):
+                db.executescript(
+                    f"BEGIN;\n{STEPS[version]}\nPRAGMA user_version = {version + 1};\nCOMMIT;"
+                )
 
     def _open(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10, autocommit=True)

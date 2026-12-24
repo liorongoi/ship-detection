@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Image, type Ship } from './api';
-import { Chart, type LayerName, type Layers, type Tool } from './chart';
+import { api, type Image, type Line, type Ship } from './api';
+import { Chart, covers, type LayerName, type Layers, type Tool } from './chart';
+import { useKeys } from './gallery';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
@@ -19,7 +20,7 @@ const LAYER_NAME: Record<LayerName, string> = {
   picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
-  area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.',
+  area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
 };
 
 export function MapScreen({ dark }: { dark: boolean }) {
@@ -27,6 +28,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<Chart | null>(null);
+  const [correcting, setCorrecting] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('move');
   const [layers, setLayers] = useState(START);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -36,13 +38,33 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const image = app.images.find((i) => i.id === app.imageId);
   const shown = image && (view && image.views.includes(view) ? view : image.views[0]);
 
-  const heard = useRef(app);
-  heard.current = app;
+  const draw = async (line: Line) => {
+    setTool('move');
+    if (correcting) {
+      setCorrecting(null);
+      await app.attempt(() => api.changeShip(correcting, { line }));
+      return;
+    }
+    const middle: [number, number] = [(line.stern[0] + line.bow[0]) / 2, (line.stern[1] + line.bow[1]) / 2];
+    if (!image || !covers(image, middle)) {
+      app.say('First choose the image that shows this ship, in the list.');
+      return;
+    }
+    const add = async () => { app.setShip((await api.drawShip(image.id, line)).id); };
+    if (app.images.filter((i) => covers(i, middle)).length === 1) await app.attempt(add);
+    else app.confirm({
+      title: 'Add the ship to this image?', yes: 'Add the ship', harmless: true, step: add,
+      about: `Several images cover this place. It is added to ${imageName(image)}. For another one, cancel and choose that image in the list first.`,
+    });
+  };
+  const heard = useRef({ ...app, draw });
+  heard.current = { ...app, draw };
   useEffect(() => {
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
       ship: (id) => heard.current.setShip(id),
       image: (id) => heard.current.show(id),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
+      line: (line) => void heard.current.draw(line),
       moved: (at, metres) => setPlace({ lat: at.lat, lng: at.lng, metres }),
     });
     setChart(made);
@@ -60,7 +82,15 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
-  useEffect(() => { if (image) chart?.showImage(image); }, [chart, app.imageId]);
+  useEffect(() => {
+    if (image) chart?.showImage(image);
+    const ship = ships.features.find((f) => f.properties!.id === app.shipId);
+    if (ship) chart?.showShip(ship.geometry.coordinates as [number, number]); // opened from the gallery
+  }, [chart, app.imageId]);
+  useEffect(() => {
+    const ship = ships.features.find((f) => f.properties!.id === app.shipId);
+    if (ship) chart?.reveal(ship.geometry.coordinates as [number, number]);
+  }, [app.shipId]);
   useEffect(() => {
     // The layer list hangs below the buttons, which may take two lines.
     const watcher = new ResizeObserver(() => host.current?.parentElement?.style.setProperty('--tools', `${tools.current?.offsetHeight ?? 40}px`));
@@ -99,8 +129,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
       <section className="stage">
         <div className="chart" ref={host} role="application" aria-label="Map. Arrow keys move, plus and minus zoom." />
         <div className="tools" ref={tools}>
-          {([['move', 'Move'], ['area', 'Draw area'], ['ruler', 'Measure']] as const).map(([id, name]) => (
-            <button key={id} aria-pressed={tool === id} onClick={() => { setTool(id); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
+          {([['move', 'Move'], ['area', 'Draw area'], ['ruler', 'Measure'], ['ship', 'Add ship']] as const).map(([id, name]) => (
+            <button key={id} aria-pressed={tool === id} onClick={() => { setTool(id); setCorrecting(null); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
           ))}
           <button aria-pressed={layersOpen} onClick={() => setLayersOpen(!layersOpen)}>Layers</button>
           <button aria-label="Zoom in" title="Zoom in" onClick={() => chart?.zoom(1)}>+</button>
@@ -129,7 +159,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
               </div>
             )}
           </div>
-        ) : app.shipId ? <ShipCard id={app.shipId} /> : image ? <ImageCard image={image} /> : null}
+        ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting(app.shipId); setTool('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} /> : null}
       </section>
     </div>
   );
@@ -176,6 +206,7 @@ function ImageCard({ image }: { image: Image }) {
       )}
       {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
       {image.shapefile && <span className="soft cut" title={image.shapefile}>Shapefile: {image.shapefile}</span>}
+      {image.cutoff !== null && <CutOff key={image.id} image={image} />}
       {!image.views.length && <span className="soft">The picture for the map is being made.</span>}
       <div className="row wrap"><JobButtons image={image} />
         <button className="bad" disabled={!!job && ['running', 'queued', 'paused'].includes(job.state)} onClick={remove}>Remove image</button></div>
@@ -183,7 +214,20 @@ function ImageCard({ image }: { image: Image }) {
   );
 }
 
-function ShipCard({ id }: { id: string }) {
+/** Shows more doubtful ships, or fewer, without a new run (DET-7). */
+function CutOff({ image }: { image: Image }) {
+  const app = useApp();
+  const [value, setValue] = useState(image.cutoff!);
+  const save = () => { if (value !== image.cutoff) void app.attempt(() => api.setCutoff(image.id, value)); };
+  return (
+    <label className="soft">Lowest score {Math.round(value * 100)}%
+      <input type="range" min="0.05" max="0.95" step="0.05" value={value} aria-label="Lowest score"
+        onChange={(e) => setValue(Number(e.target.value))} onPointerUp={save} onKeyUp={save} onBlur={save} />
+    </label>
+  );
+}
+
+function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
   const app = useApp();
   const [ship, setShip] = useState<Ship | null>(null);
   useEffect(() => {
@@ -192,8 +236,10 @@ function ShipCard({ id }: { id: string }) {
     return () => { here = false; };
   }, [id, app.ships]);
   const waiting = useMemo(() => app.ships.features.filter((s) => s.properties!.review === 'unreviewed' && !s.properties!.removed), [app.ships]);
+  const decide = (review: Ship['review']) => app.decide([id], review);
+  const following = () => { if (waiting.length) { const f = next(waiting, id); app.show(f.properties!.image, f.properties!.id); } };
+  useKeys({ a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, n: following, g: () => app.go('gallery') });
   if (!ship || ship.id !== id) return null;
-  const decide = (review: Ship['review']) => app.attempt(async () => setShip(await api.review(id, review)));
   const isFixed = ship.filter_reason === 'fixed_object';
   const setFixed = (fixed: boolean) => app.attempt(async () => {
     setShip(await api.setFixed(id, fixed));
@@ -212,6 +258,9 @@ function ShipCard({ id }: { id: string }) {
         <dt>Review</dt><dd>{removed ? 'removed' : REVIEW[ship.review]}</dd>
       </dl>
       {removed && <span className="soft">{REMOVED[ship.filter_reason!] ?? ship.filter_reason}. Put it back if it is a ship.</span>}
+      <input key={ship.id} aria-label="Note" placeholder="Note" maxLength={1000} defaultValue={ship.note ?? ''}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        onBlur={(e) => { const note = e.target.value; if (note !== (ship.note ?? '')) void app.attempt(() => api.changeShip(id, { note })); }} />
       <div className="row wrap">
         <button className="main" disabled={ship.review === 'accepted'} onClick={() => decide('accepted')}>{removed ? 'Put back' : 'Accept'}</button>
         <button disabled={ship.review === 'declined'} onClick={() => decide('declined')}>Decline</button>
@@ -220,13 +269,15 @@ function ShipCard({ id }: { id: string }) {
             {isFixed ? 'No fixed object here' : 'Fixed object'}
           </button>
         )}
-        <button className="push" disabled={!waiting.length} onClick={() => app.setShip(next(waiting, id))}>Next ship</button>
+        <button title="Draw it again, to correct its place, length and heading" onClick={redraw}>Redraw</button>
+        <button onClick={() => app.go('gallery')}>Gallery</button>
+        <button className="push" disabled={!waiting.length} onClick={following}>Next ship</button>
       </div>
     </div>
   );
 }
 
-function next(waiting: GeoJSON.Feature[], id: string): string {
+function next(waiting: GeoJSON.Feature[], id: string): GeoJSON.Feature {
   const here = waiting.findIndex((s) => s.properties!.id === id);
-  return waiting[(here + 1) % waiting.length]!.properties!.id;
+  return waiting[(here + 1) % waiting.length]!;
 }

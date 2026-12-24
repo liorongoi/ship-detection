@@ -35,6 +35,7 @@ CREATE TABLE job (
     ships_so_far     INTEGER NOT NULL DEFAULT 0,
     -- Frozen when the job starts, so that a resumed job gives the same result (JOB-5).
     settings         TEXT NOT NULL,                  -- JSON
+    cutoff           REAL,                           -- the operator may change it later (DET-7)
     detector         TEXT NOT NULL,
     detector_version TEXT NOT NULL,
     ran_on           TEXT,
@@ -70,7 +71,7 @@ CREATE TABLE detection (
     zone          TEXT NOT NULL,
     ais_status    TEXT CHECK (ais_status IN
                       ('matched', 'ambiguous', 'no_match', 'unreliable', 'no_coverage')),
-    crop_path     TEXT,
+    note          TEXT,                              -- the operator's own words (REV-9)
     CHECK ((source = 'manual') = (job_id IS NULL)),
     CHECK ((source = 'manual') = (score IS NULL))
 ) STRICT;
@@ -156,4 +157,4 @@ CREATE TRIGGER decision_is_kept BEFORE DELETE ON decision BEGIN
     SELECT RAISE(ABORT, 'the decision log cannot be changed');
 END;
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

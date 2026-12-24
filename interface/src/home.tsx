@@ -15,7 +15,6 @@ export function Home() {
       .filter((image) => image.state !== 'new')
       .sort((a, b) => order(a.state) - order(b.state) || (a.state === 'queued' ? place(a.id) - place(b.id) : place(b.id) - place(a.id)));
   }, [app.images, app.now.jobs]);
-  const review = app.images.find((image) => image.to_review > 0);
 
   return (
     <div className="home">
@@ -28,7 +27,7 @@ export function Home() {
             {fresh ? `Find ships in ${many(fresh, 'new image')}` : 'Open the map'}
             <span>{fresh ? 'Tick them on the map screen' : many(app.images.length, 'image') + ' in the library'}</span>
           </button>
-          <button disabled={!review} onClick={() => review && app.show(review.id)}>
+          <button disabled={!left} onClick={() => app.go('gallery')}>
             {left ? `Review ${many(left, 'ship')}` : 'Nothing to review'}
             <span>{left ? `In ${many(app.images.filter((i) => i.to_review).length, 'image')}` : 'Found ships wait here for your decision'}</span>
           </button>

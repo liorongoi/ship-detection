@@ -10,6 +10,7 @@ export type Ship = Schemas['Ship'];
 export type Status = Schemas['Status'];
 export type ImportResult = Schemas['ImportResult'];
 export type JobAction = Schemas['JobAction'];
+export type Line = Schemas['Line'];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 
 /** A refusal or failure, in words the operator can use. */
@@ -59,7 +60,10 @@ export const api = {
   ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
   ship: (id: string) => call<Ship>('GET', `ships/${id}`),
   setFixed: (id: string, fixed: boolean) => call<Ship>('POST', `ships/${id}/fixed`, { fixed }),
-  review: (id: string, review: Ship['review']) => call<Ship>('PATCH', `ships/${id}`, { review }),
+  changeShip: (id: string, change: { line?: Line; note?: string }) => call<Ship>('PATCH', `ships/${id}`, change),
+  drawShip: (image_id: string, line: Line) => call<Ship>('POST', 'ships', { image_id, line }),
+  decide: (ids: string[], review: Ship['review']) => call<void>('PATCH', 'ships', { ids, review }),
+  setCutoff: (id: string, cutoff: number) => call<void>('PUT', `images/${id}/cutoff`, { cutoff }),
 };
 
 /** Follows the service. The browser itself connects again after a break. */

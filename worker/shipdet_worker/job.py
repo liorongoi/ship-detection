@@ -30,7 +30,6 @@ import torch
 from shipdet_contracts.detector import RawDetection, ShipDetection
 
 from .area import inside, touches
-from .descriptions import describe
 from .detect import finish, on_map, search
 from .detectors import ModelError, SkylightDetector, load_detector
 from .device import DeviceChoice, choose_device
@@ -280,7 +279,7 @@ def _search(scene, detector, order, tiles, progress, folder, say, paused, choice
         if paused.is_set() and progress.done < len(tiles):
             return False
     say({"stage": "Checking the ships"})
-    ships = _keep_inside(finish(scene, detector, progress.found, cutoff), order)
+    ships = _keep_inside(finish(scene, detector, progress.found, cutoff, keep_doubtful=True), order)
     result = _result(ships, progress, len(tiles), _ran_on(detector, choice))
     write_whole(folder / RESULT, json.dumps(result))
     return True
@@ -313,10 +312,8 @@ def finish_early(folder: Path) -> bool:
     order, progress = Order.read(folder), Progress(folder)
     product = recognise(Path(order.product))
     total = progress.about["tiles"] if progress.about else 0
-    cutoff = describe(product.satellite).score_cutoff if order.cutoff is None else order.cutoff
-    found = [s for s in merge_duplicates(progress.found) if s.score > cutoff]
     with open_scene(product) as scene:
-        ships = _keep_inside([on_map(scene, s) for s in found], order)
+        ships = _keep_inside([on_map(scene, s) for s in merge_duplicates(progress.found)], order)
     ships.sort(key=lambda s: (-s.score, s.column, s.row))
     result = _result(ships, progress, total, "") | {"complete": False}
     write_whole(folder / RESULT, json.dumps(result))

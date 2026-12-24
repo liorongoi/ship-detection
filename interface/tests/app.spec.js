@@ -40,6 +40,9 @@ for (const [width, height] of SIZES) {
     }
     await page.click('text=Layers');
     await fits('layers');
+    await go(page, 'Review');
+    await page.selectOption('[aria-label=Show]', 'all');
+    await fits('gallery');
     await go(page, 'Settings');
     await fits('settings');
     await go(page, 'Home');
@@ -102,20 +105,65 @@ test('a change in the service shows without a reload, and a lost service is said
 
 test('a ship is reviewed from the map', async ({ page }) => {
   await page.goto(service.address);
-  await page.click('text=Review 9 ships');
+  await go(page, 'Map');
+  await page.locator(`.item button[title="${service.data.images[5].name}"]`).click();
   await page.waitForTimeout(700);
   const box = await page.locator('canvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // the first ship lies in the middle
   await expect(page.locator('.card')).toContainText('93%');
   await expect(page.locator('.card')).toContainText('no earlier image');
   await page.click('.card >> text=Accept');
-  await expect.poll(() => service.asked).toEqual(['PATCH ships/image5-0 {"review":"accepted"}']);
+  await expect.poll(() => service.asked).toEqual(['PATCH ships {"ids":["image5-0"],"review":"accepted"}']);
   await expect(page.locator('.card')).toContainText('accepted');
   await page.click('.card >> text=Fixed object');
   await expect.poll(() => service.asked.at(-1)).toBe('POST ships/image5-0/fixed {"fixed":true}');
   await page.click('.card >> text=No fixed object here');
   await expect(page.locator('.card button:text-is("Fixed object")')).toBeVisible();
+  await page.fill('.card [aria-label=Note]', 'barge');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => service.asked.at(-1)).toBe('PATCH ships/image5-0 {"note":"barge"}');
   expect(await page.evaluate(misfits)).toEqual([]);
+});
+
+test('a missed ship is drawn, and the lowest score is changed', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator(`.item button[title="${service.data.images[5].name}"]`).click();
+  await page.locator('[aria-label="Lowest score"]').press('ArrowLeft');
+  await expect.poll(() => service.asked.at(-1)).toBe('PUT images/image5/cutoff {"cutoff":0.65}');
+  await page.waitForTimeout(700);
+  await page.click('text=Add ship');
+  const box = await page.locator('canvas').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 170, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^POST ships \{"image_id":"image5","line":\{"stern":\[/);
+});
+
+test('the gallery is reviewed by keyboard only', async ({ page }) => {
+  await page.goto(service.address);
+  await page.click('text=Review 9 ships');
+  await expect(page.locator('.crop')).not.toHaveCount(0);
+  const first = await page.locator('.crop').count();
+  await page.keyboard.press('a');
+  await page.keyboard.press('d');
+  await expect.poll(() => service.asked).toEqual(['PATCH ships {"ids":["image5-0"],"review":"accepted"}', 'PATCH ships {"ids":["image5-1"],"review":"declined"}']);
+  await page.keyboard.press('u');
+  await expect.poll(() => service.asked.at(-1)).toBe('PATCH ships {"ids":["image5-1"],"review":"unreviewed"}');
+  await page.keyboard.press(' ');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press(' ');
+  await page.keyboard.press('d');
+  await expect.poll(() => JSON.parse(service.asked.at(-1).slice(12)).ids).toHaveLength(2);
+  await page.selectOption('[aria-label=Show]', 'removed');
+  await expect(page.locator('.crop').first()).toContainText('removed');
+  await page.selectOption('[aria-label=Show]', 'all');
+  expect(await page.locator('.crop').count()).toBeGreaterThanOrEqual(first);
+  await page.keyboard.press('m');
+  await expect(page.locator('.card')).toContainText('93%');
+  await page.keyboard.press('g');
+  await expect(page.locator('.crop').first()).toBeVisible();
 });
 
 test('a dropped folder is sent file by file', async ({ page }) => {

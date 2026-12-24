@@ -1,8 +1,8 @@
 // What all screens share: the library, the jobs and the ships, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type Image, type Job, type Now, type Orthophoto, type Polygon, type Status } from './api';
+import { api, follow, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
 
-export type Screen = 'home' | 'map' | 'settings';
+export type Screen = 'home' | 'map' | 'gallery' | 'settings';
 export type Ships = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_SHIPS: Ships = { type: 'FeatureCollection', features: [] };
 
@@ -21,8 +21,12 @@ export interface App {
   theme: Theme;
   jobOf: (imageId: string) => Job | undefined;
   go: (screen: Screen) => void;
-  /** Opens an image on the map. */
-  show: (imageId: string) => void;
+  /** Opens an image on the map, and perhaps one of its ships. */
+  show: (imageId: string, shipId?: string) => void;
+  /** Saves a decision for ships at once, and remembers how to undo it. */
+  decide: (ids: string[], review: Ship['review']) => void;
+  undo: () => void;
+  canUndo: boolean;
   setShip: (id: string | null) => void;
   tick: (ids: string[], on: boolean) => void;
   setArea: (area: Polygon | null) => void;
@@ -35,7 +39,7 @@ export interface App {
   confirm: (question: Question) => void;
 }
 export type Theme = 'system' | 'light' | 'dark';
-export interface Question { title: string; about: string; yes: string; step: () => Promise<unknown> }
+export interface Question { title: string; about: string; yes: string; step: () => Promise<unknown>; harmless?: boolean }
 
 export const AppContext = createContext<App | null>(null);
 export function useApp(): App {
@@ -70,11 +74,54 @@ export function useLive(say: (message: string) => void) {
     }
   }, [say]);
 
+  const latest = useRef(ships);
+  latest.current = ships;
+  const undone = useRef<Map<string, Ship['review']>[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const line = useRef(Promise.resolve()); // quick decisions reach the service in their order
+  /** Shows the decision at once. The service's answer replaces it a moment later. */
+  const save = useCallback((wanted: Map<string, Ship['review']>) => {
+    const before = new Map<string, Ship['review']>();
+    latest.current = {
+      ...latest.current,
+      features: latest.current.features.map((f) => {
+        const review = wanted.get(f.properties!.id);
+        if (!review) return f;
+        before.set(f.properties!.id, f.properties!.review);
+        return { ...f, properties: { ...f.properties, review } };
+      }),
+    };
+    setShips(latest.current);
+    newest.current += 1; // an answer that is under way does not know this decision
+    line.current = line.current.then(async () => {
+      try {
+        for (const review of new Set(wanted.values())) await api.decide([...wanted].filter(([, r]) => r === review).map(([id]) => id), review);
+      } catch (error) {
+        say((error as Error).message);
+      }
+      await refresh();
+    });
+    return before;
+  }, [refresh, say]);
+  const decide = useCallback((ids: string[], review: Ship['review']) => {
+    undone.current.push(save(new Map(ids.map((id) => [id, review]))));
+    setCanUndo(true);
+  }, [save]);
+  /** Returns the ship to go back to. */
+  const undo = useCallback((): string | null => {
+    const before = undone.current.pop();
+    setCanUndo(undone.current.length > 0);
+    if (!before) return null;
+    save(before);
+    say(`Undone for ${before.size === 1 ? 'one ship' : `${before.size} ships`}.`);
+    return [...before.keys()][0] ?? null;
+  }, [save, say]);
+
   useEffect(() => follow(setNow, setLost), []);
   useEffect(() => {
     if (now.library >= 0) void refresh();
   }, [now.library, now.making_pictures, refresh]);
-  return { now, images, ships, orthophotos, status, lost };
+  return { now, images, ships, orthophotos, status, lost, decide, undo, canUndo };
 }
 
 /** A choice that this browser remembers. */

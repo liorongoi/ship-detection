@@ -115,10 +115,17 @@ def search(
 
 
 def finish(
-    scene: Scene, detector: SkylightDetector, found: list[RawDetection], cutoff: float
+    scene: Scene,
+    detector: SkylightDetector,
+    found: list[RawDetection],
+    cutoff: float,
+    keep_doubtful: bool = False,
 ) -> list[ShipDetection]:
-    """Joins duplicates and keeps the ships above the cut-off, best score first."""
-    ships = [s for s in merge_duplicates(found) if s.score > cutoff]
+    """Joins duplicates and keeps the ships above the cut-off, best score first.
+
+    With `keep_doubtful` those below stay too, so that the cut-off can be lowered later.
+    """
+    ships = [s for s in merge_duplicates(found) if keep_doubtful or s.score > cutoff]
     if isinstance(detector, LandsatDetector):
         ships = _second_look(scene, detector, ships, cutoff)
     ships.sort(key=lambda s: (-s.score, s.x, s.y))

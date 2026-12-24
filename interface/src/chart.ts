@@ -1,13 +1,13 @@
 // The map itself: MapLibre with only local data. React tells it what to show.
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { Image, Orthophoto, Polygon } from './api';
+import type { Image, Line, Orthophoto, Polygon } from './api';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
 maplibregl.setWorkerUrl(workerUrl);
 
-export type Tool = 'move' | 'area' | 'ruler';
+export type Tool = 'move' | 'area' | 'ruler' | 'ship';
 export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'orthophotos' | 'background';
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
@@ -36,6 +36,7 @@ export interface Heard {
   ship: (id: string | null) => void;
   image: (id: string) => void;
   area: (area: Polygon) => void;
+  line: (line: Line) => void;
   moved: (at: maplibregl.LngLat, metresPerPixel: number) => void;
 }
 
@@ -167,6 +168,7 @@ export class Chart {
       const start = map.project(from);
       const small = Math.hypot(start.x - event.point.x, start.y - event.point.y) < 6;
       if (this.tool === 'area' && !small) heard.area(box(from, event.lngLat));
+      if (this.tool === 'ship' && !small) heard.line({ stern: [from.lng, from.lat], bow: [event.lngLat.lng, event.lngLat.lat] });
     });
     map.on('click', (event) => {
       if (this.tool !== 'move') return;
@@ -301,7 +303,12 @@ export class Chart {
   }
 
   showShip(at: [number, number]) {
-    this.when(() => this.map.easeTo({ center: at, zoom: Math.max(this.map.getZoom(), 13) }));
+    this.when(() => this.map.jumpTo({ center: at, zoom: Math.max(this.map.getZoom(), 13) }));
+  }
+
+  /** Moves only if the ship is out of sight. */
+  reveal(at: [number, number]) {
+    this.when(() => { if (!this.map.getBounds().contains(at)) this.showShip(at); });
   }
 
   zoom(by: number) {
@@ -353,4 +360,14 @@ function signs(): Record<string, ImageData> {
       }
     }),
   };
+}
+
+export function covers(image: Image, [x, y]: [number, number]): boolean {
+  const ring = (image.footprint as unknown as Polygon).coordinates[0]!;
+  let odd = false;
+  for (let i = 1; i < ring.length; i++) {
+    const [[x1, y1], [x2, y2]] = [ring[i - 1]!, ring[i]!];
+    if (y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)) odd = !odd;
+  }
+  return odd;
 }

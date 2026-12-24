@@ -35,7 +35,10 @@ IMAGES = """
            (SELECT count(*) FROM detection d WHERE d.image_id = image.id
                AND d.review = 'unreviewed' AND d.filter_reason IS NULL) AS to_review,
            (SELECT count(*) FROM detection d WHERE d.image_id = image.id
-               AND d.review = 'unreviewed' AND d.filter_reason IS NOT NULL) AS removed
+               AND d.review = 'unreviewed' AND d.filter_reason <> 'score') AS removed,
+           (SELECT cutoff FROM job WHERE image_id = image.id AND state IN ('done', 'stopped')
+             ORDER BY created_utc DESC LIMIT 1) AS cutoff,
+           EXISTS (SELECT 1 FROM detection WHERE image_id = image.id AND source = 'manual') AS drawn
       FROM image
 """
 
@@ -116,7 +119,8 @@ class Library:
             in_library=bool(row["in_library"]),
             views=self._views(row),
             earlier_image_id=_earlier_image(db, row, None),
-            shapefile=str(saved) if row["finished"] and saved.is_file() else None,
+            shapefile=str(saved) if (row["finished"] or row["drawn"]) and saved.is_file() else None,
+            cutoff=row["cutoff"],
         )
 
     # ---- adding ----

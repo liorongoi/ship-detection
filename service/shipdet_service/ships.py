@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+import uuid
 from collections.abc import Callable
 from typing import Any
 
-from shipdet_contracts.api import Review, Ship, ShipChange
+from shipdet_contracts.api import Decisions, Line, NewShip, Review, Ship, ShipChange
 
 from .jobs import JobProblem, now
-from .places import box, fixed_objects_at
+from .places import bearing, box, distance_m, fixed_objects_at, zone
 from .shapefiles import ShapefileWriter
 from .store import Store
 
@@ -30,8 +31,13 @@ class Ships:
     def on_map(self, image_id: str | None) -> dict[str, Any]:
         with self.store.transaction() as db:
             rows = db.execute(
-                """SELECT id, image_id, lon, lat, score, review, filter_reason, motion, source
-                     FROM detection WHERE ? IS NULL OR image_id = ? ORDER BY number""",
+                # Those below the score cut-off stay out of sight: they are mostly waves.
+                """SELECT id, image_id, lon, lat, score, review, filter_reason, motion, source,
+                          length_m, flags, note
+                     FROM detection
+                    WHERE (? IS NULL OR image_id = ?)
+                      AND (filter_reason IS NOT 'score' OR review <> 'unreviewed')
+                    ORDER BY number""",
                 (image_id, image_id),
             ).fetchall()
         return {
@@ -48,6 +54,9 @@ class Ships:
                         "removed": row["filter_reason"] or "",
                         "motion": row["motion"],
                         "source": row["source"],
+                        "length": row["length_m"],
+                        "flags": row["flags"],
+                        "noted": bool(row["note"]),
                     },
                 }
                 for row in rows
@@ -72,12 +81,14 @@ class Ships:
 
     def change(self, ship_id: str, change: ShipChange) -> Ship:
         """Accepting a ship that a filter removed puts it back (FLT-4)."""
-        new = change.model_dump(exclude_none=True, mode="json")
+        new = change.model_dump(exclude_none=True, mode="json", exclude={"line"})
+        if change.line:
+            new |= _measure(change.line)
         with self.store.transaction() as db:
             old = self._row(db, ship_id)
             if "motion" in new:
                 new["motion_by"] = "operator"
-            if new and "review" not in new:
+            if new.keys() - {"note", "review"} and "review" not in new:
                 new["review"] = Review.EDITED.value
             self._write(db, old, new)
             answer = self._record(self._row(db, ship_id))
@@ -99,8 +110,57 @@ class Ships:
         finished = db.execute(
             "SELECT 1 FROM job WHERE image_id = ? AND state = 'done'", (old["image_id"],)
         ).fetchone()
-        if finished:
+        if finished or old["source"] == "manual":
             ShapefileWriter.mark(db, old["image_id"])
+
+    def decide(self, request: Decisions) -> None:
+        """One decision for many ships, saved together (REV-4)."""
+        with self.store.transaction() as db:
+            for ship_id in request.ids:
+                self._write(db, self._row(db, ship_id), {"review": request.review.value})
+        self.shapefiles.look()
+        self._changed()
+
+    def draw(self, new: NewShip) -> Ship:
+        """Adds a ship that the detector missed (REV-7, REV-8)."""
+        ship_id = str(uuid.uuid4())
+        values = _measure(new.line)
+        with self.store.transaction() as db:
+            if not db.execute("SELECT 1 FROM image WHERE id = ?", (new.image_id,)).fetchone():
+                raise JobProblem("This image is no longer in the library.")
+            db.execute(
+                """INSERT INTO detection (id, image_id, source, lon, lat, length_m, heading_deg,
+                                          motion, motion_by, review, zone)
+                   VALUES (?, ?, 'manual', ?, ?, ?, ?, 'standing', 'no_search', 'accepted', ?)""",
+                (ship_id, new.image_id, *values.values(), zone(values["lon"], values["lat"])),
+            )
+            db.execute(
+                """INSERT INTO decision (detection_id, time_utc, field, new_value)
+                   VALUES (?, ?, 'drawn', ?)""",
+                (ship_id, now(), new.line.model_dump_json()),
+            )
+            ShapefileWriter.mark(db, new.image_id)
+            answer = self._record(self._row(db, ship_id))
+        self.shapefiles.look()
+        self._changed()
+        return answer
+
+    def set_cutoff(self, image_id: str, cutoff: float) -> None:
+        """Shows or hides detections by their score, without a new run (DET-7)."""
+        with self.store.transaction() as db:
+            db.execute("UPDATE job SET cutoff = ? WHERE image_id = ?", (cutoff, image_id))
+            db.execute(
+                """UPDATE detection SET filter_reason = iif(score <= ?, 'score', NULL)
+                    WHERE image_id = ? AND source = 'auto'
+                      AND (filter_reason IS NULL OR filter_reason = 'score')""",
+                (cutoff, image_id),
+            )
+            if db.execute(
+                "SELECT 1 FROM job WHERE image_id = ? AND state = 'done'", (image_id,)
+            ).fetchone():
+                ShapefileWriter.mark(db, image_id)
+        self.shapefiles.look()
+        self._changed()
 
     def fixed_objects(self) -> dict[str, Any]:
         with self.store.transaction() as db:
@@ -142,16 +202,34 @@ class Ships:
             south, north, west, east = box(lon, lat)
             # Twice the reach, because what was taken off may have stood on the far side.
             near = db.execute(
-                """SELECT * FROM detection WHERE source = 'auto' AND review = 'unreviewed'
-                     AND (filter_reason IS NULL OR filter_reason = 'fixed_object')
+                """SELECT detection.*, job.cutoff FROM detection JOIN job ON job.id = job_id
+                    WHERE source = 'auto' AND review = 'unreviewed' AND filter_reason IS NOT 'land'
                      AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?""",
                 (2 * south - lat, 2 * north - lat, 2 * west - lon, 2 * east - lon),
             ).fetchall()
             for one in near:
-                reason = "fixed_object" if fixed_objects_at(db, one["lon"], one["lat"]) else None
+                reason = "score" if one["score"] <= one["cutoff"] else None
+                if fixed_objects_at(db, one["lon"], one["lat"]):
+                    reason = "fixed_object"
                 if reason != one["filter_reason"]:
                     self._write(db, one, {"filter_reason": reason})
             answer = self._record(self._row(db, ship_id))
         self.shapefiles.look()
         self._changed()
         return answer
+
+
+LONGEST_SHIP_M = 600
+
+
+def _measure(line: Line) -> dict[str, float]:
+    ends = (*line.stern, *line.bow)
+    length = distance_m(*ends)
+    if not 1 <= length <= LONGEST_SHIP_M:
+        raise JobProblem("Draw the line along the ship, from its stern to its bow.")
+    return {
+        "lon": (ends[0] + ends[2]) / 2,
+        "lat": (ends[1] + ends[3]) / 2,
+        "length_m": round(length, 1),
+        "heading_deg": round(bearing(*ends), 1) % 360,
+    }

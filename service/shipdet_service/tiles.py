@@ -14,6 +14,7 @@ from rasterio.windows import Window
 from shipdet_worker.land import BLOCK, LandMap, block_name
 
 SIDE = 512
+CROP = 256  # pixels, at least
 HALF = 20037508.342789244  # half of the map's width, in metres
 
 
@@ -59,6 +60,25 @@ def piece(path: Path, z: int, x: int, y: int) -> bytes | None:
     layers = np.concatenate([colours, np.where(seen > 127, 255, 0).astype(np.uint8)[None]])
     result = io.BytesIO()
     Image.fromarray(np.moveaxis(layers, 0, -1), "RGBA").save(result, "WEBP", quality=85, method=1)
+    return result.getvalue()
+
+
+def crop(path: Path, lon: float, lat: float, metres: float) -> bytes | None:
+    """A square of the picture with one ship in the middle, for the gallery (REV-2)."""
+    x = math.radians(lon) * HALF / math.pi
+    y = math.asinh(math.tan(math.radians(lat))) * HALF / math.pi
+    side = metres / math.cos(math.radians(lat))  # the map stretches with the latitude
+    with rasterio.open(path) as source:
+        window = source.window(x - side / 2, y - side / 2, x + side / 2, y + side / 2)
+        part = source.read(window=window, boundless=True, fill_value=0)
+        if not part[-1].any():
+            return None
+    colours = np.repeat(part[:1], 3, axis=0) if len(part) < 3 else part[:3]
+    picture = Image.fromarray(np.moveaxis(colours, 0, -1), "RGB")
+    if picture.width < CROP:
+        picture = picture.resize((CROP, CROP), Image.Resampling.NEAREST)
+    result = io.BytesIO()
+    picture.save(result, "WEBP", quality=85, method=1)
     return result.getvalue()
 
 
