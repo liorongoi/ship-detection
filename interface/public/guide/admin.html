@@ -26,6 +26,7 @@
 <ol>
 <li>Put all files named <code>ship-finder-…</code> in one folder. The <code>.exe</code> needs the <code>.bin</code> files beside it.</li>
 <li>Open the <code>.exe</code>. It asks for no administrator rights and installs for the current user only.</li>
+<li>If the computer must never use the internet, tick that choice. An update keeps it.</li>
 <li>The app opens in the browser. The first time it tests itself for a few minutes. Settings, Self-test then says Passed.</li>
 </ol>
 <p>Everything is inside: the models, the coastline, the map of fixed objects and all libraries. Nothing is downloaded.</p>
@@ -42,7 +43,7 @@
 <p><code>Get-FileHash .\ship-finder-* | Format-List Path, Hash</code></p>
 <p>Each value must be the same as in <code>checksums.txt</code>. Capital and small letters do not matter. If one differs, copy that file again.</p>
 <p><code>components.txt</code> in the program folder lists every library inside, with its version and licence. Your security office may ask for it.</p>
-<p>The program folder is <code>%LOCALAPPDATA%\Programs\Ship Finder</code> unless you chose another one.</p>
+<p>The program folder is <code>%LOCALAPPDATA%\Programs\Ship Finder</code>.</p>
 </section>
 <section id="cards">
 <h1>Graphics cards</h1>
@@ -60,9 +61,7 @@
 <section id="internet">
 <h1>Internet</h1>
 <p>After installation the app is air-gapped: it contacts nothing outside the computer. The operator can switch the internet on in Settings, to search and download images.</p>
-<p>To take away that switch as well, add this at the end of Target in the properties of both shortcuts, on the desktop and in the Start menu:</p>
-<p><code>--air-gapped</code></p>
-<p>Settings then says Not in this installation.</p>
+<p>To take away that switch as well, tick “This computer must never use the internet” in the installer. Settings then says Not in this installation. For an installed copy, open the installer again, or add <code>--air-gapped</code> at the end of Target in the properties of both shortcuts, on the desktop and in the Start menu.</p>
 <p>When it is on, the app contacts only these providers, over HTTPS: Microsoft Planetary Computer and its storage for Sentinel-1, Google Cloud Storage for Sentinel-2, and EOX, OpenStreetMap and OpenSeaMap for map pictures. It sends the area and the dates of a search, never images, ships or names.</p>
 </section>
 <section id="library">
@@ -90,7 +89,7 @@
 </ol>
 <p>A restore never deletes the library that was there. It is kept in a folder named <code>before restore</code> with the date. Delete that folder when you no longer need it.</p>
 <p>Settings, Training data, Export saves every reviewed ship as a small image with a table, for whoever improves the detectors. Nothing is sent anywhere.</p>
-<p>Progress of unfinished jobs is not in a backup. Start those images again.</p>
+<p>Progress of unfinished jobs is not in a backup. Start those images again. Everything in a backup is checked before it takes the place of the library, so restoring takes some minutes when it holds orthophotos.</p>
 </section>
 <section id="update">
 <h1>Update and remove</h1>
@@ -100,7 +99,7 @@
 <section id="check">
 <h1>Self-test and logs</h1>
 <p>Settings, Self-test, Run finds the ships in test images of all three satellites and compares them with the right answer. It takes a few minutes. Run it after a new driver, a new graphics card, or an update. The report is <code>selftest.txt</code> in the library folder.</p>
-<p>Save log writes a file with the errors, the self-test and how each job ended. It holds no images. The error log can hold paths of files.</p>
+<p>Save log writes a file with the errors, the self-test and how each job ended. It holds no images, and names of images are taken out. Folder names can remain in the error log.</p>
 <table>
 <tr><th>The report says</th><th>Do this</th></tr>
 <tr><td>A model file is missing or not the approved one</td><td>Install the app again. The files are compared with their checksums at each start of a job.</td></tr>
@@ -113,10 +112,10 @@
 <li>The app listens only on this computer, at <code>127.0.0.1</code>, on a new port at each start. Other computers cannot reach it, and no firewall rule is needed.</li>
 <li>Each start makes a new secret, which the icon hands to the browser. Other web pages cannot use the app.</li>
 <li>There are no passwords. Whoever can sign in to the Windows account can use the library. Encrypt the disk if the images need it.</li>
-<li>Images and other files are read by a separate process. It refuses archives with unsafe names.</li>
+<li>Images and other files are read by a separate process. It opens only the formats that the satellites and orthophotos use, never follows a link in a file, and refuses archives with unsafe names.</li>
 <li>Model files are loaded only if their checksum is the approved one.</li>
 </ul>
-<p>What has been checked, the known weaknesses in libraries and what is left to do are in <code>docs/security.md</code> of the source code. An audit by someone who did not write the app has not been done yet.</p>
+<p>What has been checked, the known weaknesses in libraries and what is left to do are in <code>docs/security.md</code> of the source code. It also tells what an audit by a reviewer who did not write the app found.</p>
 </section>
 </main>
 </body>

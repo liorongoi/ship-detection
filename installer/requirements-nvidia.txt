@@ -1,0 +1,10 @@
+# PyTorch for NVIDIA cards, and the Microsoft libraries that a bare Windows may lack.
+# CUDA 12.8 is the one version that runs every card from the RTX 20 series to the newest
+# and accepts drivers older than 580. PyTorch 2.9.1 is a release that offers it.
+# The checksums are those that download.pytorch.org/whl/cu128 and pypi.org state.
+torch==2.9.1+cu128 \
+    --hash=sha256:3a01f0b64c10a82d444d9fd06b3e8c567b1158b76b2764b8f51bfd8f535064b0
+torchvision==0.24.1+cu128 \
+    --hash=sha256:33ecea57afa1daeedfed443a8a0cb8e4b0b403fdf18c2a328ba6f9069d403384
+msvc-runtime==14.51.36231 \
+    --hash=sha256:89f70d1a37bb64164cdb09d02dd82d6b1400e1310be2995b4ed5a9f23efe2222

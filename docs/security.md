@@ -1,18 +1,17 @@
 # Security
 
 What protects the app, how it was checked, and what is left. Checked on 24 December 2026 by the
-developer of the app. SRS QUA-3 also asks for an audit by someone who did not write the code; that
-has not been done yet.
+developer of the app, and then audited by a reviewer who did not write the code (SRS QUA-3).
 
 | Risk | Protection | Checked by |
 |---|---|---|
-| Another computer or web page uses the service (SEC-1) | It listens on 127.0.0.1 only. Every call needs a secret made at the start, the right host name and our own page as its origin | `test_service.py` |
-| Something contacts the outside in air-gapped mode (SEC-2) | One module makes all connections, and refuses while the switch is off. `--air-gapped` removes the switch. The page may load only its own files | `test_online.py`. A whole run under `strace` (import, detection, AIS, shapefile) opened no connection |
-| A hostile image, archive, AIS file, orthophoto or backup (SEC-3) | A separate process reads products. Nothing is unpacked outside the library, XML cannot load other files, and a backup is copied row by row into a new database | `test_products.py`, `test_ais.py`, `test_areas.py`, `test_service.py` |
+| Another computer, user or web page uses the service (SEC-1) | It listens on 127.0.0.1 only. Every call needs a secret made at the start, the right host name and our own page as its origin. The page gets the secret behind the `#` of its address and sends it in a header, so no other server on the computer receives it | `test_service.py` |
+| Something contacts the outside in air-gapped mode (SEC-2) | One module makes all connections, refuses while the switch is off, and knows only the hosts of the providers. `--air-gapped`, also a choice in the installer, removes the switch. The page may load only its own files. The image library GDAL can itself follow addresses in a file: see the next row | `test_online.py`, `test_rasters.py`. A whole run under `strace` (import, detection, AIS, shapefile) opened no connection |
+| A hostile image, archive, AIS file, orthophoto or backup (SEC-3) | `rasters.py` opens every image: one named format, no files beside it, no address inside it, and no size that the satellites do not have. A separate process with a time limit reads foreign files. Nothing is unpacked outside the library, and XML cannot load other files. A backup is copied row by row into a new database; each row must have the right form, and orthophotos are written anew. Foreign databases may hold only plain tables | `test_rasters.py`, `test_backup.py`, `test_products.py`, `test_ais.py`, `test_areas.py`, `test_service.py` |
 | A model that carries a program (SEC-4) | Only `safetensors` files, whose checksum is in the code | `test_detect.py`, `test_fast.py` |
 | Passwords (SEC-5) | There are none: the image providers used need no account | |
-| Administrator rights (SEC-6) | The installer writes to the user's own folder | `installer/try.ps1` |
-| Known weaknesses in libraries (SEC-8) | `installer/requirements.txt` fixes each version and its checksum. Each installer build stops at a known weakness. `components.txt` in the installed copy lists all libraries and licences | `pip-audit`, `npm audit` |
+| Administrator rights (SEC-6) | The installer writes to the user's own folder, and offers no other | `installer/try.ps1` |
+| Known weaknesses or changed files in the libraries (SEC-8) | `installer/requirements*.txt` fix each version and its checksum. `installer/check.py` compares the models and the area package with the approved ones. Each installer build stops at a known weakness or a wrong checksum. `components.txt` in the installed copy lists all libraries and licences | `pip-audit`, `npm audit` |
 
 ## Known weaknesses that do not reach the app
 
@@ -26,4 +25,14 @@ has not been done yet.
 ## Left to do
 
 - Sign the installer (SEC-7). Without a certificate Windows warns before it opens it.
-- The independent audit (QUA-3).
+- For two model files the publisher states no checksum in the usual place. Ours are from the first
+  download, so they show a later change but not a wrong first file.
+- Limit the memory of the process that reads foreign files. Its time and the size of images are
+  limited already.
+
+## The audit
+
+A separate review of version 0.2.0 on 24 December 2026, before its release, found 3 weaknesses of
+high, 3 of medium and 8 of low severity, all in the handling of crafted files, the secret of the
+page and the build of the installer. The protections above hold the repairs, and the tests named
+there repeat the attacks.
