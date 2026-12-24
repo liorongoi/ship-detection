@@ -5,6 +5,7 @@ that the service can read it without loading PyTorch.
 from __future__ import annotations
 
 from shipdet_contracts.detector import (
+    Confidence,
     DetectorDescription,
     EarlierImage,
     Satellite,
@@ -25,6 +26,8 @@ SENTINEL_1 = DetectorDescription(
     overlap=64,
     score_cutoff=0.7,
     smallest_ship_m=25,
+    confidence=Confidence(0.726, -1.321),
+    confidence_alone=Confidence(0.603, -1.321),
     weights=(
         WeightsFile(
             "skylight-s1.safetensors",
@@ -49,6 +52,7 @@ SENTINEL_2 = DetectorDescription(
     overlap=64,
     score_cutoff=0.8,
     smallest_ship_m=15,
+    confidence=Confidence(1.181, -3.329),
     weights=(
         WeightsFile(
             "skylight-s2.safetensors",
@@ -69,6 +73,7 @@ LANDSAT = DetectorDescription(
     overlap=64,
     score_cutoff=0.7,
     smallest_ship_m=30,
+    confidence=Confidence(0.76, -1.621),
     weights=(
         WeightsFile(
             "skylight-landsat.safetensors",

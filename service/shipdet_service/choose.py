@@ -61,6 +61,15 @@ def main() -> None:
                 initialfile=f"{date.today()}.shipbackup",
             )
         chosen = [path] if path else []
+    elif sys.argv[1] == "new_log":
+        path = filedialog.asksaveasfilename(
+            parent=window,
+            title="Save a file for support",
+            filetypes=[("Zip file", "*.zip")],
+            defaultextension=".zip",
+            initialfile=f"Ship Finder log {date.today()}.zip",
+        )
+        chosen = [path] if path else []
     else:
         folder = filedialog.askdirectory(
             parent=window, title="Choose a product folder, or a folder with several", mustexist=True

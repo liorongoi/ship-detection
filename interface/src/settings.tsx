@@ -108,6 +108,16 @@ export function Settings() {
         <Line name="Installed" about="Ship detectors, one for each satellite, and the coastline, which removes detections on land">
           <b>{[...packages.models.map((s) => SATELLITE[s]), packages.coastline && 'coastline'].filter(Boolean).join(', ') || 'Nothing'}</b>
         </Line>
+        <Line name="Self-test" about="Finds the ships in test images and compares. The log for support holds no images">
+          <b>{TEST[status.self_test]}</b>
+          <button disabled={status.self_test === 'running'} onClick={() => app.attempt(api.selfTest)}>Run</button>
+          <button onClick={() => app.attempt(async () => {
+            const [path] = await api.choose('new_log');
+            if (!path) return;
+            await api.saveLog(path);
+            app.say(`Saved as ${path}`);
+          })}>Save log</button>
+        </Line>
         <Line name="Internet" about={status.air_gapped ? 'Air-gapped: the app contacts nothing outside this computer' : 'Online: search and download images, and use online maps'}>{status.can_go_online
           ? <select aria-label="Internet" value={status.air_gapped ? 'off' : 'on'} onChange={(e) => app.attempt(() => api.setOnline(e.target.value === 'on'))}>
               <option value="off">Air-gapped</option><option value="on">Online</option>
@@ -127,6 +137,8 @@ export function Settings() {
     </div>
   );
 }
+
+const TEST = { none: 'Not yet run', running: 'Running, a few minutes', passed: 'Passed', failed: 'Failed' };
 
 function Line({ name, about, children }: { name: string; about: string; children: ReactNode }) {
   return <div className="set"><div>{name}<small className="cut">{about}</small></div><div className="row">{children}</div></div>;

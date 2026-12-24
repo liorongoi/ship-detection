@@ -6,7 +6,7 @@ import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
 import { useApp, useKept } from './state';
-import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW } from './text';
+import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW } from './text';
 
 const START: Layers = {
   picture: { on: true, strength: 1 },
@@ -335,7 +335,7 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
   return (
     <div className="card">
       <dl>
-        <dt>Score</dt><dd>{ship.score === null ? 'drawn by hand' : `${Math.round(ship.score * 100)}%`}</dd>
+        <dt>Confidence</dt><dd title="Of 100 ships like this in the test images, so many were real. The lowest score of an image is about the score.">{ship.score === null ? 'drawn by hand' : `${percent(ship.confidence ?? ship.score)}, score ${percent(ship.score)}`}</dd>
         {ship.length_m !== null && <><dt>Length</dt><dd>{ship.length_m.toFixed(0)} m</dd></>}
         {ship.width_m !== null && ship.source === 'auto' && <><dt>Width</dt><dd>{ship.width_m.toFixed(0)} m</dd></>}
         {ship.ship_type && <><dt>Type</dt><dd>{TYPE[ship.ship_type] ?? ship.ship_type}</dd></>}

@@ -1,0 +1,80 @@
+import sys
+import time
+import zipfile
+from importlib.metadata import version
+
+import pytest
+from shipdet_service.checkup import REPORT, Checkup
+from shipdet_service.store import Store
+
+from .test_service import IMAGE
+
+WRITES = """
+import sys
+sys.argv[1:4] = []
+open(sys.argv[2], "w").write("Ship detection self-test, version {version}\\nRESULT: {result}\\n")
+"""
+
+
+@pytest.fixture
+def make(tmp_path):
+    def with_result(result, script=WRITES):
+        store = Store(tmp_path / "project.db")
+        program = script.replace("{version}", version("ship-detection")).replace("{result}", result)
+        # Called as: python -c PROGRAM selftest --models FOLDER --report FILE
+        worker = (sys.executable, "-c", program)
+        return Checkup(store, tmp_path, tmp_path, lambda: None, worker)
+
+    return with_result
+
+
+def ended(checkup):
+    for _ in range(200):
+        if checkup.state != "running":
+            return checkup.state
+        time.sleep(0.05)
+    raise AssertionError("still running")
+
+
+def test_a_new_installation_is_tested_once(make, tmp_path):
+    checkup = make("everything passed")
+    checkup.start()
+    assert checkup.state == "none"  # nothing to test with
+    (tmp_path / "sample-a.npz").touch()
+    checkup.start()
+    assert ended(checkup) == "passed"
+    failing = make("something failed, see above")
+    failing.start()
+    assert failing.state == "passed"  # not run again
+    failing.run()
+    assert ended(failing) == "failed"
+
+
+def test_a_test_that_crashes_has_failed(make):
+    checkup = make("", "raise SystemExit(3)")
+    checkup.run()
+    assert ended(checkup) == "failed"
+
+
+def test_a_test_of_an_earlier_version_does_not_count(make, tmp_path):
+    (tmp_path / REPORT).write_text("version 0.0.1\nRESULT: everything passed\n")
+    assert make("").state == "none"
+
+
+def test_the_support_file_names_no_image(make, tmp_path):
+    checkup = make("")
+    with checkup.store.transaction() as db:
+        db.execute(IMAGE, ("i", "c"))
+        db.execute("UPDATE image SET name = 'SECRET_PLACE'")
+        db.execute(
+            """INSERT INTO job (id, image_id, state, position, settings, detector,
+                                detector_version, created_utc, error)
+               VALUES ('j', 'i', 'failed', 1, '{}', 'skylight-s1', '1', '2026-01-01T00:00:00Z',
+                       'No memory left')"""
+        )
+    (tmp_path / "app.log").write_text("a fault")
+    checkup.save(tmp_path / "log.zip")
+    with zipfile.ZipFile(tmp_path / "log.zip") as file:
+        assert file.read("app.log") == b"a fault"
+        jobs = file.read("jobs.csv").decode()
+    assert "failed" in jobs and "No memory left" in jobs and "SECRET" not in jobs

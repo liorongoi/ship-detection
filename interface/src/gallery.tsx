@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Ship } from './api';
 import { imageName } from './jobs';
 import { useApp, type Ships } from './state';
-import { AIS, FLAG, many, REVIEW, SATELLITE } from './text';
+import { AIS, FLAG, many, percent, REVIEW, SATELLITE } from './text';
 
 type Feature = Ships['features'][number];
 type Show = 'waiting' | 'kept' | 'declined' | 'removed' | 'all';
@@ -17,8 +17,8 @@ const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
 const by = (key: string, empty: number) => (f: Feature) => (f.properties![key] as number | null) ?? empty;
 const ORDER: Record<Sort, (a: Feature, b: Feature) => number> = {
-  doubtful: (a, b) => by('score', 2)(a) - by('score', 2)(b),
-  sure: (a, b) => by('score', 2)(b) - by('score', 2)(a),
+  doubtful: (a, b) => by('confidence', 2)(a) - by('confidence', 2)(b),
+  sure: (a, b) => by('confidence', 2)(b) - by('confidence', 2)(a),
   long: (a, b) => by('length', -1)(b) - by('length', -1)(a),
   short: (a, b) => by('length', 1e9)(a) - by('length', 1e9)(b),
   image: () => 0,
@@ -121,7 +121,7 @@ export function Gallery() {
                 <Crop id={p.id} at={f.geometry.coordinates} />
               </button>
               <input type="checkbox" aria-label="Tick this ship" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
-              <div className="row"><b>{p.score === null ? 'drawn' : `${Math.round(p.score * 100)}%`}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span><span className="push cut">{p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']]}</span></div>
+              <div className="row"><b>{p.score === null ? 'drawn' : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span><span className="push cut">{p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']]}</span></div>
               <span className="soft cut" title={image?.name}>{image && imageName(image)}</span>
             </div>
           );

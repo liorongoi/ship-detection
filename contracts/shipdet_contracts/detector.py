@@ -7,6 +7,7 @@ output do not change.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
@@ -38,6 +39,19 @@ class WeightsFile:
 
 
 @dataclass(frozen=True)
+class Confidence:
+    """Turns a score into the share of such detections that are real ships (FLT-5)."""
+
+    slope: float
+    offset: float
+
+    def __call__(self, score: float) -> float:
+        score = min(max(score, 1e-4), 1 - 1e-4)
+        odds = math.log(score / (1 - score))
+        return round(1 / (1 + math.exp(-self.slope * odds - self.offset)), 3)
+
+
+@dataclass(frozen=True)
 class DetectorDescription:
     name: str
     version: str
@@ -49,10 +63,12 @@ class DetectorDescription:
     overlap: int
     score_cutoff: float
     smallest_ship_m: float
+    confidence: Confidence
     weights: tuple[WeightsFile, ...]
     licence: str
     source: str
     earlier_image: EarlierImage | None = None
+    confidence_alone: Confidence | None = None  # without an earlier image
 
     def __post_init__(self) -> None:
         if not 0 <= self.overlap < self.tile_size:

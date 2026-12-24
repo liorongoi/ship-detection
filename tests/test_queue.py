@@ -104,7 +104,7 @@ def test_pause_resume_and_the_result(bench, large_image):
     assert Path(bench.image().shapefile).stem == row["IMG_NAME"]
     assert row["SATELLITE"] == "S2" and row["TIME_UTC"] == "2024-12-21T07:02:19Z"
     assert (row["REVIEW"], row["MOTION"], row["WAKE"]) == ("unreviewed", "standing", "n/a")
-    assert row["CONFID"] == -9999 and 0.9 < row["SCORE"] < 1
+    assert 0 < row["CONFID"] < row["SCORE"] and 0.9 < row["SCORE"] < 1
     assert row["MODEL"] == "skylight-s2 20250213" and row["FLAGS"] == "no_coastline"
     assert abs(row["LAT"] - 15.37) < 0.3 and abs(row["LON"] - 50.07) < 0.3
     assert not any((bench.folder / "jobs").iterdir())

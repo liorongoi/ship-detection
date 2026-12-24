@@ -74,6 +74,7 @@ class Status(Record):
     free_disk_gb: float
     folder: str
     extra_shapefiles: bool = Field(description="Whether outlines and wakes get files too")
+    self_test: Literal["none", "running", "passed", "failed"]
     packages: Coverage
 
 
@@ -150,7 +151,7 @@ class JobPlace(Record):
 
 
 class Choice(Record):
-    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup", "area", "ais"]
+    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup", "area", "ais", "new_log"]
 
 
 class Orthophoto(Record):
@@ -162,6 +163,10 @@ class Orthophoto(Record):
 
 
 class OrthophotoRequest(Record):
+    path: str
+
+
+class SupportRequest(Record):
     path: str
 
 

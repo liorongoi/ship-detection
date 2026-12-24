@@ -50,6 +50,13 @@ jobs:
         with:
           path: data
           key: ${{ steps.data.outputs.cache-primary-key }}
+      # The exceptions are explained in docs/security.md.
+      - name: Look for known weaknesses in the libraries
+        run: |
+          pip install pip-audit
+          pip-audit -r installer/requirements.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
+          if ($LASTEXITCODE) { exit 1 }
+          npm audit --prefix interface --audit-level high
       - name: Build
         shell: pwsh
         run: |

@@ -94,7 +94,14 @@ def prepare(folder: Path, source: Path) -> None:
         os.replace(draft, ready)
     except StoreError as error:
         raise JobProblem(str(error)) from error
-    except (zipfile.BadZipFile, sqlite3.Error, OSError, NotImplementedError, KeyError) as error:
+    except (
+        zipfile.BadZipFile,
+        sqlite3.Error,
+        OSError,
+        NotImplementedError,
+        KeyError,
+        ValueError,
+    ) as error:
         raise JobProblem(BAD) from error
     finally:
         shutil.rmtree(draft, ignore_errors=True)

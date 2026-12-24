@@ -49,12 +49,14 @@ from shipdet_contracts.api import (
     Ship,
     ShipChange,
     Status,
+    SupportRequest,
     Switch,
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
 from . import areas, backup, online_maps, search, tiles
 from .ais import Ais
+from .checkup import Checkup
 from .choose import choose
 from .downloads import Downloads
 from .internet import Internet
@@ -107,6 +109,7 @@ class Service:
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
         self.internet = Internet(folder, locked=not may_go_online)
         self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
+        self.checkup = Checkup(store, folder, models, self.library_changed, worker)
         self.ships = Ships(store, self.shapefiles, self.library_changed)
 
     def changed(self) -> None:
@@ -121,8 +124,10 @@ class Service:
         self.library.start()
         self.jobs.start()
         self.downloads.start()
+        self.checkup.start()
 
     def close(self) -> None:
+        self.checkup.close()
         self.downloads.close()
         self.jobs.close()
         self.library.close()
@@ -206,6 +211,7 @@ def create_app(
             free_disk_gb=round(shutil.disk_usage(service.folder).free / 1e9, 1),
             folder=str(service.folder),
             extra_shapefiles=service.shapefiles.extra,
+            self_test=service.checkup.state,
             packages=service.coverage(),
         )
 
@@ -250,6 +256,16 @@ def create_app(
     def restore(request: RestoreRequest) -> None:
         """Gets a backup ready. It takes the place of this library at the next start."""
         backup.prepare(service.folder, Path(request.path))
+
+    @app.post("/api/self-test", status_code=204, responses=problems)
+    def run_self_test() -> None:
+        """Finds the ships in the test images again, and compares (REL-4)."""
+        service.checkup.run()
+
+    @app.post("/api/support", status_code=204, responses=problems)
+    def save_support_file(request: SupportRequest) -> None:
+        """Logs, the self-test and how each job ended, in one file (REL-3)."""
+        service.checkup.save(Path(request.path))
 
     @app.put("/api/extra-shapefiles", status_code=204, responses=problems)
     def switch_extra_shapefiles(change: Switch) -> None:

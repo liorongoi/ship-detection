@@ -20,7 +20,7 @@ if ($Gpu) {
     $torch = "torch==2.9.1+cu128", "torchvision==0.24.1+cu128"
     $torchIndex = "https://download.pytorch.org/whl/cu128"
 } else {
-    $torch = "torch", "torchvision"  # on Windows these are for the processor only
+    $torch = "torch==2.16.0", "torchvision==0.29.2"  # on Windows these are for the processor only
     $torchIndex = "https://pypi.org/simple"
 }
 
@@ -46,7 +46,13 @@ $python = "$app\python\python.exe"
 $pip = "pip", "install", "--python", $python, "--break-system-packages", "--link-mode", "copy"
 Invoke-Checked uv @pip --index-url $torchIndex --no-deps @torch
 # msvc-runtime brings the Microsoft libraries that a bare Windows may lack.
-Invoke-Checked uv @pip msvc-runtime "$repository"
+Invoke-Checked uv @pip msvc-runtime
+# Fixed versions, each checked against its hash. To take newer ones, run in the repository:
+#   uv pip compile pyproject.toml --python-platform windows --python-version 3.12 --generate-hashes
+#     --no-emit-package torch --no-emit-package torchvision --no-emit-package openvino-telemetry
+#     --upgrade -o installer/requirements.txt
+Invoke-Checked uv @pip --no-deps --require-hashes -r "$PSScriptRoot\requirements.txt"
+Invoke-Checked uv @pip --no-deps "$repository"
 # Only needed to compile programs against PyTorch.
 Get-ChildItem "$app\python\Lib\site-packages\torch" -Recurse -Include *.lib, *.h, *.hpp | Remove-Item
 
@@ -58,6 +64,8 @@ foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.bin") {
 Copy-Item "$repository\tools\test_kit\samples\sample-*.npz" "$app\models"
 Copy-Item "$Area\*" "$app\area" -Recurse
 Copy-Item "$repository\NOTICE", "$repository\installer\ship-finder.ico" $app
+
+Invoke-Checked $python -I "$PSScriptRoot\components.py" "$app\components.txt"
 
 # Proves that the pieces fit together before they are packed.
 Invoke-Checked $python -I -c "import openvino, torch, torchvision, shipdet_service.main, shipdet_worker.job, tkinter; from pathlib import Path; assert (Path(shipdet_service.main.__file__).parent / 'interface/index.html').is_file()"

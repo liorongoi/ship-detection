@@ -50,7 +50,7 @@ export const api = {
   addImages: (paths: string[], copy: boolean) =>
     call<ImportResult[]>('POST', 'images', { paths, copy_to_library: copy }),
   removeImage: (id: string) => call<void>('DELETE', `images/${id}`),
-  choose: (kind: 'files' | 'folder' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais') => call<string[]>('POST', 'choose', { kind }),
+  choose: (kind: 'files' | 'folder' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log') => call<string[]>('POST', 'choose', { kind }),
   orthophotos: () => call<Orthophoto[]>('GET', 'orthophotos'),
   addOrthophoto: (path: string) => call<void>('POST', 'orthophotos', { path }),
   removeOrthophoto: (id: string) => call<void>('DELETE', `orthophotos/${id}`),
@@ -63,6 +63,8 @@ export const api = {
   deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
+  selfTest: () => call<void>('POST', 'self-test'),
+  saveLog: (path: string) => call<void>('POST', 'support', { path }),
   setOnline: (on: boolean) => call<void>('PUT', 'online', { on }),
   setExtraShapefiles: (on: boolean) => call<void>('PUT', 'extra-shapefiles', { on }),
   search: (request: SearchRequest) => call<FoundImage[]>('POST', 'search', request),

@@ -34,8 +34,8 @@ class Ships:
         with self.store.transaction() as db:
             rows = db.execute(
                 # Those below the score cut-off stay out of sight: they are mostly waves.
-                """SELECT id, image_id, lon, lat, score, review, filter_reason, motion, source,
-                          length_m, flags, note, ais_status
+                """SELECT id, image_id, lon, lat, score, confidence, review, filter_reason, motion,
+                          source, length_m, flags, note, ais_status
                      FROM detection
                     WHERE (? IS NULL OR image_id = ?)
                       AND (filter_reason IS NOT 'score' OR review <> 'unreviewed')
@@ -52,6 +52,7 @@ class Ships:
                         "id": row["id"],
                         "image": row["image_id"],
                         "score": row["score"],
+                        "confidence": row["confidence"],
                         "review": row["review"],
                         "removed": row["filter_reason"] or "",
                         "motion": row["motion"],

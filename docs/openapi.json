@@ -368,6 +368,130 @@
         }
       }
     },
+    "/api/self-test": {
+      "post": {
+        "summary": "Run Self Test",
+        "description": "Finds the ships in the test images again, and compares (REL-4).",
+        "operationId": "run_self_test_api_self_test_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/support": {
+      "post": {
+        "summary": "Save Support File",
+        "description": "Logs, the self-test and how each job ended, in one file (REL-3).",
+        "operationId": "save_support_file_api_support_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/extra-shapefiles": {
       "put": {
         "summary": "Switch Extra Shapefiles",
@@ -4030,7 +4154,8 @@
               "backup",
               "new_backup",
               "area",
-              "ais"
+              "ais",
+              "new_log"
             ],
             "title": "Kind"
           }
@@ -5377,6 +5502,16 @@
             "title": "Extra Shapefiles",
             "description": "Whether outlines and wakes get files too"
           },
+          "self_test": {
+            "type": "string",
+            "enum": [
+              "none",
+              "running",
+              "passed",
+              "failed"
+            ],
+            "title": "Self Test"
+          },
           "packages": {
             "$ref": "#/components/schemas/Coverage"
           }
@@ -5390,9 +5525,24 @@
           "free_disk_gb",
           "folder",
           "extra_shapefiles",
+          "self_test",
           "packages"
         ],
         "title": "Status"
+      },
+      "SupportRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SupportRequest"
       },
       "Switch": {
         "properties": {
