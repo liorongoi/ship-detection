@@ -75,6 +75,15 @@ Every time a model is loaded, the app first compares both on a made-up tile, and
 processor if they differ by more than 0.01 or the driver fails. Half precision (f16) was faster
 still, but changed the numbers by up to 0.5, so it is not used.
 
+| Whole Sentinel-2 image on that laptop, 69 ships each time | Time | Peak memory |
+|---|---|---|
+| PyTorch on the processor | 40 min | 1.9 GB |
+| OpenVINO on the processor | 25 min | 2.2 GB |
+| OpenVINO on Intel graphics | 12 min | 2.6 GB |
+
+Letting the graphics work on the next tiles while the processor finishes the current ones was
+tried: 2 % faster, but 4.5 GB of memory. It was taken out again.
+
 Radar tiles without a single bright spot are skipped. None of the 1142
 detections in the 80 areas, with and without an earlier image, was in a skipped tile.
 

@@ -44,10 +44,7 @@ class BrightPixels:
     def may_hold_ship(self, pixels):
         return True
 
-    def work_ahead(self, tiles):
-        return None
-
-    def predict(self, tiles, maps=None):
+    def predict(self, tiles):
         if len(tiles) > self.largest_group:
             raise torch.OutOfMemoryError
         return [
@@ -138,16 +135,3 @@ def test_only_doubtful_landsat_detections_get_a_second_look():
     kept = detect_module._second_look(Sea(), Checker(), ships, 0.7)
     assert asked == [2]
     assert sorted(s.score for s in kept) == [0.30, 0.80, 0.95]
-
-
-def test_work_done_ahead_reaches_its_own_tiles():
-    class Ahead(BrightPixels):
-        def work_ahead(self, tiles):
-            return (tiles.clone(),)
-
-        def predict(self, tiles, maps=None):
-            assert torch.equal(tiles, maps[0])
-            return super().predict(tiles)
-
-    sea = Sea()
-    assert len(detect(sea, Ahead(), 2).ships) == len(sea.ships)

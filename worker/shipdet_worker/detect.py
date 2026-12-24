@@ -38,36 +38,21 @@ def _load(scene: Scene, detector: SkylightDetector, tile: Tile) -> Tensor | None
     return detector.prepare(scene.complete(tile, seen))
 
 
-@dataclass
-class Group:
-    """Tiles that go through the model together."""
-
-    size: int
-    tiles: list[Tile]  # without those that were skipped
-    pixels: Tensor | None
-    maps: tuple[Tensor, ...] | None
-
-
 def _groups(
     scene: Scene, detector: SkylightDetector, tiles: list[Tile], size: int
-) -> Iterator[Group]:
-    """Prepares one group ahead while the model works on the current one.
+) -> Iterator[list[tuple[Tile, Tensor | None]]]:
+    """Reads one group ahead while the model works on the current one.
 
-    A single preparing thread, because an open image may not be shared by threads.
+    A single reading thread, because an open image may not be shared by threads.
     """
 
-    def prepare(group: tuple[Tile, ...]) -> Group:
-        loaded = [(tile, _load(scene, detector, tile)) for tile in group]
-        full = [(tile, pixels) for tile, pixels in loaded if pixels is not None]
-        if not full:
-            return Group(len(group), [], None, None)
-        pixels = torch.stack([pixels for _, pixels in full])
-        return Group(len(group), [tile for tile, _ in full], pixels, detector.work_ahead(pixels))
+    def read(group: tuple[Tile, ...]) -> list[tuple[Tile, Tensor | None]]:
+        return [(tile, _load(scene, detector, tile)) for tile in group]
 
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        waiting: Future[Group] | None = None
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        waiting: Future | None = None
         for group in batched(tiles, size):
-            upcoming = worker.submit(prepare, group)
+            upcoming = reader.submit(read, group)
             if waiting is not None:
                 yield waiting.result()
             waiting = upcoming
@@ -75,12 +60,10 @@ def _groups(
             yield waiting.result()
 
 
-def _predict(
-    detector: SkylightDetector, tiles: Tensor, maps: tuple[Tensor, ...] | None = None
-) -> list[list[RawDetection]]:
+def _predict(detector: SkylightDetector, tiles: Tensor) -> list[list[RawDetection]]:
     """Halves the group when the graphics card runs out of memory (PER-10)."""
     try:
-        return detector.predict(tiles, maps)
+        return detector.predict(tiles)
     except torch.OutOfMemoryError:
         if len(tiles) == 1:
             raise
@@ -126,12 +109,13 @@ def detect(
     found: list[RawDetection] = []
     skipped = done = 0
     for group in _groups(scene, detector, tiles, batch_size):
-        skipped += group.size - len(group.tiles)
-        if group.pixels is not None:
-            results = _predict(detector, group.pixels, group.maps)
-            for tile, ships in zip(group.tiles, results, strict=True):
+        full = [(tile, pixels) for tile, pixels in group if pixels is not None]
+        skipped += len(group) - len(full)
+        if full:
+            results = _predict(detector, torch.stack([pixels for _, pixels in full]))
+            for (tile, _), ships in zip(full, results, strict=True):
                 found += [_place(ship, tile) for ship in ships if ship.score > LOWEST_SCORE]
-        done += group.size
+        done += len(group)
         if progress:
             progress(done, len(tiles))
     ships = [s for s in merge_duplicates(found) if s.score > cutoff]

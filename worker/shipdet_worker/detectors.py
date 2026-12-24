@@ -183,21 +183,10 @@ class SkylightDetector:
         self.net.backbone = self.net.fpn = None
 
     @torch.inference_mode()
-    def work_ahead(self, tiles: Tensor) -> tuple[Tensor, ...] | None:
-        """Does the heavy part early, while the processor looks for ships in other tiles.
-
-        Only with Intel graphics: without them, both parts would compete for the processor.
-        """
-        return self.fast(tiles) if self.fast and self.fast.on_graphics else None
-
-    @torch.inference_mode()
-    def predict(
-        self, tiles: Tensor, maps: tuple[Tensor, ...] | None = None
-    ) -> list[list[RawDetection]]:
-        """`maps` is what `work_ahead` gave for these tiles."""
+    def predict(self, tiles: Tensor) -> list[list[RawDetection]]:
         found = []
         if self.fast:
-            results = self.net.ships(tiles, maps or self.fast(tiles))
+            results = self.net.ships(tiles, self.fast(tiles))
         else:
             results = self.net(tiles.to(self.device, non_blocking=True))
         for result in results:
