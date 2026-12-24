@@ -27,7 +27,7 @@ product = recognise(args.product)
 about = describe(product.satellite)
 with open_scene(product, recognise(args.earlier) if args.earlier else None) as scene:
     pixels = scene.read(Tile(args.column, args.row, about.tile_size)).astype(np.uint16)
-detector = load_detector(product.satellite, args.models, torch.device("cpu"))
+detector = load_detector(product.satellite, args.models, torch.device("cpu"), fast=False)
 found = detector.predict(detector.prepare(pixels.astype(np.float32))[None])[0]
 ships = np.array([(s.x, s.y, s.score) for s in found if s.score > about.score_cutoff])
 if not len(ships):
