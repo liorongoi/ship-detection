@@ -106,7 +106,7 @@ FAST_FILES = {
     "skylight-s1": (
         WeightsFile(
             "skylight-s1-cpu.xml",
-            "fb23b110a66da9839a1d64ca63445e65549fdfddb2f09e1fc179ef78016840ac",
+            "868e87fac08a6e9f437a9e16b0c45998c95e17ac4f5ea5076f2940eb53f64b30",
         ),
         WeightsFile(
             "skylight-s1-cpu.bin",
@@ -116,7 +116,7 @@ FAST_FILES = {
     "skylight-s2": (
         WeightsFile(
             "skylight-s2-cpu.xml",
-            "c72d58ab9090251669cc13bb0ea3cf8e5bd02baa52d782f57bdeb211845212bf",
+            "67099a39bdd87f361888c19620aa91266999263ae8b869339e0584f56b274981",
         ),
         WeightsFile(
             "skylight-s2-cpu.bin",
@@ -126,7 +126,7 @@ FAST_FILES = {
     "skylight-landsat": (
         WeightsFile(
             "skylight-landsat-cpu.xml",
-            "d4a9665891df3ab96a9268be942ae6caa4636b631d74fcd6855ebf788ddb24c7",
+            "c473b8e38a225382cb91d9f11eedb9975f7e344534944b0d26fb65004046fbf3",
         ),
         WeightsFile(
             "skylight-landsat-cpu.bin",

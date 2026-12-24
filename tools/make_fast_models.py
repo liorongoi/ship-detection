@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -30,6 +31,18 @@ class Features(torch.nn.Module):
         return self.net.features(tiles)
 
 
+def tidy(path: Path) -> None:
+    """Makes the description the same whatever was converted before it, and on any system.
+
+    The converter names parts after a counter that runs on from model to model. Nothing
+    uses the names, so they become plain numbers.
+    """
+    text = path.read_text("utf-8")
+    text = re.sub(r'<net name="[^"]*"', '<net name="ships"', text, count=1)
+    text = re.sub(r'<layer id="(\d+)" name="[^"]*"', r'<layer id="\1" name="part \1"', text)
+    path.write_text(text, "utf-8", newline="\n")
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("models", type=Path, help="holds the weights, and receives the files")
 args = parser.parse_args()
@@ -47,5 +60,6 @@ for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_
         exported = torch.export.export(Features(detector.net).eval(), (example,))
     path = args.models / f"{about.name}-cpu.xml"
     openvino.save_model(openvino.convert_model(exported), path)
+    tidy(path)
     for file in (path, path.with_suffix(".bin")):
         print(file.name, hashlib.sha256(file.read_bytes()).hexdigest(), flush=True)
