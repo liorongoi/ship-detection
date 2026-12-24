@@ -14,3 +14,6 @@ licence is at https://www.apache.org/licenses/LICENSE-2.0
 
 interface/mockup shows Copernicus Sentinel data 2020-2024, changed in size and
 contrast, and ship positions published by Ai2.
+
+tools/test_kit/samples holds small pieces of Copernicus Sentinel data 2024 and of a
+Landsat 8 image of 2021, courtesy of the U.S. Geological Survey.
