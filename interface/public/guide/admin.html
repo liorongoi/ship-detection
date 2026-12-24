@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ship Finder: administrator guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<nav aria-label="Topics">
+<b>Administrator guide</b>
+<a href="#install">Install</a>
+<a href="#carry">Carry it to a closed network</a>
+<a href="#cards">Graphics cards</a>
+<a href="#internet">Internet</a>
+<a href="#library">The library folder</a>
+<a href="#backup">Backup and moving</a>
+<a href="#update">Update and remove</a>
+<a href="#check">Self-test and logs</a>
+<a href="#security">Security</a>
+<a class="other" href="index.html">Operator guide</a>
+</nav>
+<main>
+<section id="install">
+<h1>Install</h1>
+<ol>
+<li>Put all files named <code>ship-finder-…</code> in one folder. The <code>.exe</code> needs the <code>.bin</code> files beside it.</li>
+<li>Open the <code>.exe</code>. It asks for no administrator rights and installs for the current user only.</li>
+<li>The app opens in the browser. The first time it tests itself for a few minutes. Settings, Self-test then says Passed.</li>
+</ol>
+<p>Everything is inside: the models, the coastline, the map of fixed objects and all libraries. Nothing is downloaded.</p>
+<table>
+<tr><td>Windows</td><td>10 or 11, 64 bit, with Edge or Chrome</td></tr>
+<tr><td>Memory</td><td>16 GB</td></tr>
+<tr><td>Disk</td><td>8 GB for the standard version, about 6 GB more for the NVIDIA version, and room for images: 1 to 2 GB each if they are copied into the library</td></tr>
+</table>
+<p>The installer is not signed yet. Windows may say that it protected your PC. Compare the checksum first, then choose More info and Run anyway.</p>
+</section>
+<section id="carry">
+<h1>Carry it to a closed network</h1>
+<p>Take <code>checksums.txt</code> along with the installer files. After copying, compare each file in PowerShell:</p>
+<p><code>Get-FileHash .\ship-finder-* | Format-List Path, Hash</code></p>
+<p>Each value must be the same as in <code>checksums.txt</code>. Capital and small letters do not matter. If one differs, copy that file again.</p>
+<p><code>components.txt</code> in the program folder lists every library inside, with its version and licence. Your security office may ask for it.</p>
+<p>The program folder is <code>%LOCALAPPDATA%\Programs\Ship Finder</code> unless you chose another one.</p>
+</section>
+<section id="cards">
+<h1>Graphics cards</h1>
+<table>
+<tr><th>Computer</th><th>Version to install</th><th>Works on</th></tr>
+<tr><td>NVIDIA RTX, for example A4000 or 6000</td><td><code>nvidia</code></td><td>The card</td></tr>
+<tr><td>Intel graphics</td><td><code>standard</code></td><td>The Intel graphics, after a comparison with the processor at every start</td></tr>
+<tr><td>Any other</td><td><code>standard</code></td><td>The processor</td></tr>
+</table>
+<p>The <code>nvidia</code> version also works without a card. It needs an NVIDIA driver of version 528.33 or newer, but no CUDA installation. If the driver is too old, the app uses the processor.</p>
+<p>A whole Sentinel-2 image took 12 minutes on the Intel graphics of a laptop with a Core i7-1255U, and 25 minutes on its processor.</p>
+<p class="soft">The NVIDIA version has not been tried on an RTX A4000 or RTX 6000 yet. Run the self-test there first.</p>
+</section>
+<section id="internet">
+<h1>Internet</h1>
+<p>After installation the app is air-gapped: it contacts nothing outside the computer. The operator can switch the internet on in Settings, to search and download images.</p>
+<p>To take away that switch as well, add this at the end of Target in the properties of both shortcuts, on the desktop and in the Start menu:</p>
+<p><code>--air-gapped</code></p>
+<p>Settings then says Not in this installation.</p>
+<p>When it is on, the app contacts only these providers, over HTTPS: Microsoft Planetary Computer and its storage for Sentinel-1, Google Cloud Storage for Sentinel-2, and EOX, OpenStreetMap and OpenSeaMap for map pictures. It sends the area and the dates of a search, never images, ships or names.</p>
+</section>
+<section id="library">
+<h1>The library folder</h1>
+<p>Settings, Library shows the folder. It is <code>%LOCALAPPDATA%\ShipDetection</code>, unless the shortcut names another one with <code>--folder "D:\Ships"</code>.</p>
+<table>
+<tr><td><code>project.db</code></td><td>Images, ships and decisions</td></tr>
+<tr><td><code>output</code></td><td>The shapefiles</td></tr>
+<tr><td><code>images</code></td><td>Images that were copied in or downloaded</td></tr>
+<tr><td><code>cache</code></td><td>Pictures for the map. They are made again if they are missing at the start</td></tr>
+<tr><td><code>jobs</code></td><td>Progress of unfinished jobs</td></tr>
+<tr><td><code>app.log</code></td><td>Errors, at most 8 MB in four files</td></tr>
+</table>
+<p>Use a disk of the computer itself. The database is not safe on a network drive. One library is for one operator at a time.</p>
+<p>The coastline and the map of fixed objects are in <code>area</code> in the program folder. To replace them, close the app and copy the new package over them.</p>
+</section>
+<section id="backup">
+<h1>Backup and moving</h1>
+<p>Settings, Backup, Save writes the whole library to one file while the app goes on. With image files also packs the images themselves, which can take many gigabytes.</p>
+<p>To move to another computer:</p>
+<ol>
+<li>Save a backup with image files, and carry it over.</li>
+<li>Install the app there, and choose Settings, Backup, Restore.</li>
+<li>The app closes. Open it again, and the library is there.</li>
+</ol>
+<p>A restore never deletes the library that was there. It is kept in a folder named <code>before restore</code> with the date. Delete that folder when you no longer need it.</p>
+<p>Progress of unfinished jobs is not in a backup. Start those images again.</p>
+</section>
+<section id="update">
+<h1>Update and remove</h1>
+<p><b>Update.</b> Save a backup, close the app in Settings, and open the new installer. It takes the place of the old version. The library stays, and is brought up to date at the first start. An older version cannot open it after that, so keep the backup and the old installer until you have checked the new one.</p>
+<p><b>Remove.</b> Windows Settings, Apps, Ship Finder, Uninstall. The library with images, decisions and shapefiles stays. Delete its folder by hand if you want it gone too.</p>
+</section>
+<section id="check">
+<h1>Self-test and logs</h1>
+<p>Settings, Self-test, Run finds the ships in test images of all three satellites and compares them with the right answer. It takes a few minutes. Run it after a new driver, a new graphics card, or an update. The report is <code>selftest.txt</code> in the library folder.</p>
+<p>Save log writes a file with the errors, the self-test and how each job ended. It holds no images. The error log can hold paths of files.</p>
+<table>
+<tr><th>The report says</th><th>Do this</th></tr>
+<tr><td>A model file is missing or not the approved one</td><td>Install the app again. The files are compared with their checksums at each start of a job.</td></tr>
+<tr><td>Other ships than expected, on a graphics card</td><td>Install a newer driver and run it again.</td></tr>
+</table>
+</section>
+<section id="security">
+<h1>Security</h1>
+<ul>
+<li>The app listens only on this computer, at <code>127.0.0.1</code>, on a new port at each start. Other computers cannot reach it, and no firewall rule is needed.</li>
+<li>Each start makes a new secret, which the icon hands to the browser. Other web pages cannot use the app.</li>
+<li>There are no passwords. Whoever can sign in to the Windows account can use the library. Encrypt the disk if the images need it.</li>
+<li>Images and other files are read by a separate process. It refuses archives with unsafe names.</li>
+<li>Model files are loaded only if their checksum is the approved one.</li>
+</ul>
+<p>What has been checked, the known weaknesses in libraries and what is left to do are in <code>docs/security.md</code> of the source code. An audit by someone who did not write the app has not been done yet.</p>
+</section>
+</main>
+</body>
+</html>

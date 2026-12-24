@@ -63,6 +63,7 @@ foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.bin") {
 }
 Copy-Item "$repository\tools\test_kit\samples\sample-*.npz" "$app\models"
 Copy-Item "$Area\*" "$app\area" -Recurse
+Copy-Item "$repository\interface\public\guide" $app -Recurse
 Copy-Item "$repository\NOTICE", "$repository\installer\ship-finder.ico" $app
 
 Invoke-Checked $python -I "$PSScriptRoot\components.py" "$app\components.txt"

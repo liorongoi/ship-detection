@@ -51,7 +51,8 @@ label { display: flex; align-items: center; gap: .5rem }
 .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 
 nav { background: var(--sea); display: flex; flex-direction: column; gap: .3rem; padding: .6rem .4rem }
-nav button { background: none; color: #dfe8ef; display: grid; justify-items: center; gap: .15rem; padding: .5rem .1rem; font-size: .93rem }
+nav button, nav a { background: none; color: #dfe8ef; display: grid; justify-items: center; gap: .15rem; padding: .5rem .1rem; font-size: .93rem }
+nav a { font-weight: 600; text-decoration: none; border: 1px solid transparent; border-radius: .45rem } nav a:hover { border-color: var(--main) }
 nav button[aria-current=page] { background: var(--sand); color: #10213a }
 nav svg { width: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.8 }
 nav .aside { margin-top: auto; color: #c4d2e0; font-size: .93rem; line-height: 1.25; text-align: center; padding-bottom: .4rem }
@@ -150,7 +151,7 @@ dialog::backdrop { background: #0b1828b0 }
 /* Narrow windows, such as a chat pane or a phone. */
 @media (max-width: 819px) {
   .whole { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto }
-  nav { flex-direction: row; order: 2; padding: .25rem; gap: .1rem } nav button { flex: 1; padding: .25rem 0; font-size: .93rem } nav svg { width: 1.3rem }
+  nav { flex-direction: row; order: 2; padding: .25rem; gap: .1rem } nav button, nav a { flex: 1; padding: .25rem 0; font-size: .93rem } nav svg { width: 1.3rem }
   nav .aside { display: none }
   h1 { font-size: 1.9rem }
   .start { gap: .5rem; grid-template-columns: 1fr } .start button { padding: .5rem .8rem } .home header p { font-size: 1rem }

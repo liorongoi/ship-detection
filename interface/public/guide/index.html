@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ship Finder: operator guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<nav aria-label="Topics">
+<b>Operator guide</b>
+<a href="#start">In short</a>
+<a href="#add">Add images</a>
+<a href="#find">Find ships</a>
+<a href="#map">Read the map</a>
+<a href="#review">Review the ships</a>
+<a href="#ship">What is known of a ship</a>
+<a href="#correct">Correct and draw</a>
+<a href="#file">The shapefile</a>
+<a href="#columns">Its columns</a>
+<a href="#ais">Compare with AIS</a>
+<a href="#online">Search online</a>
+<a href="#limits">What can go unseen</a>
+<a href="#trouble">When something is wrong</a>
+<a class="other" href="admin.html">Administrator guide</a>
+</nav>
+<main>
+<section id="start">
+<h1>In short</h1>
+<ol>
+<li><b>Add images.</b> Press Add images on Home, or drop them in the window. The app recognises the satellite.</li>
+<li><b>Find ships.</b> On the Map screen, tick the images and press the button below the list.</li>
+<li><b>Review.</b> On the Review screen, press <kbd>A</kbd> to accept a ship and <kbd>D</kbd> to decline it.</li>
+<li><b>Take the shapefile.</b> It is made by itself, has the name of the image, and follows every decision within seconds. Click the image on the map to see where it is.</li>
+</ol>
+<p>You can close the browser window while a job runs. The work goes on, and the icon opens the window again. To end the app itself, use Settings, Close the app.</p>
+<p>Your own image files are never changed.</p>
+</section>
+<section id="add">
+<h1>Add images</h1>
+<table>
+<tr><th>Satellite</th><th>Product</th><th>As</th></tr>
+<tr><td>Sentinel-1</td><td>GRD, high resolution</td><td><code>.SAFE</code> folder or <code>.zip</code></td></tr>
+<tr><td>Sentinel-2</td><td>Level-1C</td><td><code>.SAFE</code> folder or <code>.zip</code></td></tr>
+<tr><td>Landsat 8 and 9</td><td>Level-1</td><td>folder or <code>.tar</code></td></tr>
+</table>
+<ul>
+<li>Choose a folder that holds several products to add them all.</li>
+<li>Chosen images stay where they are, unless you tick Copy chosen images into the library. Dropped images are always copied.</li>
+<li>If you moved an image, add it again from its new place. Its ships are kept.</li>
+<li><b>Sentinel-1 is better with an earlier image.</b> Add one of the same place and the same orbit direction, taken some weeks before. The app then tells platforms from ships. It finds the right one in the library by itself.</li>
+</ul>
+</section>
+<section id="find">
+<h1>Find ships</h1>
+<p>Tick images in the list on the Map screen and press Find ships. They wait in a queue and run one after another. To search only a part, press Draw area first: drag a rectangle, or click corner by corner and double-click to finish.</p>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Pause, Resume</td><td>Stops within a moment and goes on later from the same place, also after the computer was off.</td></tr>
+<tr><td>Stop</td><td>Ends the job. The ships found so far are shown and marked incomplete. No shapefile is made.</td></tr>
+<tr><td>Try again</td><td>After Stop it begins anew. After a failure it goes on where it was.</td></tr>
+<tr><td>Delete</td><td>Removes the job, its ships and its shapefile. The image stays.</td></tr>
+</table>
+<p>Running an image again keeps what you accepted, declined, changed or drew.</p>
+</section>
+<section id="map">
+<h1>Read the map</h1>
+<table>
+<tr><td>White square</td><td>A ship that waits for your decision</td></tr>
+<tr><td>Green circle</td><td>A ship that you accepted or changed</td></tr>
+<tr><td>Green diamond</td><td>A ship that you drew</td></tr>
+<tr><td>Red cross</td><td>A removed detection, for example on land. Switch these on under Layers</td></tr>
+<tr><td>Yellow triangle</td><td>A platform, turbine or other fixed object. Also under Layers</td></tr>
+<tr><td>Green dashes</td><td>The wake of a moving ship</td></tr>
+<tr><td>Blue, yellow or red arrow or dot</td><td>An AIS ship: matched or not expected, not detected, or a false position</td></tr>
+<tr><td>White stripes</td><td>Clouds hide the sea here</td></tr>
+</table>
+<p>Layers also sets how solid each layer is, the colours and the contrast of the image, and your own orthophotos, which you add in Settings. Measure gives the distance between two points.</p>
+</section>
+<section id="review">
+<h1>Review the ships</h1>
+<p>The Review screen shows every ship as a small picture, the most doubtful first. Choose above which ones: to review, accepted, declined, or removed by a filter; one image; moving or standing.</p>
+<table>
+<tr><td><kbd>A</kbd></td><td>Accept</td><td><kbd>D</kbd></td><td>Decline. The ship leaves the shapefile</td></tr>
+<tr><td><kbd>U</kbd></td><td>Undo</td><td><kbd>M</kbd></td><td>Show on the map</td></tr>
+<tr><td><kbd>Space</kbd></td><td>Tick, to decide for several at once</td><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Move</td></tr>
+</table>
+<p>On the map, <kbd>A</kbd>, <kbd>D</kbd> and <kbd>U</kbd> do the same, <kbd>N</kbd> goes to the next ship and <kbd>G</kbd> back to the gallery.</p>
+<p>Ships that you have not reviewed yet are in the shapefile too, with <code>unreviewed</code> in the column REVIEW.</p>
+<p>Too many false ships, or too few ships? Click the image on the map and move Lowest score. No new run is needed.</p>
+</section>
+<section id="ship">
+<h1>What is known of a ship</h1>
+<table>
+<tr><td>Confidence</td><td>Of 100 ships with this number in the test images, about so many were real. Above 60% it is right to within about 10 points. Below that, read it as doubtful.</td></tr>
+<tr><td>Length, width, type</td><td>Estimates. Landsat gives a length only for standing ships, and no width or type.</td></tr>
+<tr><td>Motion</td><td>Moving or standing. A wake proves that a ship moves. Without a visible wake, the app uses the movement between the colours of a Sentinel-2 image, or an estimate from the picture. If nothing shows movement, the ship counts as standing. Rest the pointer on the word to see the reason.</td></tr>
+<tr><td>Heading</td><td>For a standing ship the bow may be at the other end.</td></tr>
+<tr><td>Note</td><td>Warnings, such as near shore, in sun glint, or smaller than the ships in the tests. You can type your own words below.</td></tr>
+</table>
+<p>About two of three moving ships show no wake, so standing is less certain than moving.</p>
+</section>
+<section id="correct">
+<h1>Correct and draw</h1>
+<ul>
+<li><b>A ship was missed.</b> Click its image in the list, press Add ship, and drag along the ship from its stern to its bow. It is in the shapefile a moment later.</li>
+<li><b>The place, length or heading is wrong.</b> Click the ship, press Redraw, and drag along it.</li>
+<li><b>It is a platform, turbine, rock or buoy.</b> Click it and press Fixed object. From then on, detections there are left out in every image. No fixed object here takes it back.</li>
+<li><b>A filter removed a real ship.</b> Show Removed detections under Layers, or choose Removed by a filter on the Review screen. Click the ship and press Put back.</li>
+<li><b>The AIS match is wrong.</b> Click the ship and choose another AIS ship, or none.</li>
+</ul>
+<p>Every decision is logged with its time, and all of them are in a backup.</p>
+</section>
+<section id="file">
+<h1>The shapefile</h1>
+<p>Each finished image has one shapefile of points, named after the image, in the folder <code>output</code> of the library. The card of the image shows the whole path. Copy all five files together: <code>.shp .shx .dbf .prj .cpg</code>.</p>
+<ul>
+<li>Places are in WGS 84 degrees, and times in UTC.</li>
+<li>Declined ships are left out, and ships that you drew are added.</li>
+<li>If the file is open in another program, such as QGIS or ArcGIS, the app says so and writes it when you close it there.</li>
+<li>Your own changes in the file are lost with the next decision. Work on a copy.</li>
+</ul>
+<p>Settings, Outlines and wakes as shapefiles, adds two files for each image: <code>_outline</code> with the ships as rectangles, and <code>_wake</code> with the wakes as lines from the ship backwards.</p>
+</section>
+<section id="columns">
+<h1>The columns of the shapefile</h1>
+<div class="two">
+<div><b>DET_ID</b> number of the detection</div>
+<div><b>IMG_NAME</b> name of the image</div>
+<div><b>SATELLITE</b> S1, S2, L8 or L9</div>
+<div><b>TIME_UTC</b> when the image was taken</div>
+<div><b>LAT, LON</b> degrees</div>
+<div><b>SCORE</b> of the detector, 0 to 1</div>
+<div><b>CONFID</b> confidence, 0 to 1</div>
+<div><b>LENGTH_M, WIDTH_M</b> metres</div>
+<div><b>HEADING</b> degrees from north, clockwise</div>
+<div><b>SPEED_KN</b> knots</div>
+<div><b>SHIP_TYPE</b> for example cargo or tanker</div>
+<div><b>MOTION</b> moving or standing</div>
+<div><b>MOTION_BY</b> how that is known: wake, no_wake, no_search, bands, model, ais, operator</div>
+<div><b>WAKE</b> yes, no, or n/a</div>
+<div><b>SOURCE</b> auto, or manual if drawn</div>
+<div><b>REVIEW</b> unreviewed, accepted or edited</div>
+<div><b>AIS_STAT</b> matched, ambiguous, no_match, unreliable or no_coverage</div>
+<div><b>MMSI</b> number of the matched AIS ship</div>
+<div><b>AIS_DIST_M</b> metres to its AIS position</div>
+<div><b>FLAGS</b> warnings, such as near_shore</div>
+<div><b>ZONE</b> name of the sea area</div>
+<div><b>MODEL</b> detector and version</div>
+</div>
+<p class="soft">Numbers that are not known are −9999. Words that are not known are empty.</p>
+</section>
+<section id="ais">
+<h1>Compare with AIS</h1>
+<ol>
+<li>Settings, AIS, Add. Choose a CSV, shapefile, GeoPackage or GeoJSON of any supplier.</li>
+<li>The app suggests what each column means and shows the first ship. Check it, above all the time zone and the order of day and month.</li>
+<li>Each image is then compared with the positions around its moment. A position between two reports is calculated, and the shift of moving ships in radar images is taken into account.</li>
+</ol>
+<ul>
+<li><b>A match</b> gives the ship its MMSI, and its movement and speed come from AIS.</li>
+<li><b>No AIS ship here</b> may mean that a ship has its AIS off. It may also mean that your file does not cover it.</li>
+<li><b>AIS ships not detected</b> are counted on the card of the image. Show goes from one to the next, and Draw the ship adds it.</li>
+<li><b>False positions</b>, which are common in the Gulf and the eastern Mediterranean, are recognised when they jump, circle, lie on land or pile up in one point.</li>
+</ul>
+</section>
+<section id="online">
+<h1>Search online</h1>
+<p>Only on a computer with internet. Switch it on in Settings, Internet. On an air-gapped computer this stays off, and the app then contacts nothing outside.</p>
+<ol>
+<li>On the Map screen press Search online.</li>
+<li>Draw the area, or take it from a shapefile, GeoPackage, GeoJSON or KML.</li>
+<li>Choose the dates, the satellites and the most cloud, and press Search.</li>
+<li>Tick images and press Download. An interrupted download goes on where it stopped.</li>
+</ol>
+<p>Sentinel-1 and Sentinel-2 can be searched. No account is needed. Get Landsat images from USGS and add them as files.</p>
+<p>The map background can also show a satellite map or a street map, and Layers offers sea marks.</p>
+</section>
+<section id="limits">
+<h1>What can go unseen</h1>
+<ul>
+<li><b>Small boats.</b> Many are missed, above all in radar and Landsat images. Ships shorter than those in the tests carry a note.</li>
+<li><b>Clouds</b> hide ships in Sentinel-2 and Landsat images. The hidden part is striped on the map. Radar sees through clouds.</li>
+<li><b>Ships side by side</b> or at a quay may be counted as one, or not at all.</li>
+<li><b>Close to the coast</b>, breaking waves are removed. A small boat among them can be removed too. Look under Removed by a filter.</li>
+<li><b>Where another ship lay before</b>, a radar image can take a ship for a platform, because the earlier image also shows something there.</li>
+<li><b>New platforms</b> that are not on the map of fixed objects are reported as ships.</li>
+</ul>
+<p>No ship in the file does not prove that there was none. In marked test images the detectors found 78% (Landsat) to 95% (Sentinel-2) of the ships.</p>
+</section>
+<section id="trouble">
+<h1>When something is wrong</h1>
+<table>
+<tr><td>The page says that the app does not answer</td><td>Open the app again from its icon. Unfinished jobs are paused. Press Resume.</td></tr>
+<tr><td>An image is refused</td><td>The message says why. Most often it is the wrong product, such as Level-2A, or an incomplete copy.</td></tr>
+<tr><td>A job failed</td><td>Press Try again. If the message is about memory, close other programs first.</td></tr>
+<tr><td>The disk is almost full</td><td>Remove images that you no longer need. Images that were copied into the library take the most space.</td></tr>
+<tr><td>The shapefile is not renewed</td><td>Close it in the other program.</td></tr>
+<tr><td>Results look strange</td><td>Settings, Self-test, Run. It finds the ships in test images again and compares.</td></tr>
+</table>
+<p>For help, press Save log in Settings and send the file. It holds no images and no names of images from the jobs, but look through it before you take it out of a closed network.</p>
+</section>
+</main>
+</body>
+</html>

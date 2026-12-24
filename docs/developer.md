@@ -1,0 +1,60 @@
+# Developer guide
+
+`README.md` tells how to set up, run and test. This page tells how the parts fit together and how
+to make the usual changes. `docs/models.md` holds the measurements behind the numbers in the code,
+and `docs/security.md` the protections.
+
+## The parts
+
+| Part | Process | Task |
+|---|---|---|
+| `interface` | The browser | Shows and asks. It knows only the web API |
+| `service` | One, on 127.0.0.1 | Owns the database, the queue and the shapefiles. It never opens an image and never loads a model |
+| `worker` | One for each job, picture or check | Reads images, runs the networks, writes a result file. It never opens the database |
+| `contracts` | None | What the others share: the API records, `schema.sql`, the detector description |
+
+A crash of a worker costs one group of tiles. A crash of the service leaves a complete database,
+and the worker notices that its input closed, saves and ends.
+
+## The way of an image
+
+1. `library.py` asks a worker to recognise it (`products.py`) and to make its map pictures.
+2. `jobs.py` writes `order.json` in a job folder and starts a worker. `worker/job.py` plans tiles,
+   leaves out land and cloud, runs the detector, and adds each group of tiles to `tiles.jsonl`.
+3. The worker then marks surf (`surf.py`), glint and dust (`sea.py`), and adds length, course,
+   movement and wakes (`attributes.py`, `bands.py`, `trails.py`, `wakes.py`). It writes
+   `result.json`.
+4. `jobs.py` stores the ships, with a reason for each one that a filter removed. Nothing is
+   thrown away, so the operator can put it back.
+5. `matcher.py` compares with AIS, and `shapefiles.py` writes the shapefile from the database.
+
+The database counts changes that a shapefile does not have yet (`shapefile_due`), so none is lost.
+
+## Usual changes
+
+- **A field in the API:** change `contracts/shipdet_contracts/api.py`, run
+  `python tools/write_openapi.py`, then `npm run types` in `interface`.
+- **A column or table:** change `schema.sql`, raise its `user_version` and `VERSION` in `store.py`,
+  and add a step to `STEPS` that brings an older library up to date. Add a new table to `TABLES`
+  in `backup.py`.
+- **A new version of a detector:** convert the weights with `worker/shipdet_worker/convert.py`, put
+  the checksum in `descriptions.py`, run `tools/make_fast_models.py --networks`, make new self-test
+  samples with `tools/make_sample.py`, and measure score limits and confidence again.
+- **Another satellite:** add it to `Satellite`, recognise its products in `products.py`, read its
+  bands in `scenes.py`, and describe its detector in `descriptions.py` and `detectors.py`.
+- **A newer library:** the command is in `installer/build.ps1`. Every build stops if a library has
+  a known weakness.
+
+## Rules
+
+- Only `internet.py` may contact anything outside.
+- No screen may scroll. `interface/tests` checks each one from 1024 by 600 to 4K.
+- Messages say what happened and what to do, in plain words.
+- Any number in a filter or detector needs a measurement in `docs/models.md`.
+
+## A release
+
+Raise the version in `pyproject.toml`, and push a commit with `[installer]` in its message.
+GitHub then builds the installer, installs it without a network, finds the ships of a test image
+with it, and keeps it as an artifact with `checksums.txt`. For the NVIDIA version run
+`installer/build.ps1 -Gpu` on a Windows computer with internet.

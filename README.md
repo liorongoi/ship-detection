@@ -10,7 +10,7 @@ an internet connection, with or without an NVIDIA graphics card.
 | `worker` | Reads images and runs the models, in its own process |
 | `interface` | The browser interface. `mockup` is the clickable sketch it began as |
 | `installer` | The offline installer (phase 7) |
-| `tests`, `tools`, `docs` | Automatic tests, developer tools, and notes on the models |
+| `tests`, `tools`, `docs` | Automatic tests, developer tools, and the developer guide (`docs/developer.md`) |
 
 ## Setting up for development
 

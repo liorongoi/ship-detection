@@ -36,6 +36,7 @@ Type: filesandordirs; Name: "{app}\python"
 
 [Icons]
 Name: "{autoprograms}\Ship Finder"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\ship-finder.ico"
+Name: "{autoprograms}\Ship Finder guide"; Filename: "{app}\guide\index.html"
 Name: "{autodesktop}\Ship Finder"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\ship-finder.ico"
 
 [Run]

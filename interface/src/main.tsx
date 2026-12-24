@@ -95,6 +95,9 @@ function Whole() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
             </button>
           ))}
+          <a href="/guide/index.html" target="_blank" rel="noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.4v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" /></svg>Guide
+          </a>
           {live.now.making_pictures > 0 && <span className="aside">Making {live.now.making_pictures} map {live.now.making_pictures === 1 ? 'picture' : 'pictures'}</span>}
         </nav>
         <main>

@@ -1,0 +1,29 @@
+/* One topic at a time, each made to fit the window without scrolling. Needs no script. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #0c1b2e); --field: light-dark(#eef1f2, #1a3250);
+  --ink: light-dark(#10213a, #f2f5f7); --soft: light-dark(#4c5b70, #aebccc);
+  --line: light-dark(#cfd7dc, #2b4565); --main: light-dark(#0b6463, #7fd6c8);
+  font-size: clamp(13px, .5vw + 1.15vh + 1.5px, 30px);
+}
+* { box-sizing: border-box }
+html, body { height: 100%; margin: 0; overflow: hidden }
+body { display: grid; grid-template-columns: 15rem 1fr; background: var(--page); color: var(--ink); font: 1rem/1.42 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif }
+nav { background: #172a45; padding: 1rem .7rem; display: flex; flex-direction: column; gap: .1rem }
+nav b { color: #fff; font-size: 1.15rem; padding: 0 .6rem .6rem }
+nav a { color: #dfe8ef; text-decoration: none; padding: .27rem .6rem; border-radius: .4rem }
+nav a:hover { background: #2b4565 }
+nav a.other { margin-top: auto; color: #f4c59d }
+main { position: relative }
+section { position: absolute; inset: 0; padding: 1.6rem 2.4rem; display: none; background: var(--page); max-width: 64rem }
+section:target, body:not(:has(section:target)) section:first-child { display: block }
+h1 { font-size: 1.8rem; line-height: 1.15; margin: 0 0 .7rem }
+p, ul, ol, table, dl { margin: 0 0 .7rem }
+ul, ol { padding-inline-start: 1.3rem } li { margin-bottom: .2rem }
+a { color: var(--main) }
+:focus-visible { outline: 3px solid #f4c59d; outline-offset: 1px }
+table { border-collapse: collapse; width: 100% }
+td, th { text-align: start; vertical-align: top; padding: .22rem .9rem .22rem 0; border-bottom: 1px solid var(--line) }
+.two { columns: 2; column-gap: 2.4rem } .two div { break-inside: avoid; padding: .16rem 0; border-bottom: 1px solid var(--line) }
+code, kbd { font: .93em Consolas, monospace; background: var(--field); border-radius: .25rem; padding: .05rem .3rem }
+.soft { color: var(--soft) }
