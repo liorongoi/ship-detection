@@ -103,6 +103,43 @@ The limit of 0.9 was chosen on these same areas. Split into 150 and 250 areas, i
 choice in both parts. Ai2 has since replaced this second look with a model built on OlmoEarth,
 which has not been tried here.
 
+## Sentinel-2 marks
+
+152 areas of about 8 by 8 km from around the world, set aside by Ai2 for checking, with 486
+marked ships in them. A detection within 100 m of a marked ship is right.
+
+| Only scores above | Marked ships found | Detections that are marked ships |
+|---|---|---|
+| 0.7 | 97 % | 68 % |
+| **0.8, as in this app** | 95 % | 74 % |
+| 0.9 | 92 % | 83 % |
+| 0.95 | 86 % | 89 % |
+
+The limit stays low because a false ship is declined with one key, while a missed ship is not
+seen at all. The operator can raise it for each image.
+
+## Confidence
+
+The detectors' scores are not chances: at a score of 0.9, only about one Sentinel-2 detection in
+three is a marked ship. The app therefore shows a confidence, which is meant to be read as "of 100
+ships with this number, about so many are ships". It is a smooth curve through the score with two
+numbers for each detector, fitted on the marked areas above, for scores above 0.3.
+
+The check: the curve was fitted on four fifths of the areas and tried on the rest, five times.
+Each cell holds the mean confidence and the share that really were marked ships.
+
+| | below 20 % | 20 to 40 % | 40 to 60 % | 60 to 80 % | above 80 % |
+|---|---|---|---|---|---|
+| Sentinel-2, 982 detections | 5 / 7 | 29 / 27 | 50 / 48 | 71 / 61 | 95 / 96 |
+| Sentinel-1 with an earlier image, 417 | 14 / 25 | 32 / 38 | 50 / 60 | 71 / 70 | 89 / 85 |
+| Sentinel-1 without, 571 | 9 / 72 | 30 / 43 | 51 / 37 | 72 / 64 | 84 / 89 |
+| Landsat, 1693 | 14 / 21 | 28 / 21 | 52 / 49 | 71 / 67 | 88 / 90 |
+
+So a confidence above 60 % is right to within about 10 points. Lower numbers only say "doubtful",
+above all for Sentinel-1 without an earlier image. The marks are not complete, and the detectors
+may have been trained on some of these images. The areas also hold more ships and more coast than
+an average image, and with fewer ships around, a doubtful detection is less often right.
+
 ## Sentinel-1 positions near mountains
 
 The map points inside a Sentinel-1 product lie on the terrain, about 20 km apart. The published

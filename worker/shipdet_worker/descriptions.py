@@ -52,7 +52,7 @@ SENTINEL_2 = DetectorDescription(
     overlap=64,
     score_cutoff=0.8,
     smallest_ship_m=15,
-    confidence=Confidence(1.181, -3.329),
+    confidence=Confidence(1.27, -3.662),
     weights=(
         WeightsFile(
             "skylight-s2.safetensors",
