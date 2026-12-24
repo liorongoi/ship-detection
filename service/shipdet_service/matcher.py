@@ -13,6 +13,7 @@ from pathlib import Path
 from shipdet_contracts.api import AisCandidate, AisChoice
 from shipdet_worker.area import inside
 from shipdet_worker.land import LandMap
+from shipdet_worker.radar import Radar
 
 from .jobs import JobProblem, now
 from .matching import (
@@ -22,7 +23,6 @@ from .matching import (
     Answer,
     Around,
     Found,
-    Radar,
     Report,
     match,
     ships_at_image,

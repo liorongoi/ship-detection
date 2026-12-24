@@ -7,10 +7,11 @@ from shipdet_contracts.api import AisChoice, AisColumns, AisImport, Decisions
 from shipdet_service.ais import Ais, Clock
 from shipdet_service.jobs import JobProblem
 from shipdet_service.matcher import Matcher
-from shipdet_service.matching import Found, Radar, Report, at_moment, match, move, ships_at_image
+from shipdet_service.matching import Found, Report, at_moment, match, move, ships_at_image
 from shipdet_service.shapefiles import WGS84, ShapefileWriter
 from shipdet_service.ships import Ships
 from shipdet_service.store import Store
+from shipdet_worker.radar import Radar
 
 MOMENT = datetime(2026, 12, 18, 7, 2, 24, tzinfo=UTC)
 RING = [[56, 25], [57, 25], [57, 26], [56, 26], [56, 25]]

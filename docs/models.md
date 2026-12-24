@@ -138,9 +138,42 @@ agree without knowing of each other, for example 252 degrees and 10.9 knots agai
 Large anchored ships off Fujairah measured 0.4 to 2.1 knots, with one exception at 5.9 whose colours
 disagreed. Where the measurement is unclear like this one, the network decides; it gave 0.3 knots.
 
+The colours fail for large ships at anchor, whose hull and bridge differ in colour. In four newer
+images off Fujairah and Israel, 41 ships over 60 m seemed to move by their colours. The network
+gave 35 of them less than 1 knot, and nearly all of these lay at anchor; it gave the other six 3
+knots or more. So a ship over 60 m to which the network gives less than 1 knot stands, whatever its
+colours say.
+
 High things seem to move as well, because the satellite sees them from another angle a moment later.
 Small clouds near 1.5 km all measured 20 to 34 knots along the track of the satellite. A detection that
 does the same is marked `high_object`.
+
+## Wakes in Sentinel-2 images
+
+No trained network is used. `wakes.py` compares the brightness on lines behind the ship with the sea
+on both sides. The limits were set on 275 ships off Fujairah and Israel. Of the 70 that move, about a
+third show a wake that is long and clear enough, and 96 of 100 such wakes lie behind the ship and
+not ahead of it. The same search around ships that stand finds a line for one in ten, mostly clouds
+and other ships. So a wake is only looked for behind ships that already count as moving, where it
+confirms the movement, and never makes a standing ship a moving one.
+
+## Wakes in Sentinel-1 images
+
+A radar image draws a moving ship beside the start of its wake, by its speed towards the radar times
+the distance to the satellite over the satellite's speed, up to about 600 m. The search uses this:
+from the speed and heading that the network gives, it knows where the wake must begin and where it
+must lead. Checked on the Gulf of Oman image of 2024-11-24, with 86 moving ships:
+
+| Where the same search looked | Wakes found |
+|---|---|
+| Behind the ship | 29 |
+| Ahead of the ship | 2, both dark streaks of oil |
+| In open sea beside the ship | 0 |
+
+Nearly all of the 29 are plain to see, with the gap on the side that the course asks for. Of those
+seen without this knowledge, about half already lay behind the ship, where chance would give 8 in 100;
+so the headings from the network are right most of the time too. Two thirds of moving ships show no
+wake. Such a ship still counts as moving if the network gives it 3 knots or more.
 
 ## Shore waves
 

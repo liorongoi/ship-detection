@@ -1,4 +1,4 @@
-"""Looks for the wake behind a moving ship in an optical image (WAK-2, WAK-3).
+"""Looks for the wake behind a moving ship (WAK-2 to WAK-6, WAK-9).
 
 A line search in the manner of a Radon transform. Behind the ship, the brightness on a line is
 compared with that of the sea on both sides, piece by piece. A wake is brighter over its whole
@@ -7,6 +7,11 @@ other ships make straight lines too.
 
 Checked on 275 ships off Fujairah and Israel: of 70 that move, a third show a wake that is long
 and clear enough, and 96 of 100 such wakes lie behind the ship.
+
+In a radar image the wake is a dark line, a bright one or both, and the ship is not at its tip: it
+is drawn ahead or behind along the flight path, by as much as its speed towards the radar says.
+Checked on the Gulf of Oman: of 86 ships that move, a third show a wake, against 2 in the opposite
+direction and none beside the ships.
 """
 
 from __future__ import annotations
@@ -27,6 +32,28 @@ STEADY = 0.8  # least share of the pieces that show it
 
 
 @dataclass(frozen=True)
+class Reach:
+    """Where to look for a line, in metres."""
+
+    start_m: float
+    length_m: float
+    piece_m: float
+    beside_m: tuple[float, float]  # from the line to the sea it is compared with
+    half_m: float  # of the width of the line
+    step: float  # along the line, in pixels
+
+
+RADAR_SIDE = 540
+# The first metres are left out: the bright cross of a large ship lies there.
+RADAR = Reach(300, 2000, 200, (80, 145), 20, 2)
+RADAR_PIECES = 4
+RADAR_DARK, RADAR_BRIGHT = 1.5, 2.0
+RADAR_CLEAR = 2.0  # and at least so many times the unevenness of the sea
+CROSS_DEG = 4
+RADAR_SLACK_M, RADAR_STEP_M = 60, 40
+
+
+@dataclass(frozen=True)
 class Wake:
     """From the stern to where it is lost, in pixels: column, row, column, row."""
 
@@ -37,13 +64,14 @@ class Wake:
 def find_wake(
     pixels: NDArray, column: float, row: float, pixel_m: float, length_m: float, heading: float
 ) -> Wake | None:
-    """`pixels` is one picture of the ship and the sea around it."""
-    level = np.median(pixels)
-    uneven = 1.4826 * np.median(abs(pixels - level))
+    """`pixels` is one picture of the ship and the sea around it. Land must be not a number."""
+    level = np.nanmedian(pixels)
+    uneven = 1.4826 * np.nanmedian(abs(pixels - level))
     pixels = np.minimum(pixels, level + 12 * uneven)  # so that a ship on the line does not win
     stern = 0.6 * length_m + 30
     turns = np.arange(0, 360.0)
-    contrast = _contrast(pixels, column, row, pixel_m, stern, turns)
+    reach = Reach(stern, REACH_M, PIECE_M, BESIDE_M, pixel_m / 2, 0.5)
+    contrast = _contrast(pixels, column, row, pixel_m, turns, reach)
     usual = np.nanmedian(contrast)
     contrast = contrast / (1.4826 * np.nanmedian(abs(contrast - usual)) + 1e-6)
     best, answer = CLEAR, None
@@ -65,18 +93,82 @@ def find_wake(
     return Wake(line, round(float(1 - np.exp(-best / CLEAR)), 2))
 
 
+def find_radar_wake(
+    pixels: NDArray,
+    column: float,
+    row: float,
+    pixel_m: float,
+    heading: float,
+    gap: tuple[float, float],
+    track: float,
+    both: bool = False,
+) -> Wake | None:
+    """`gap` is how far, in metres to the east and north, the wake begins from the ship.
+    `track` is the direction of flight. A large ship has a bright cross along and across it.
+
+    Land must be not a number. With `both`, a dark and a bright line must be there (WAK-9).
+    """
+    sea = _smooth(pixels)
+    size = float(np.hypot(*gap))
+    slack = RADAR_SLACK_M + 0.3 * size
+    towards = (gap[0] / size, gap[1] / size) if size else (0.0, 1.0)
+    turns = np.arange(0, 360, 2.0)
+    aft = abs((turns - heading) % 360 - 180) <= WAVERS_DEG
+    cross = abs((turns - track + 45) % 90 - 45) <= CROSS_DEG
+    found = {}
+    for shift in np.arange(-slack, slack + 1, RADAR_STEP_M):
+        x = column + (gap[0] + shift * towards[0]) / pixel_m
+        y = row - (gap[1] + shift * towards[1]) / pixel_m
+        contrast = _contrast(sea, x, y, pixel_m, turns, RADAR)
+        value = contrast[:, :RADAR_PIECES].mean(axis=1) * np.sqrt(RADAR_PIECES)
+        if np.isnan(value).mean() > 0.5:
+            continue
+        uneven = 1.4826 * np.nanmedian(abs(value - np.nanmedian(value)))
+        for sign, least in ((-1, RADAR_DARK), (1, RADAR_BRIGHT)):
+            clear = np.where(aft & ~(cross & (sign > 0)), sign * value, np.nan) / max(
+                least, RADAR_CLEAR * uneven
+            )
+            if np.isnan(clear).all():
+                continue
+            turn = int(np.nanargmax(clear))
+            if clear[turn] > max(1.0, found.get(sign, (0,))[0]):
+                found[sign] = (float(clear[turn]), x, y, turn, sign * contrast[turn])
+    if not found or (both and len(found) < 2):
+        return None
+    clear, x, y, turn, pieces = max(found.values(), key=lambda f: f[0])
+    count = RADAR_PIECES
+    while count < len(pieces) and pieces[count] > pieces[:RADAR_PIECES].mean() / 2:
+        count += 1
+    way = np.sin(np.radians(turns[turn])) / pixel_m, -np.cos(np.radians(turns[turn])) / pixel_m
+    end = RADAR.start_m + count * RADAR.piece_m
+    line = tuple(float(v) for r in (0, end) for v in (x + r * way[0], y + r * way[1]))
+    return Wake(line, round(float(1 - np.exp(-1.2 * clear)), 2))
+
+
+def _smooth(pixels: NDArray) -> NDArray:
+    """Radar brightness on an even scale, with less grain, and no ship that outshines the sea."""
+    with np.errstate(divide="ignore"):
+        levels = np.where(pixels > 0, np.log(pixels), np.nan)
+    usual = np.nanmedian(levels)
+    levels = (levels - usual) / (1.4826 * np.nanmedian(abs(levels - usual)) + 1e-6)
+    wide = np.pad(np.clip(levels, -3, 2), 1, mode="edge")
+    rows, columns = pixels.shape
+    return sum(wide[y : y + rows, x : x + columns] for y in range(3) for x in range(3)) / 9
+
+
 def _contrast(
-    pixels: NDArray, column: float, row: float, pixel_m: float, start: float, turns: NDArray
+    pixels: NDArray, column: float, row: float, pixel_m: float, turns: NDArray, reach: Reach
 ) -> NDArray:
     """How much brighter each piece of each line is than the sea on both sides."""
-    along = np.arange(start, start + REACH_M, pixel_m / 2)
-    side = np.arange(*BESIDE_M, pixel_m)
-    beside = np.concatenate([-side, [-pixel_m / 2, 0, pixel_m / 2], side])
+    along = np.arange(reach.start_m, reach.start_m + reach.length_m, reach.step * pixel_m)
+    side = np.arange(*reach.beside_m, pixel_m)
+    middle = np.arange(-1, 2) * reach.half_m
+    beside = np.concatenate([-side, middle, side])
     sin, cos = np.sin(np.radians(turns)), np.cos(np.radians(turns))
     east = np.multiply.outer(sin, along)[..., None] + np.multiply.outer(cos, beside)[:, None]
     north = np.multiply.outer(cos, along)[..., None] - np.multiply.outer(sin, beside)[:, None]
     seen = _between(pixels, row - 0.5 - north / pixel_m, column - 0.5 + east / pixel_m)
-    count = REACH_M // PIECE_M
+    count = int(reach.length_m // reach.piece_m)
     steps = len(along) // count
     seen = seen[:, : count * steps].reshape(len(turns), count, steps, -1)
     left, right = seen[..., : len(side)], seen[..., -len(side) :]

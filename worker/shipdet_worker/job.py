@@ -356,7 +356,8 @@ def _describe(
     worth = _in_file_order(ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE)
     places = [(ship["column"], ship["row"]) for ship in worth]
     done = 0
-    for records in describe_ships(scene, product, Path(order.models), device, places):
+    land = LandMap(Path(order.land)) if order.land else None
+    for records in describe_ships(scene, product, Path(order.models), device, places, land):
         for ship, record in zip(worth[done:], records, strict=False):
             flags = ship.get("flags", []) + record.get("flags", [])
             ship |= record | ({"flags": flags} if flags else {})
