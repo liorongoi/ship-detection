@@ -220,8 +220,9 @@ def _batch_size(device: torch.device) -> int:
     if device.type == "cpu":
         return 2
     free, _ = torch.cuda.mem_get_info(device)
-    # About 1 GB for each pair of radar tiles; halved during the job if that is too much.
-    return max(2, min(8, int(free / 1e9) - 2))
+    # On an RTX 4000 Ada more than 4 at once were slower. They take 1.3 GB at most, and the
+    # group is halved during the job if that is too much.
+    return 4 if free >= 4e9 else 2
 
 
 def run_job(

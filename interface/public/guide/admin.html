@@ -56,7 +56,8 @@
 <p>Settings, Processor tells whether the card is used, and why not. There you can also leave a part of the processor to other programs.</p>
 <p>The <code>nvidia</code> version also works without a card. It needs an NVIDIA driver of version 528.33 or newer, but no CUDA installation. If the driver is too old, the app uses the processor.</p>
 <p>A whole Sentinel-2 image took 12 minutes on the Intel graphics of a laptop with a Core i7-1255U, and 25 minutes on its processor.</p>
-<p class="soft">The NVIDIA version has not been tried on an RTX A4000 or RTX 6000 yet. Run the self-test there first.</p>
+<p>On an NVIDIA RTX 4000 Ada the self-test passed. By its estimate, the detection in a whole image takes 2.2 minutes for Sentinel-1, 0.4 for Sentinel-2 and 0.7 for Landsat. Opening and reading the image comes on top. The card needs less than 2 GB of its memory.</p>
+<p class="soft">Other cards have not been tried yet. Run the self-test there first.</p>
 </section>
 <section id="internet">
 <h1>Internet</h1>
