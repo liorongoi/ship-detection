@@ -146,6 +146,9 @@ STILL_BELOW_KN = 1.0
 # A cloud or an aircraft seems to fly along the track of the satellite, because it is high.
 HIGH_ABOVE_KN = 18
 TRACK_DEG, TRACK_WIDTH_DEG = 8, 15
+# How far apart the two estimates of the speed may be, in knots and as a share.
+APART_KN, APART = 4, 0.4
+FASTEST_KN = 45
 BATCH = 8
 
 
@@ -172,9 +175,15 @@ def describe_ships(
         crops = torch.stack([describer.crop(scene, *place) for place in some])
         records = []
         for about, place in zip(describer.describe(crops), some, strict=True):
-            record = _record(about, movement(scene, strips, *place) if strips else None)
+            shift = movement(scene, strips, *place) if strips else None
+            record = _record(about, shift)
             if record["motion"] == "moving":
                 trails.follow(record, *place)
+                if strips:
+                    _check(record, _agree(about, shift))
+            elif shift and _clear(shift) and trails.boat(shift.heading_deg, *place, record):
+                # The network took the wake for a part of the ship.
+                record |= _sails(shift) | {"motion_by": "wake", "length": None, "width": None}
             elif strips and record["length"] < LARGE_M:
                 # The colours call some boats steady that have a plain wake.
                 seen = trails.measure(*place)
@@ -183,6 +192,33 @@ def describe_ships(
                     record["speed"] = None
             records.append(record)
         yield records
+
+
+def _clear(shift: Movement) -> bool:
+    enough = max(SHIFTING_ABOVE_KN, CLEAR_ABOVE * shift.error_m)
+    return shift.speed_kn >= enough
+
+
+def _sails(shift: Movement) -> dict:
+    heading = round(shift.heading_deg) % 360
+    return {"motion": "moving", "speed": round(shift.speed_kn, 1), "heading": heading}
+
+
+def _agree(about: Description, shift: Movement | None) -> bool:
+    """Whether the colours and the network, which know nothing of each other, say the same."""
+    if shift is None:
+        return False
+    return abs(shift.speed_kn - about.speed_kn) <= max(APART_KN, APART * shift.speed_kn)
+
+
+def _check(record: dict, agreed: bool) -> None:
+    """Keeps a speed only if a second sign confirms it: the other estimate, or a wake."""
+    if "wake" in record:  # a cloud leaves none
+        record["flags"] = [f for f in record.get("flags", []) if f != "high_object"]
+    elif not agreed:
+        record["speed"] = None
+    if (record["speed"] or 0) > FASTEST_KN:
+        record["speed"] = None
 
 
 def _record(about: Description, shift: Movement | None) -> dict:
@@ -198,11 +234,9 @@ def _record(about: Description, shift: Movement | None) -> dict:
         found["type"] = about.ship_type
     if shift is None:
         return found
-    clear = shift.speed_kn >= CLEAR_ABOVE * shift.error_m
     anchored = about.length_m > LARGE_M and about.speed_kn < STILL_BELOW_KN
-    if clear and shift.speed_kn >= SHIFTING_ABOVE_KN and not anchored:
-        found |= {"motion": "moving", "motion_by": "bands", "speed": round(shift.speed_kn, 1)}
-        found["heading"] = round(shift.heading_deg) % 360
+    if _clear(shift) and not anchored:
+        found |= _sails(shift) | {"motion_by": "bands"}
         off = abs((shift.heading_deg - TRACK_DEG + 90) % 180 - 90)
         if shift.speed_kn > HIGH_ABOVE_KN and off <= TRACK_WIDTH_DEG:
             found["flags"] = ["high_object"]

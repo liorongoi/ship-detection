@@ -32,6 +32,7 @@ KNOTS = 1.9438
 SIDE = 64  # pixels of the square around the ship
 NEAR = 4  # pixels from the detection to the brightest part of the ship
 EDGE = 0.3  # of the brightest part: where the ship ends
+LONGEST_M = 500  # what is longer is a ship joined to a cloud or to another ship
 STEPS = (0.5, 0.2, 0.08, 0.03)  # pixels, a search that becomes finer
 STRIPS_SIDE = 1830  # pixels of 60 m, fine enough for the strips
 
@@ -126,7 +127,11 @@ def _shift(mover: _Mover, picture: NDArray) -> tuple[float, float]:
 
 
 def movement(scene: Scene, strips: Strips, column: float, row: float) -> Movement | None:
-    """None where the ship is too faint, or the order of the colours is not known."""
+    """None if the ship is too faint or touches a cloud, or the order of the colours is not known.
+
+    The colours of a cloud lie far apart, because it is high. A ship that touches one would seem
+    to sail at 20 knots or more.
+    """
     order = strips.order(column, row)
     if order == 0:
         return None
@@ -143,7 +148,11 @@ def movement(scene: Scene, strips: Strips, column: float, row: float) -> Movemen
             return None
         layers.append(np.clip(layer / top, 0, None))
     mean = np.mean(layers, axis=0)
-    ship = _wider(_wider(_outline(mean)))
+    ship = _outline(mean)
+    rows, columns = np.nonzero(ship)
+    if math.hypot(np.ptp(rows), np.ptp(columns)) * scene.transform.a > LONGEST_M:
+        return None
+    ship = _wider(_wider(ship))
     mover = _Mover(mean * ship)
     places = np.array([_shift(mover, layer * ship) for layer in layers])
     seconds = np.array(list(SECONDS.values()))

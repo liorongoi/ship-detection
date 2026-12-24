@@ -18,11 +18,12 @@ from .radar import Radar
 from .scenes import Scene, footprint
 from .surf import Shore, line_at, shore_near
 from .tiling import Tile
-from .wakes import RADAR_SIDE, SIDE_PIXELS, Wake, find_radar_wake, find_wake
+from .wakes import RADAR_SIDE, SIDE_PIXELS, Wake, find_radar_wake, find_tail, find_wake
 
 Place = tuple[float, float]  # column and row
 NEAR_SHORE_M, BESIDE_BEACH_DEG = 1000, 20  # WAK-9
 LONGEST_M, UNKNOWN_M = 450, 150
+BOAT_WAKE_M = 120
 
 
 class Trails:
@@ -43,7 +44,9 @@ class Trails:
             return
         pixels, corner, place, shore = self._picture(column, row, SIDE_PIXELS)
         if not _along(shore, heading):  # there it is most likely surf (WAK-9)
-            self._keep(record, find_wake(pixels, *place, self.pixel_m, length, heading), corner)
+            wake = find_wake(pixels, *place, self.pixel_m, length, heading)
+            wake = wake or find_tail(pixels, *place, heading)
+            self._keep(record, wake, corner)
 
     def measure(self, column: float, row: float) -> dict:
         """What the shape and the wake tell where nothing else is known (WAK-6).
@@ -69,6 +72,15 @@ class Trails:
                 record |= {"motion": "moving", "length": None, "heading": round(way) % 360}
                 self._keep(record, wake, corner)
         return record
+
+    def boat(self, heading: float, column: float, row: float, record: dict) -> bool:
+        """Whether this is a boat with a wake, and not the hull of a large ship."""
+        pixels, corner, place, shore = self._picture(column, row, SIDE_PIXELS)
+        wake = None if _along(shore, heading) else find_tail(pixels, *place, heading)
+        if wake is None or math.dist(wake.line[:2], wake.line[2:]) * self.pixel_m < BOAT_WAKE_M:
+            return False
+        self._keep(record, wake, corner)
+        return True
 
     def _follow_radar(self, record: dict, column: float, row: float) -> None:
         pixels, corner, place, shore = self._picture(column, row, RADAR_SIDE)

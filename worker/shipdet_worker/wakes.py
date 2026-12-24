@@ -32,6 +32,11 @@ VISIBLE = 0.02  # brighter than the sea, at the stern
 FADES = 0.8  # a wake is strongest at the stern, and a cloud often is not
 STEADY = 0.8  # least share of the pieces that show it
 
+# The short wake of a boat, in pixels: how far to look, how much further than the bow it must
+# reach, how far the bow may reach, and the most brightness halfway along it.
+TAIL_BEFORE, TAIL_BEHIND = 6, 31
+TAIL_LONGER, TAIL_BOW, TAIL_FADES = 3, 4.5, 0.5
+
 
 @dataclass(frozen=True)
 class Reach:
@@ -96,6 +101,54 @@ def find_wake(
     end = stern + count * PIECE_M
     line = tuple(float(v) for r in (stern, end) for v in (column + r * way[0], row + r * way[1]))
     return Wake(line, round(float(1 - np.exp(-best / CLEAR)), 2))
+
+
+def find_tail(pixels: NDArray, column: float, row: float, heading: float) -> Wake | None:
+    """The short wake of a small boat, which fades within a few pixels of it.
+
+    `find_wake` needs 150 m of wake behind the stern. This one follows the brightness from the
+    brightest pixel in both directions. A boat that sails has a tail that grows faint; a hull ends
+    as sharply at the stern as at the bow.
+    """
+    x, y = int(column), int(row)
+    near = pixels[max(0, y - 3) : y + 4, max(0, x - 3) : x + 4]
+    if near.shape != (7, 7) or np.isnan(near).any():
+        return None
+    down, right = np.unravel_index(near.argmax(), near.shape)
+    x, y = x - 3 + int(right), y - 3 + int(down)
+    level = np.nanmedian(pixels)
+    uneven = 1.4826 * np.nanmedian(abs(pixels - level))
+    along = np.arange(-TAIL_BEFORE, TAIL_BEHIND, 0.5)
+    middle = int(2 * TAIL_BEFORE)
+    beside = np.array([-7, -6, -5, -4, -2, -1, -0.5, 0, 0.5, 1, 2, 4, 5, 6, 7])
+    best, answer = TAIL_LONGER, None
+    for off in range(-WAVERS_DEG - 4, WAVERS_DEG + 5, 2):
+        turn = np.radians(heading + 180 + off)
+        way = float(np.sin(turn)), float(-np.cos(turn))
+        seen = _between(
+            pixels,
+            y + along * way[1] + beside[:, None] * way[0],
+            x + along * way[0] - beside[:, None] * way[1],
+        )
+        if np.isnan(seen[:, middle]).any():
+            continue
+        sea = np.median(np.concatenate([seen[:4], seen[-4:]]), axis=0)
+        contrast = seen[6:9].mean(axis=0) - sea
+        widest = seen[4:11].max(axis=0) - sea  # the line may leave a long hull at its side
+        peak = contrast[middle]
+        ends = ~(contrast > max(4 * uneven, VISIBLE * level, 0.04 * peak))
+        if ends[middle]:
+            continue
+        behind = int(np.argmax(ends[middle:])) or len(along) - middle
+        before = int(np.argmax(ends[middle::-1])) or middle + 1
+        fades = widest[middle + (behind - 1) // 2] <= TAIL_FADES * widest[middle]
+        if fades and before <= 2 * TAIL_BOW + 1 and (behind - before) / 2 >= best:
+            best, answer = (behind - before) / 2 + 0.01, (way, (behind - 1) / 2)
+    if answer is None:
+        return None
+    way, end = answer
+    line = tuple(float(v) for r in (1, end) for v in (x + 0.5 + r * way[0], y + 0.5 + r * way[1]))
+    return Wake(line, round(float(1 - np.exp(-best / TAIL_LONGER)), 2))
 
 
 def find_radar_wake(

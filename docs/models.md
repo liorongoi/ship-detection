@@ -182,6 +182,15 @@ gave 35 of them less than 1 knot, and nearly all of these lay at anchor; it gave
 knots or more. So a ship over 60 m to which the network gives less than 1 knot stands, whatever its
 colours say.
 
+**When a speed is shown.** On 24 December 2026 both estimates were made again for 437 ships in the
+same four images. Some speeds were wrong: a tanker that touched a cloud got 24 knots, because the
+cloud was measured with it, and one far too fast object 55 knots. Now a shape longer than 500 m is not measured.
+A moving ship keeps its speed only if the colours and the network agree to within 4 knots or 40 %,
+or if a wake confirms that it sails. Otherwise the ship counts as moving, without a speed. This left
+60 of 75 moving ships with a speed. Small boats with a plain wake did measure up to 25 knots, also
+between ships at anchor. The bow alone, measured separately, gave 30 knots for that one, so these
+speeds are not an effect of the wake. No AIS was at hand, so the error in knots is not known.
+
 High things seem to move as well, because the satellite sees them from another angle a moment later.
 Small clouds near 1.5 km all measured 20 to 34 knots along the track of the satellite. A detection that
 does the same is marked `high_object`.
@@ -194,6 +203,12 @@ third show a wake that is long and clear enough, and 96 of 100 such wakes lie be
 not ahead of it. The same search around ships that stand finds a line for one in ten, mostly clouds
 and other ships. So a wake is only looked for behind ships that already count as moving, where it
 confirms the movement, and never makes a standing ship a moving one.
+
+A second search (`find_tail`) finds the short wakes of small boats, which fade within 40 to 150 m
+and which the first one cannot see. It follows the brightness from the boat backwards and forwards. It
+also corrects boats whose wake the network took for a hull: one that lay "at anchor" with a length
+of 93 m was a small boat at 17 knots. With it, 54 of 75 moving ships in these images have a wake,
+against 45 of 71 before.
 
 ## Movement in Landsat images
 

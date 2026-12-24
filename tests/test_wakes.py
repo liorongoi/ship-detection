@@ -5,7 +5,7 @@ import pytest
 from rasterio.transform import Affine
 from shipdet_contracts.detector import Satellite
 from shipdet_worker.trails import Trails
-from shipdet_worker.wakes import find_radar_wake, find_wake
+from shipdet_worker.wakes import find_radar_wake, find_tail, find_wake
 
 
 def sea(heading=None, brighter=60, grows=0.0, grain=8):
@@ -134,3 +134,26 @@ def test_a_bright_wake_that_looks_like_part_of_the_ship():
     ship = landsat(pixels)
     assert (ship["motion"], ship["length"]) == ("moving", None)
     assert abs(ship["heading"] - 270) <= 6
+
+
+def boat(tail: int, hull: int = 2) -> np.ndarray:
+    """A boat that sails to the west, with a wake that fades within `tail` pixels."""
+    pixels = np.random.default_rng(3).normal(100, 1, (160, 160))
+    pixels[79:81, 80 : 80 + hull] = 1000
+    pixels[79:81, 80 + hull : 80 + hull + tail] += 800 * np.linspace(1, 0.05, tail) ** 2
+    return pixels
+
+
+def test_the_short_wake_of_a_boat_is_found():
+    wake = find_tail(boat(10), 80, 80, 270)
+    column, row, last_column, last_row = wake.line
+    assert column < last_column
+    assert 87 < last_column < 94
+    assert abs(row - 80) < 2 and abs(last_row - 80) < 3
+
+
+def test_a_hull_or_the_wrong_way_is_no_short_wake():
+    assert find_tail(boat(10), 80, 80, 90) is None
+    assert find_tail(boat(2, hull=2), 80, 80, 270) is None
+    assert find_tail(boat(1, hull=20), 80, 80, 270) is None
+    assert find_tail(boat(10), 1, 80, 270) is None
