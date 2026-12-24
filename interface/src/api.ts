@@ -69,6 +69,7 @@ export const api = {
   setExtraShapefiles: (on: boolean) => call<void>('PUT', 'extra-shapefiles', { on }),
   search: (request: SearchRequest) => call<FoundImage[]>('POST', 'search', request),
   earlier: (id: string) => call<FoundImage | null>('GET', `search/${id}/earlier`),
+  downloadSize: (id: string) => call<number>('GET', `search/${id}/size`),
   download: (ids: string[]) => call<void>('POST', 'downloads', { ids }),
   removeDownload: (id: string) => call<void>('DELETE', `downloads/${id}`),
   loadArea: (path: string) => call<Schemas['LoadedArea']>('POST', 'area', { path }),

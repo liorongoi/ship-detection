@@ -194,6 +194,11 @@ def files(internet: Internet, number: str) -> tuple[str, list[RemoteFile]]:
     ]
 
 
+def megabytes(internet: Internet, number: str) -> float:
+    """What a download of this image fetches (SRC-6)."""
+    return round(sum(file.size for file in files(internet, number)[1]) / 1e6, 1)
+
+
 def signature(internet: Internet) -> str:
     """Lets anyone read the Sentinel-1 files for about an hour."""
     return internet.json(TOKEN + COLLECTIONS["S1"])["token"]

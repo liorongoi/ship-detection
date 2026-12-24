@@ -75,6 +75,7 @@ export async function serve(data = records()) {
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
     if (call === 'POST /api/search') return json(data.found);
+    if (call.endsWith('/size')) return json(812.4);
     if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });
     if (call === 'POST /api/downloads') { for (const id of JSON.parse(body).ids) data.downloads.push({ id, name: id, state: ['running', 'failed', 'queued'][data.downloads.length % 3], progress: 0.4, megabytes: 1167.1, error: 'The download broke off. Try again; it goes on where it stopped.' }); change(); }
     if (call === 'POST /api/area') return json({ area: { type: 'Polygon', coordinates: [[[50, 24], [52, 24], [52, 25], [50, 24]]] }, parts: 2, exact: false });

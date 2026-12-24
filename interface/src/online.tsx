@@ -1,4 +1,5 @@
 // Finds images online for an area and dates, and downloads the chosen ones (SRC-2 to SRC-10).
+import { useEffect, useState } from 'react';
 import { api, type FoundImage, type Polygon } from './api';
 import { Pages } from './pages';
 import { useApp } from './state';
@@ -11,6 +12,12 @@ export function SearchPanel({ draw, show }: { draw: () => void; show: (area: Pol
   const app = useApp();
   const { search, setSearch } = app;
   const { found, ticked } = search;
+  const [sizes, setSizes] = useState<Record<string, number>>({});
+  const chosen = [...ticked].sort().join();
+  useEffect(() => { // the providers tell the size only when they are asked for one image (SRC-6)
+    for (const id of ticked) if (!(id in sizes)) api.downloadSize(id).then((mb) => setSizes((old) => ({ ...old, [id]: mb })), () => {});
+  }, [chosen]);
+  const known = [...ticked].every((id) => id in sizes) && size([...ticked].reduce((sum, id) => sum + sizes[id]!, 0));
   const waiting = new Set(app.now.downloads.map((d) => d.id));
 
   const load = () => app.attempt(async () => {
@@ -84,7 +91,7 @@ export function SearchPanel({ draw, show }: { draw: () => void; show: (area: Pol
           </div>
         )}
       </Pages>
-      <button className="main" disabled={!ticked.size} onClick={fetchThem}>{ticked.size ? `Download ${many(ticked.size, 'image')}` : 'Tick images to download'}</button>
+      <button className="main" disabled={!ticked.size} onClick={fetchThem}>{ticked.size ? `Download ${many(ticked.size, 'image')}${known ? `, ${known}` : ''}` : 'Tick images to download'}</button>
       <div className="ask-for">
         {app.now.downloads.slice(0, DOWNLOADS_SHOWN).map((d) => (
           <div className="item" key={d.id}>

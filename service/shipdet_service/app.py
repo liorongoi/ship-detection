@@ -290,6 +290,11 @@ def create_app(
     def earlier_online(number: str) -> FoundImage | None:
         return search.earlier(service.internet, number)
 
+    @app.get("/api/search/{number}/size", responses=problems)
+    def size_online(number: str) -> float:
+        """In megabytes. The catalogue does not tell it, so it is asked for one image at a time."""
+        return search.megabytes(service.internet, number)
+
     @app.post("/api/downloads", status_code=204, responses=problems)
     def add_downloads(request: DownloadRequest) -> None:
         service.downloads.add(request.ids)

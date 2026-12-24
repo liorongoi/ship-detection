@@ -243,7 +243,7 @@ test('nothing online is offered until it is switched on, and images are then dow
   await expect.poll(() => service.asked.at(-1)).toMatch(/^POST search .*"satellites":\["S1"\]/);
   await expect(page.locator('.search .item input').nth(3)).toBeDisabled(); // it is in the library
   await page.locator('.search .item input').first().check();
-  await page.click('text=Download 1 image');
+  await page.click('text=Download 1 image, 812 MB');
   // The older image of the same place comes along.
   await expect.poll(() => service.asked.filter((a) => a.startsWith('POST downloads'))).toEqual([
     `POST downloads {"ids":["${service.data.found[0].id}"]}`, 'POST downloads {"ids":["S1C_IW_GRDH_1SDV_20261012T142350_x"]}',

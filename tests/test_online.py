@@ -111,6 +111,10 @@ def test_search(tmp_path):
     assert {f.satellite: f.cloud for f in found} == {"S2": 12.5, "S1": None}
 
 
+def test_size_of_a_download(tmp_path):
+    assert search.megabytes(online(tmp_path), OPTICAL) == 2.1
+
+
 def run(tmp_path, provider, until, start=True):
     taken = []
 
