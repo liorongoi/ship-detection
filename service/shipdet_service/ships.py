@@ -15,7 +15,8 @@ from .shapefiles import ShapefileWriter
 from .store import Store
 
 ONE = """
-    SELECT d.*, p.mmsi FROM detection d
+    SELECT d.*, p.mmsi, m.distance_m AS ais_distance_m,
+           m.made_by IS 'operator' AS ais_by_operator FROM detection d
       LEFT JOIN ais_match m ON m.detection_id = d.id
       LEFT JOIN ais_position p ON p.id = m.position_id
      WHERE d.id = ?
@@ -33,7 +34,7 @@ class Ships:
             rows = db.execute(
                 # Those below the score cut-off stay out of sight: they are mostly waves.
                 """SELECT id, image_id, lon, lat, score, review, filter_reason, motion, source,
-                          length_m, flags, note
+                          length_m, flags, note, ais_status
                      FROM detection
                     WHERE (? IS NULL OR image_id = ?)
                       AND (filter_reason IS NOT 'score' OR review <> 'unreviewed')
@@ -57,6 +58,7 @@ class Ships:
                         "length": row["length_m"],
                         "flags": row["flags"],
                         "noted": bool(row["note"]),
+                        "ais": row["ais_status"] or "",
                     },
                 }
                 for row in rows

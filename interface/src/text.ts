@@ -21,7 +21,7 @@ export const REVIEW: Record<Ship['review'], string> = {
   unreviewed: 'to review', accepted: 'accepted', edited: 'changed by you', declined: 'declined',
 };
 export const REMOVED: Record<string, string> = {
-  land: 'It lies on land', cloud: 'Clouds cover this place', score: 'Its score is below your lowest score', fixed_object: 'A platform or other fixed object is here',
+  land: 'It lies on land', shore_wave: 'It looks like a breaking wave', cloud: 'Clouds cover this place', score: 'Its score is below your lowest score', fixed_object: 'A platform or other fixed object is here',
 };
 export const FLAG: Record<string, string> = {
   near_cloud: 'clouds nearby', high_object: 'may be a small cloud or an aircraft',
@@ -29,6 +29,16 @@ export const FLAG: Record<string, string> = {
   no_earlier_image: 'no earlier image, may be a platform', incomplete: 'from a stopped job',
 };
 
+export const AIS: Record<NonNullable<Ship['ais_status']>, string> = {
+  matched: 'matched', ambiguous: 'more than one ship fits', no_match: 'no AIS ship here', unreliable: 'AIS cannot be trusted here', no_coverage: 'no AIS near here',
+};
+/** What became of an AIS ship in an image. */
+export const AIS_SHIP: Record<string, string> = {
+  matched: 'matched with a detection', ambiguous: 'more than one detection fits', missed: 'no ship was detected here', unused: 'not expected to be visible', rejected: 'false position', untimed: 'no time in the file, so it is not compared',
+};
+export const FALSE: Record<string, string> = {
+  jumped: 'it jumps from place to place', circled: 'it sails in circles', on_land: 'it is on land', stacked: 'many ships claim this point',
+};
 export const TYPE: Record<string, string> = { sar: 'search and rescue' };
 /** How the app knows whether a ship moves. */
 export const BASIS: Record<Ship['motion_by'], string> = {

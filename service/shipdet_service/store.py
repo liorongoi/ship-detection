@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path
 
-VERSION = 3
+VERSION = 4
 # What brings a library of an earlier version up to date, one step at a time (DAT-4).
 STEPS = {
     1: """
@@ -23,6 +23,36 @@ STEPS = {
         UPDATE sqlite_schema SET sql = replace(sql, "'bands', 'ais'", "'bands', 'model', 'ais'")
          WHERE type = 'table' AND name = 'detection';
         PRAGMA writable_schema = RESET;
+    """,
+    # No earlier version put anything in the AIS tables.
+    3: """
+        ALTER TABLE detection ADD COLUMN before_ais TEXT;
+        ALTER TABLE image ADD COLUMN match_due INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE ais_position DROP COLUMN rejected_as;
+        ALTER TABLE ais_layer ADD COLUMN ships INTEGER;
+        ALTER TABLE ais_layer ADD COLUMN positions INTEGER;
+        DROP TABLE ais_match;
+        CREATE TABLE ais_match (
+            detection_id TEXT PRIMARY KEY REFERENCES detection (id) ON DELETE CASCADE,
+            position_id  INTEGER REFERENCES ais_position (id) ON DELETE CASCADE,
+            distance_m   REAL,
+            made_by      TEXT NOT NULL CHECK (made_by IN ('automatic', 'operator'))
+        ) STRICT;
+        CREATE INDEX ais_match_position ON ais_match (position_id);
+        CREATE TABLE ais_ship (
+            image_id    TEXT NOT NULL REFERENCES image (id) ON DELETE CASCADE,
+            mmsi        TEXT NOT NULL,
+            position_id INTEGER NOT NULL,
+            lon         REAL NOT NULL,
+            lat         REAL NOT NULL,
+            speed_kn    REAL,
+            course_deg  REAL,
+            length_m    REAL,
+            state       TEXT NOT NULL CHECK (state IN
+                            ('matched', 'ambiguous', 'missed', 'unused', 'rejected')),
+            rejected_as TEXT,
+            PRIMARY KEY (image_id, mmsi)
+        ) STRICT;
     """,
 }
 

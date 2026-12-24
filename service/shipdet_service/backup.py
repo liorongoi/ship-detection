@@ -30,6 +30,7 @@ TABLES = (
     "ais_layer",
     "ais_position",
     "ais_match",
+    "ais_ship",
     "decision",
 )
 BAD = "This file is not a backup of this app, or it is damaged."

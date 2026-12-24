@@ -192,6 +192,7 @@ class ShapefileWriter:
         store: Store,
         output: Path,
         changed: Callable[[], None] = lambda: None,
+        before: Callable[[], None] = lambda: None,
         settle_seconds: float = 0.5,
         retry_seconds: float = 3.0,
     ) -> None:
@@ -199,6 +200,7 @@ class ShapefileWriter:
         self.settle_seconds, self.retry_seconds = settle_seconds, retry_seconds
         self.locked: dict[str, str] = {}  # image id to its name, while a file is held open
         self._changed = changed
+        self._before = before  # puts the matches with AIS in the database first
         self._wake = threading.Event()
         self._closing = False
         output.mkdir(parents=True, exist_ok=True)
@@ -223,7 +225,9 @@ class ShapefileWriter:
     def mark(db: sqlite3.Connection, image_id: str) -> None:
         """Call this in the same transaction as the change, so that no change is forgotten."""
         db.execute(
-            "UPDATE image SET shapefile_due = max(shapefile_due, 0) + 1 WHERE id = ?", (image_id,)
+            """UPDATE image SET shapefile_due = max(shapefile_due, 0) + 1,
+                      match_due = EXISTS (SELECT 1 FROM ais_layer) WHERE id = ?""",
+            (image_id,),
         )
 
     @staticmethod
@@ -240,6 +244,7 @@ class ShapefileWriter:
                 # Several quick decisions become one write.
                 time.sleep(self.settle_seconds)
             self._wake.clear()
+            self._before()
             self.write_due()
 
     def write_due(self) -> None:

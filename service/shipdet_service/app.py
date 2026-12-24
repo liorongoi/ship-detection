@@ -16,6 +16,12 @@ from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
+    AisCandidate,
+    AisChoice,
+    AisFile,
+    AisImport,
+    AisLayer,
+    AisLook,
     AreaRequest,
     BackupRequest,
     Choice,
@@ -48,11 +54,13 @@ from shipdet_contracts.api import (
 from shipdet_worker.descriptions import DESCRIPTIONS
 
 from . import areas, backup, online_maps, search, tiles
+from .ais import Ais
 from .choose import choose
 from .downloads import Downloads
 from .internet import Internet
 from .jobs import JobManager, JobProblem
 from .library import Library
+from .matcher import Matcher
 from .orthophotos import Orthophotos
 from .places import load_fixed_objects
 from .processes import WORKER
@@ -87,7 +95,11 @@ class Service:
         self.store = store = Store(folder / "project.db")
         with store.transaction() as db:
             load_fixed_objects(db, area / "fixed_objects.json")
-        self.shapefiles = ShapefileWriter(store, folder / "output", self.library_changed)
+        self.matcher = Matcher(store, area, self.library_changed)
+        self.shapefiles = ShapefileWriter(
+            store, folder / "output", self.library_changed, self.matcher.match_due
+        )
+        self.ais = Ais(store, folder, self.library_changed)
         self.library = Library(store, folder, self.library_changed, worker, pictures)
         self.jobs = JobManager(
             store, folder / "jobs", models, area, self.shapefiles, self.changed, worker
@@ -277,6 +289,43 @@ def create_app(
     def load_area(request: AreaRequest) -> LoadedArea:
         """Reads a search area from the operator's own file (SRC-1)."""
         return areas.load(Path(request.path))
+
+    # ---- AIS ----
+
+    @app.get("/api/ais", responses=problems)
+    def ais_layers() -> list[AisLayer]:
+        return service.ais.layers()
+
+    @app.post("/api/ais/look", responses=problems)
+    def look_at_ais(request: AisLook) -> AisFile:
+        """Shows how a file is understood, before it is added."""
+        return service.ais.look(Path(request.path), request.columns, request.day_first)
+
+    @app.post("/api/ais", responses=problems)
+    def add_ais(request: AisImport) -> AisLayer:
+        layer = service.ais.add(request)
+        service.shapefiles.look()
+        return layer
+
+    @app.delete("/api/ais/{layer_id}", status_code=204, responses=problems)
+    def remove_ais(layer_id: str) -> None:
+        service.ais.remove(layer_id)
+        service.shapefiles.look()
+
+    @app.get("/api/ais/ships", response_model=None, responses=problems)
+    def ais_ships() -> dict[str, Any]:
+        """Where the AIS ships should be in the images, as GeoJSON for the map."""
+        return service.ais.on_map()
+
+    @app.get("/api/ships/{ship_id}/ais", responses=problems)
+    def ais_candidates(ship_id: str) -> list[AisCandidate]:
+        return service.matcher.candidates(ship_id)
+
+    @app.put("/api/ships/{ship_id}/ais", responses=problems)
+    def choose_ais(ship_id: str, choice: AisChoice) -> Ship:
+        service.matcher.choose(ship_id, choice)
+        service.shapefiles.look()
+        return ships.one(ship_id)
 
     # ---- images ----
 

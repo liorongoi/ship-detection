@@ -44,6 +44,7 @@ from .tiling import Tile, merge_duplicates, plan_tiles
 ORDER, TILES, RESULT = "order.json", "tiles.jsonl", "result.json"
 PAUSED = 3  # exit code
 SAVE_SECONDS = 5.0
+FILE_BLOCK = 1024  # pixels
 DESCRIBED_ABOVE = 0.3  # score; the many doubtful ones below are hidden, and would cost minutes
 
 
@@ -256,7 +257,7 @@ def run_job(
             found = finish(scene, detector, progress.found, _cutoff(detector, order), True)
             ships = _keep_inside(found, order)
             result = _result(ships, clouds, progress, len(tiles), _ran_on(detector, choice))
-            if not _describe(scene, product, order, choice.device, result["ships"], paused):
+            if not _describe(scene, product, order, choice.device, result["ships"], say, paused):
                 return False
             write_whole(folder / RESULT, json.dumps(result))
             return True
@@ -317,12 +318,15 @@ def _describe(
     order: Order,
     device: torch.device,
     ships: list[dict],
+    say: Callable[[dict], None],
     paused: threading.Event,
 ) -> bool:
     """Adds length, course and movement to the ships. False if it was paused before the end."""
     if not available(product.satellite, Path(order.models)):
         return True
     worth = [ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE]
+    # Neighbours together: each piece of the file is then unpacked only once.
+    worth.sort(key=lambda ship: (ship["row"] // FILE_BLOCK, ship["column"] // FILE_BLOCK))
     places = [(ship["column"], ship["row"]) for ship in worth]
     done = 0
     for records in describe_ships(scene, product, Path(order.models), device, places):
@@ -330,6 +334,7 @@ def _describe(
             flags = ship.get("flags", []) + record.get("flags", [])
             ship |= record | ({"flags": flags} if flags else {})
         done += len(records)
+        say({"stage": f"Measuring ships, {done} of {len(worth)}"})
         if paused.is_set() and done < len(worth):
             return False
     return True

@@ -25,7 +25,8 @@ for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
     await expect(page.locator('.item').first()).toBeVisible();
-    const fits = async (name) => expect(await page.evaluate(misfits), name).toEqual([]);
+    // Lists count their rows again a moment after the space changed.
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
 
     await fits('home');
     await go(page, 'Map');
@@ -57,6 +58,10 @@ for (const [width, height] of SIZES) {
     await fits('gallery');
     await go(page, 'Settings');
     await fits('settings');
+    await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
+    await expect(page.locator('dialog .columns')).toBeVisible();
+    await fits('add AIS');
+    await page.keyboard.press('Escape');
     await go(page, 'Home');
     await page.click('.start button:has-text("Add images")');
     await fits('add');
@@ -248,4 +253,38 @@ test('an empty library invites to add images', async ({ page }) => {
   await page.goto(service.address);
   await expect(page.locator('.work')).toContainText('Add an image to begin');
   await expect(page.locator('text=Nothing to review')).toBeVisible();
+});
+
+test('an AIS file is added after the operator checked its columns', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
+  const add = page.locator('dialog button.main');
+  await expect(add).toHaveText('Choose latitude and longitude');
+  await page.selectOption('[aria-label=Longitude]', 'East');
+  await expect(add).toHaveText('Choose the time zone');
+  await page.selectOption('[aria-label="Time zone"]', '4');
+  await page.selectOption('[aria-label="Order in the dates"]', 'month');
+  await add.click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  const asked = JSON.parse(service.asked.at(-1).replace('POST ais ', ''));
+  expect(asked).toMatchObject({ minutes_from_utc: 240, day_first: false, columns: { lon: 'East', mmsi: 'MMSI', length: null } });
+});
+
+test('ships that only AIS knows can be looked at, and matches changed by hand', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator('.item button.name').nth(5).click();
+  await page.click('text=Look at them');
+  await expect(page.locator('.card h3')).toHaveText('AIS ship 470000000');
+  await page.click('text=Next one');
+  await expect(page.locator('.card h3')).toHaveText('AIS ship 470000001');
+  await page.click('text=Draw the ship');
+  await expect(page.locator('button:text-is("Add ship")')).toHaveAttribute('aria-pressed', 'true');
+  await go(page, 'Review');
+  await page.selectOption('[aria-label=Notes]', 'ais no_match');
+  await expect(page.locator('.crop')).toHaveCount(3);
+  await page.click('text=Show on the map');
+  await page.selectOption('[aria-label="AIS ship"]', '470000001');
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^PUT ships\/.*\/ais .*"mmsi":"470000001"/);
 });

@@ -1,6 +1,6 @@
 // What all screens share: the library, the jobs and the ships, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type FoundImage, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
+import { api, follow, type AisLayer, type FoundImage, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
 
 export type Screen = 'home' | 'map' | 'gallery' | 'settings';
 export type Ships = GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -12,6 +12,9 @@ export interface App {
   images: Image[];
   ships: Ships;
   orthophotos: Orthophoto[];
+  aisLayers: AisLayer[];
+  /** Where AIS ships should be in the images. */
+  ais: Ships;
   screen: Screen;
   imageId: string | null;
   shipId: string | null;
@@ -70,6 +73,8 @@ export function useLive(say: (message: string) => void) {
   const [images, setImages] = useState<Image[]>([]);
   const [ships, setShips] = useState<Ships>(NO_SHIPS);
   const [orthophotos, setOrthophotos] = useState<Orthophoto[]>([]);
+  const [aisLayers, setAisLayers] = useState<AisLayer[]>([]);
+  const [ais, setAis] = useState<Ships>(NO_SHIPS);
   const [status, setStatus] = useState<Status | null>(null);
   const [lost, setLost] = useState(false);
   const newest = useRef(0);
@@ -77,12 +82,14 @@ export function useLive(say: (message: string) => void) {
   const refresh = useCallback(async () => {
     const turn = ++newest.current;
     try {
-      const [images, ships, orthophotos, status] = await Promise.all([api.images(), api.ships(), api.orthophotos(), api.status()]);
+      const [images, ships, orthophotos, status, aisLayers, ais] = await Promise.all([api.images(), api.ships(), api.orthophotos(), api.status(), api.aisLayers(), api.aisShips()]);
       if (turn !== newest.current) return; // a later answer is on its way
       setImages(images);
       setShips(ships);
       setOrthophotos(orthophotos);
       setStatus(status);
+      setAisLayers(aisLayers);
+      setAis(ais);
     } catch (error) {
       if (turn === newest.current) say((error as Error).message);
     }
@@ -135,7 +142,7 @@ export function useLive(say: (message: string) => void) {
   useEffect(() => {
     if (now.library >= 0) void refresh();
   }, [now.library, now.making_pictures, refresh]);
-  return { now, images, ships, orthophotos, status, lost, decide, undo, canUndo };
+  return { now, images, ships, orthophotos, aisLayers, ais, status, lost, decide, undo, canUndo };
 }
 
 /** A choice that this browser remembers. */

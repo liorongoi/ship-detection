@@ -104,6 +104,8 @@ class Image(Record):
     shapefile: str | None = Field(None, description="Where its shapefile is")
     hidden: Hidden | None = Field(None, description="Empty for radar, or before a run")
     cutoff: float | None = Field(None, description="Score cut-off of its last run (DET-7)")
+    ais_ships: int = Field(0, description="AIS ships that should be inside it")
+    ais_missed: int = Field(0, description="Those that were not detected (AIS-9)")
 
 
 class ImportRequest(Record):
@@ -147,7 +149,7 @@ class JobPlace(Record):
 
 
 class Choice(Record):
-    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup", "area"]
+    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup", "area", "ais"]
 
 
 class Orthophoto(Record):
@@ -201,6 +203,67 @@ class LoadedArea(Record):
     area: dict[str, Any] = Field(description="GeoJSON polygon")
     parts: int = Field(description="Areas in the file")
     exact: bool = Field(description="False when it is an outline around everything in the file")
+
+
+class AisColumns(Record):
+    """Which column of an AIS file holds what (AIS-2). Empty: the file does not have it."""
+
+    mmsi: str | None = None
+    lon: str | None = None
+    lat: str | None = None
+    time: str | None = None
+    speed: str | None = None
+    course: str | None = None
+    length: str | None = None
+
+
+class AisLook(Record):
+    path: str
+    columns: AisColumns | None = Field(None, description="Empty: suggest them")
+    day_first: bool = True
+
+
+class AisFile(Record):
+    """The beginning of an AIS file, for the operator to check before the import."""
+
+    names: list[str] = Field(description="The columns in the file")
+    has_places: bool = Field(description="Positions are shapes, so no columns are needed for them")
+    columns: AisColumns
+    first: dict[str, str] = Field(description="The first report as it is understood now")
+    zone_known: bool = Field(description="The file states its time zone (AIS-3)")
+    order_unsure: bool = Field(description="Dates such as 03/04/2026 can be read in two ways")
+
+
+class AisImport(Record):
+    path: str
+    columns: AisColumns
+    minutes_from_utc: int | None = Field(None, ge=-14 * 60, le=14 * 60)
+    day_first: bool = True
+
+
+class AisLayer(Record):
+    id: str
+    name: str
+    ships: int
+    positions: int
+    first_utc: datetime | None = Field(description="Empty: shown, but never matched (AIS-4)")
+    last_utc: datetime | None
+
+
+class AisCandidate(Record):
+    """An AIS ship that a detection could be (AIS-11)."""
+
+    mmsi: str
+    distance_m: float
+    length_m: float | None
+    speed_kn: float | None
+
+
+class AisChoice(Record):
+    """The operator's own match. Automatic: takes it back."""
+
+    mmsi: str | None = None
+    automatic: bool = False
 
 
 class DownloadRequest(Record):
@@ -299,6 +362,8 @@ class Ship(Record):
     review: Review
     ais_status: Literal["matched", "ambiguous", "no_match", "unreliable", "no_coverage"] | None
     mmsi: str | None
+    ais_distance_m: float | None
+    ais_by_operator: bool
     flags: list[str]
     filter_reason: str | None
     zone: str

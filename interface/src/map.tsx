@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Image, type Line, type Ship } from './api';
-import { Chart, covers, type LayerName, type Layers, type Tool } from './chart';
+import { aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
 import { useApp, useKept } from './state';
-import { BASIS, FLAG, many, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW } from './text';
+import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW } from './text';
 
 const START: Layers = {
   picture: { on: true, strength: 1 },
   footprints: { on: true, strength: 1 },
   ships: { on: true, strength: 1 },
+  ais: { on: true, strength: 1 },
   removed: { on: false, strength: 1 },
   hidden: { on: true, strength: 0.7 },
   fixed: { on: false, strength: 1 },
@@ -20,7 +21,7 @@ const START: Layers = {
   background: { on: true, strength: 1 },
 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
+  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', ais: 'AIS', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
   area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
@@ -32,6 +33,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const tools = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<Chart | null>(null);
   const [correcting, setCorrecting] = useState<string | null>(null);
+  const [aisAt, setAisAt] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('move');
   const [layers, setLayers] = useState(START);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -67,7 +69,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
   heard.current = { ...app, draw };
   useEffect(() => {
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
-      ship: (id) => heard.current.setShip(id),
+      ship: (id) => { setAisAt(null); heard.current.setShip(id); },
+      ais: (key) => { heard.current.setShip(null); setAisAt(key); },
       image: (id) => heard.current.show(id),
       found: (id) => heard.current.setSearch({ pointed: id }),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
@@ -89,6 +92,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   }), [chart, app.images, app.imageId, app.now.jobs]);
   useEffect(() => chart?.setPicture(image, shown ?? '', contrast), [chart, image, shown, contrast]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
+  useEffect(() => chart?.setAis(app.ais), [chart, app.ais]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
   useEffect(() => {
@@ -106,6 +110,18 @@ export function MapScreen({ dark }: { dark: boolean }) {
     if (tools.current) watcher.observe(tools.current);
     return () => watcher.disconnect();
   }, []);
+
+  const seen = app.ais.features.find((f) => aisKey(f.properties) === aisAt);
+  const missed = app.ais.features.filter((f) => f.properties!.image === app.imageId && f.properties!.state === 'missed');
+  /** Goes to the next AIS ship that was not detected (AIS-9). */
+  const nextMissed = () => {
+    const next = missed[(missed.findIndex((f) => aisKey(f.properties) === aisAt) + 1) % missed.length];
+    if (!next) return;
+    app.setShip(null);
+    setLayers((l) => ({ ...l, ais: { ...l.ais, on: true } }));
+    setAisAt(aisKey(next.properties));
+    chart?.showShip(next.geometry.coordinates as [number, number]);
+  };
 
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
   const start = async () => {
@@ -161,7 +177,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         </div>
         {layersOpen ? (
           <div className="card top">
-            {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'hidden' || image?.hidden)).map((name) => (
+            {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'ais' || app.aisLayers.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
               <div className="layer" key={name}>
                 <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
                 <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
@@ -182,7 +198,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
               </div>
             )}
           </div>
-        ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting(app.shipId); setTool('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} /> : null}
+        ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting(app.shipId); setTool('ship'); app.say(HELP.ship!); }} /> : seen ? <AisCard ship={seen} more={missed.length} next={nextMissed} draw={() => { setTool('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
       </section>
     </div>
   );
@@ -215,7 +231,7 @@ function Row({ image }: { image: Image }) {
   );
 }
 
-function ImageCard({ image }: { image: Image }) {
+function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   const earlier = app.images.find((i) => i.id === (job ? job.earlier_image_id : image.earlier_image_id));
@@ -234,6 +250,7 @@ function ImageCard({ image }: { image: Image }) {
         <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
       )}
       {image.hidden && image.hidden.share >= 0.005 && <span className="soft">Clouds hide {Math.round(image.hidden.share * 100)}% of this image. Ships there cannot be seen.</span>}
+      {image.ais_missed > 0 && <span className="row"><span className="soft">{many(image.ais_missed, 'AIS ship')} not detected</span><button onClick={missed}>Look at them</button></span>}
       {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
       {image.shapefile && <span className="soft cut" title={image.shapefile}>Shapefile: {image.shapefile}</span>}
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}
@@ -254,6 +271,43 @@ function CutOff({ image }: { image: Image }) {
       <input type="range" min="0.05" max="0.95" step="0.05" value={value} aria-label="Lowest score"
         onChange={(e) => setValue(Number(e.target.value))} onPointerUp={save} onKeyUp={save} onBlur={save} />
     </label>
+  );
+}
+
+/** A ship that is known from AIS. */
+function AisCard({ ship, more, next, draw }: { ship: GeoJSON.Feature<GeoJSON.Point>; more: number; next: () => void; draw: () => void }) {
+  const p = ship.properties!;
+  const [lon, lat] = ship.geometry.coordinates as [number, number];
+  return (
+    <div className="card">
+      <h3>AIS ship {p.mmsi}</h3>
+      <dl>
+        {p.length !== null && <><dt>Length</dt><dd>{Math.round(p.length)} m</dd></>}
+        {p.speed !== null && <><dt>Speed</dt><dd>{p.speed.toFixed(1)} knots{p.course !== null ? `, towards ${Math.round(p.course)}°` : ''}</dd></>}
+        <dt>Place</dt><dd>{coordinate(lat, 'N', 'S')}, {coordinate(lon, 'E', 'W')}</dd>
+      </dl>
+      <span className="soft">{sentence(AIS_SHIP[p.state] ?? p.state)}{p.why ? `: ${FALSE[p.why] ?? p.why}` : ''}</span>
+      {p.state === 'missed' && <div className="row wrap"><button className="main" onClick={draw}>Draw the ship</button>{more > 1 && <button className="push" onClick={next}>Next one</button>}</div>}
+    </div>
+  );
+}
+const sentence = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+
+/** Which AIS ship a detection is, and the operator's own choice (AIS-11). */
+function AisMatch({ ship }: { ship: Ship }) {
+  const app = useApp();
+  const [near, setNear] = useState<Awaited<ReturnType<typeof api.aisNear>>>([]);
+  useEffect(() => { let here = true; api.aisNear(ship.id).then((n) => here && setNear(n), () => {}); return () => { here = false; }; }, [ship.id, app.ais]);
+  const chosen = ship.ais_by_operator ? ship.mmsi ?? 'none' : 'automatic';
+  const known = near.some((n) => n.mmsi === ship.mmsi);
+  return (
+    <select aria-label="AIS ship" value={chosen} title={ship.ais_distance_m !== null ? `${Math.round(ship.ais_distance_m)} m from its AIS position` : undefined}
+      onChange={(e) => app.attempt(() => api.chooseAis(ship.id, e.target.value === 'automatic' ? { automatic: true } : { automatic: false, mmsi: e.target.value === 'none' ? null : e.target.value }))}>
+      <option value="automatic">{ship.ais_by_operator ? 'Let the app choose' : ship.mmsi ?? sentence(AIS[ship.ais_status!])}</option>
+      <option value="none">None of the AIS ships</option>
+      {ship.ais_by_operator && ship.mmsi && !known && <option value={ship.mmsi}>{ship.mmsi}</option>}
+      {near.map((n) => <option key={n.mmsi} value={n.mmsi}>{n.mmsi}, {n.distance_m.toFixed(0)} m away{n.length_m ? `, ${Math.round(n.length_m)} m long` : ''}</option>)}
+    </select>
   );
 }
 
@@ -285,6 +339,7 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
         {ship.ship_type && <><dt>Type</dt><dd>{TYPE[ship.ship_type] ?? ship.ship_type}</dd></>}
         <dt>Motion</dt><dd title={BASIS[ship.motion_by]}>{ship.motion}{ship.motion === 'moving' && ship.speed_kn ? `, about ${ship.speed_kn.toFixed(0)} knots` : ''}</dd>
         {ship.heading_deg !== null && <><dt>Heading</dt><dd>{ship.heading_deg.toFixed(0)}°{ship.motion === 'standing' && ship.source === 'auto' ? ' or opposite' : ''}</dd></>}
+        {ship.ais_status && <><dt>AIS</dt><dd><AisMatch ship={ship} /></dd></>}
         <dt>Place</dt><dd>{coordinate(ship.lat, 'N', 'S')}, {coordinate(ship.lon, 'E', 'W')}</dd>
         <dt>Zone</dt><dd>{ship.zone}</dd>
         {ship.flags.length > 0 && <><dt>Note</dt><dd>{ship.flags.map((f) => FLAG[f] ?? f).join(', ')}</dd></>}

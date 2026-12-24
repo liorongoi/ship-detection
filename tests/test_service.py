@@ -119,7 +119,9 @@ def test_published_api_description_is_current(client):
 
 
 IMAGE = (
-    "INSERT INTO image VALUES (?, ?, 'n', 'S2', 'MSIL1C', '2024-01-01T00:00:00Z',"
+    "INSERT INTO image (id, checksum, name, satellite, product_type, time_utc, orbit_direction,"
+    " footprint, path, in_library, usable_area, shapefile_due, added_utc)"
+    " VALUES (?, ?, 'n', 'S2', 'MSIL1C', '2024-01-01T00:00:00Z',"
     " NULL, '{}', 'p', 0, NULL, 0, 't')"
 )
 SHIP = (
@@ -175,6 +177,10 @@ def test_a_library_of_an_earlier_version_is_brought_up_to_date(tmp_path):
         db.executescript(
             """ALTER TABLE job DROP COLUMN cutoff; ALTER TABLE detection DROP COLUMN note;
                ALTER TABLE detection ADD COLUMN crop_path TEXT; PRAGMA user_version = 1;
+               DROP TABLE ais_ship; ALTER TABLE image DROP COLUMN match_due;
+               ALTER TABLE detection DROP COLUMN before_ais;
+               ALTER TABLE ais_layer DROP COLUMN ships; ALTER TABLE ais_layer DROP COLUMN positions;
+               ALTER TABLE ais_position ADD COLUMN rejected_as TEXT;
                INSERT INTO image VALUES ('i', 'c', 'n', 'S2', 'p', 't', NULL, '{}', 'x', 0, NULL,
                                          0, 't');
                INSERT INTO job (id, image_id, state, position, settings, detector,

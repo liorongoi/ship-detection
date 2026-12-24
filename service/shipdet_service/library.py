@@ -38,7 +38,12 @@ IMAGES = """
                AND d.review = 'unreviewed' AND d.filter_reason <> 'score') AS removed,
            (SELECT cutoff FROM job WHERE image_id = image.id AND state IN ('done', 'stopped')
              ORDER BY created_utc DESC LIMIT 1) AS cutoff,
-           EXISTS (SELECT 1 FROM detection WHERE image_id = image.id AND source = 'manual') AS drawn
+           EXISTS (SELECT 1 FROM detection
+                    WHERE image_id = image.id AND source = 'manual') AS drawn,
+           (SELECT count(*) FROM ais_ship WHERE image_id = image.id
+               AND state <> 'rejected') AS ais_ships,
+           (SELECT count(*) FROM ais_ship WHERE image_id = image.id
+               AND state = 'missed') AS ais_missed
       FROM image
 """
 
@@ -121,6 +126,8 @@ class Library:
             earlier_image_id=_earlier_image(db, row, None),
             shapefile=str(saved) if (row["finished"] or row["drawn"]) and saved.is_file() else None,
             cutoff=row["cutoff"],
+            ais_ships=row["ais_ships"],
+            ais_missed=row["ais_missed"],
             hidden=json.loads(row["usable_area"]) if row["usable_area"] else None,
         )
 

@@ -19,6 +19,7 @@ CREATE TABLE image (
     -- Counts changes that the shapefile does not have yet: 0 when it is up to date, -1 when
     -- the file must be removed (OUT-5).
     shapefile_due   INTEGER NOT NULL DEFAULT 0,
+    match_due       INTEGER NOT NULL DEFAULT 0,      -- 1: to be compared with AIS again (AIS-11)
     added_utc       TEXT NOT NULL
 ) STRICT;
 
@@ -72,6 +73,7 @@ CREATE TABLE detection (
     ais_status    TEXT CHECK (ais_status IN
                       ('matched', 'ambiguous', 'no_match', 'unreliable', 'no_coverage')),
     note          TEXT,                              -- the operator's own words (REV-9)
+    before_ais    TEXT,                              -- JSON: what a match with AIS replaced
     CHECK ((source = 'manual') = (job_id IS NULL)),
     CHECK ((source = 'manual') = (score IS NULL))
 ) STRICT;
@@ -117,7 +119,9 @@ CREATE TABLE ais_layer (
     source_path    TEXT NOT NULL,
     column_mapping TEXT NOT NULL,                    -- JSON
     first_utc      TEXT,                             -- empty: shown but never matched (AIS-4)
-    last_utc       TEXT
+    last_utc       TEXT,
+    ships          INTEGER,
+    positions      INTEGER                           -- empty while the file is being read
 ) STRICT;
 
 CREATE TABLE ais_position (
@@ -129,16 +133,34 @@ CREATE TABLE ais_position (
     lat         REAL NOT NULL,
     speed_kn    REAL,
     course_deg  REAL,
-    length_m    REAL,
-    rejected_as TEXT                                 -- why it is not believed (AIS-5)
+    length_m    REAL
 ) STRICT;
 CREATE INDEX ais_time ON ais_position (layer_id, time_utc);
 
 CREATE TABLE ais_match (
     detection_id TEXT PRIMARY KEY REFERENCES detection (id) ON DELETE CASCADE,
-    position_id  INTEGER NOT NULL REFERENCES ais_position (id) ON DELETE CASCADE,
-    distance_m   REAL NOT NULL,
+    position_id  INTEGER REFERENCES ais_position (id) ON DELETE CASCADE, -- the nearest in time;
+                                                     -- empty: the operator says it is none
+    distance_m   REAL,
     made_by      TEXT NOT NULL CHECK (made_by IN ('automatic', 'operator'))
+) STRICT;
+CREATE INDEX ais_match_position ON ais_match (position_id);
+
+-- Where each AIS ship should be in an image. Made again with every matching.
+CREATE TABLE ais_ship (
+    image_id    TEXT NOT NULL REFERENCES image (id) ON DELETE CASCADE,
+    mmsi        TEXT NOT NULL,
+    position_id INTEGER NOT NULL,
+    lon         REAL NOT NULL,
+    lat         REAL NOT NULL,
+    speed_kn    REAL,
+    course_deg  REAL,
+    length_m    REAL,
+    -- missed: it should be visible, but nothing was detected (AIS-9). unused: not expected.
+    state       TEXT NOT NULL CHECK (state IN
+                    ('matched', 'ambiguous', 'missed', 'unused', 'rejected')),
+    rejected_as TEXT,
+    PRIMARY KEY (image_id, mmsi)
 ) STRICT;
 
 -- Every review step, in order. Rows are only ever added (REV-11).
@@ -157,4 +179,4 @@ CREATE TRIGGER decision_is_kept BEFORE DELETE ON decision BEGIN
     SELECT RAISE(ABORT, 'the decision log cannot be changed');
 END;
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 4;

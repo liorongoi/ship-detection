@@ -44,6 +44,10 @@ def main() -> None:
         types = [("Areas", "*.shp *.gpkg *.geojson *.json *.kml"), ("All files", "*.*")]
         path = filedialog.askopenfilename(parent=window, title="Load an area", filetypes=types)
         chosen = [path] if path else []
+    elif sys.argv[1] == "ais":
+        types = [("AIS files", "*.csv *.txt *.shp *.gpkg *.geojson *.json"), ("All files", "*.*")]
+        path = filedialog.askopenfilename(parent=window, title="Add AIS", filetypes=types)
+        chosen = [path] if path else []
     elif sys.argv[1] in ("backup", "new_backup"):
         types = [("Ship Finder backup", "*.shipbackup")]
         if sys.argv[1] == "backup":

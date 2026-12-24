@@ -8,7 +8,7 @@ import { SATELLITE, STATE } from './text';
 maplibregl.setWorkerUrl(workerUrl);
 
 export type Tool = 'move' | 'area' | 'ruler' | 'ship';
-export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'hidden' | 'orthophotos' | 'seamarks' | 'background';
+export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'hidden' | 'orthophotos' | 'ais' | 'seamarks' | 'background';
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
 const COLOURS = {
@@ -23,6 +23,7 @@ const LAYERS: Record<LayerName, string[]> = {
   seamarks: ['seamarks'],
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
+  ais: ['ais', 'ais-name'],
   ships: ['groups', 'group-count', 'ships'],
   removed: ['removed'],
 };
@@ -36,6 +37,7 @@ let lastView: { center: maplibregl.LngLatLike; zoom: number } = { center: [48, 2
 
 export interface Heard {
   ship: (id: string | null) => void;
+  ais: (key: string) => void;
   image: (id: string) => void;
   found: (id: string) => void;
   area: (area: Polygon) => void;
@@ -76,6 +78,7 @@ export class Chart {
           fixed: { type: 'geojson', data: EMPTY },
           hidden: { type: 'geojson', data: EMPTY },
           found: { type: 'geojson', data: EMPTY },
+          ais: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
           drawing: { type: 'geojson', data: EMPTY },
         },
@@ -116,6 +119,8 @@ export class Chart {
           },
           { id: 'fixed', type: 'symbol', source: 'fixed', minzoom: 5, layout: { 'icon-image': 'fixed', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 11, 1] } },
           { id: 'removed', type: 'symbol', source: 'removed', layout: { 'icon-image': 'removed', 'icon-allow-overlap': true } },
+          { id: 'ais', type: 'symbol', source: 'ais', minzoom: 7, layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true, 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 12, 1] } },
+          { id: 'ais-name', type: 'symbol', source: 'ais', minzoom: 12, layout: { 'text-field': ['get', 'mmsi'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.3], 'text-optional': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 1.5 } },
           { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': '#f4c59d', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
           { id: 'group-count', type: 'symbol', source: 'ships', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#10213a' } },
           { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true } },
@@ -185,7 +190,8 @@ export class Chart {
       if (over?.properties.point_count) {
         const at = (over.geometry as GeoJSON.Point).coordinates as [number, number];
         void this.source('ships').getClusterExpansionZoom(over.properties.cluster_id).then((zoom) => map.easeTo({ center: at, zoom: zoom + 0.5 }));
-      } else if (over) heard.ship(over.properties.id);
+      } else if (over?.layer.id === 'ais') heard.ais(over.properties.key);
+      else if (over) heard.ship(over.properties.id);
       else {
         heard.ship(null);
         const [found] = map.queryRenderedFeatures(event.point, { layers: ['found-area'] });
@@ -199,7 +205,7 @@ export class Chart {
   private hit(at: maplibregl.Point) {
     if (!this.ready) return undefined;
     const near: [maplibregl.PointLike, maplibregl.PointLike] = [[at.x - 4, at.y - 4], [at.x + 4, at.y + 4]];
-    return this.map.queryRenderedFeatures(near, { layers: ['ships', 'groups', 'removed'] })[0];
+    return this.map.queryRenderedFeatures(near, { layers: ['ships', 'groups', 'removed', 'ais'] })[0];
   }
 
   private draw(a: maplibregl.LngLat, b: maplibregl.LngLat) {
@@ -323,6 +329,19 @@ export class Chart {
     this.when(() => this.map.fitBounds(around(area.coordinates[0]!), { padding: 60, animate: false }));
   }
 
+  /** AIS ships where they should be in the images. The mark points where the ship sails. */
+  setAis(ais: Ships) {
+    this.when(() => this.source('ais').setData({
+      type: 'FeatureCollection',
+      features: ais.features.map((ship) => {
+        const p = ship.properties!;
+        const sails = p.course !== null && (p.speed ?? 0) >= 1;
+        const kind = p.state === 'missed' ? 'missed' : p.state === 'rejected' ? 'false' : 'known';
+        return { ...ship, properties: { ...p, key: aisKey(p), turn: sails ? p.course : 0, sign: `ais-${kind}-${sails ? 'sails' : 'waits'}` } };
+      }),
+    }));
+  }
+
   loadFixed() {
     this.when(() => this.source('fixed').setData(`${location.origin}/api/fixed-objects`));
   }
@@ -407,6 +426,10 @@ function signs(): Record<string, ImageData> {
     manual: make(26, '#8ff0cf', (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); }),
     removed: make(18, '#ffab9c', (c, r) => { c.moveTo(-r, -r); c.lineTo(r, r); c.moveTo(r, -r); c.lineTo(-r, r); }),
     fixed: make(18, '#ffe07a', (c, r) => { c.moveTo(0, -r); c.lineTo(r, r); c.lineTo(-r, r); c.closePath(); }),
+    ...Object.fromEntries(Object.entries({ known: '#7fd6ff', missed: '#ffe07a', false: '#ff8b7b' }).flatMap(([kind, colour]) => [
+      [`ais-${kind}-sails`, make(24, colour, (c, r) => { c.moveTo(0, -r); c.lineTo(r * 0.6, r); c.lineTo(0, r * 0.5); c.lineTo(-r * 0.6, r); c.closePath(); })],
+      [`ais-${kind}-waits`, make(18, colour, (c, r) => { c.arc(0, 0, r * 0.75, 0, 7); c.moveTo(1, 0); c.arc(0, 0, 1, 0, 7); })],
+    ])),
     chosen: make(36, '#ff9a4d', (c, r) => {
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
         c.moveTo(x * r, y * r * 0.45); c.lineTo(x * r, y * r); c.lineTo(x * r * 0.45, y * r);
@@ -414,6 +437,8 @@ function signs(): Record<string, ImageData> {
     }),
   };
 }
+
+export const aisKey = (p: GeoJSON.GeoJsonProperties) => `${p!.image} ${p!.mmsi}`;
 
 export function covers(image: Image, [x, y]: [number, number]): boolean {
   const ring = (image.footprint as unknown as Polygon).coordinates[0]!;

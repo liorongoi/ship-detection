@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Ship } from './api';
 import { imageName } from './jobs';
 import { useApp, type Ships } from './state';
-import { FLAG, many, REVIEW, SATELLITE } from './text';
+import { AIS, FLAG, many, REVIEW, SATELLITE } from './text';
 
 type Feature = Ships['features'][number];
 type Show = 'waiting' | 'kept' | 'declined' | 'removed' | 'all';
@@ -38,7 +38,7 @@ export function Gallery() {
       const p = f.properties!;
       return (view.show === 'all' || state(f) === view.show)
         && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where)
-        && (!view.flag || p.flags.split(';').includes(view.flag));
+        && (!view.flag || p.flags.split(';').includes(view.flag) || `ais ${p.ais}` === view.flag);
     })
     .sort(ORDER[view.sort]), [app.ships, view, images]);
   const flags = useMemo(() => [...new Set(app.ships.features.flatMap((f) => (f.properties!.flags as string).split(';')))].filter(Boolean), [app.ships]);
@@ -101,6 +101,7 @@ export function Gallery() {
         <select className="short" aria-label="Notes" value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
           <option value="">Any note</option>
           {flags.map((f) => <option key={f} value={f}>{FLAG[f] ?? f}</option>)}
+          {app.aisLayers.length > 0 && Object.entries(AIS).map(([id, name]) => <option key={id} value={`ais ${id}`}>AIS: {name}</option>)}
         </select>
         <select aria-label="Order" value={view.sort} onChange={(e) => change({ sort: e.target.value as Sort })}>
           {Object.entries(SORT).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

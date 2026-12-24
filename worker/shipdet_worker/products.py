@@ -215,13 +215,17 @@ def _sentinel2(container: Container, metadata: Element, name: str) -> Product:
     _require(bands, S2_BANDS, name)
     clouds = container.find(r"MSK_CLASSI_B00\.jp2") or container.find(r"MSK_CLOUDS_B00\.gml")
     offsets = {int(value) for value in _texts(metadata, "RADIO_ADD_OFFSET")}
+    # The product time is the start of a pass that lasts up to half an hour. Matching ships with
+    # AIS needs the moment at which this tile was seen.
+    tile = container.find(r"MTD_TL\.xml")
+    seen = _text(read_xml(container, tile[0]), "SENSING_TIME") if tile else ""
     if len(offsets) > 1:
         raise ProductError(f"{name} uses a different brightness offset per band.")
     return Product(
         satellite=Satellite.SENTINEL_2,
         product_type="MSIL1C",
         name=name,
-        time=_time(_text(metadata, "PRODUCT_START_TIME")),
+        time=_time(seen or _text(metadata, "PRODUCT_START_TIME")),
         bands=bands,
         offset=offsets.pop() if offsets else 0,
         path=container.path,

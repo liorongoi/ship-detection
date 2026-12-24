@@ -73,6 +73,29 @@ class LandMap:
         wide = high / max(0.05, math.cos(math.radians(lat)))
         return self.window(lon - wide, lat - high, lon + wide, lat + high)
 
+    def grid(self, lon: float, lat: float, metres: float, step: float) -> np.ndarray:
+        """The land in a square around a place, north up, one value for each `step` metres."""
+        ways = np.arange(-metres, metres + step / 2, step)
+        lats = lat - ways / METRES_PER_DEGREE
+        lons = lon + ways / (METRES_PER_DEGREE * max(0.05, math.cos(math.radians(lat))))
+        result = np.zeros((len(ways), len(ways)), bool)
+        rows, columns = (np.floor(v / BLOCK).astype(int) for v in (lats, lons))
+        for south in np.unique(rows):
+            for west in np.unique(columns):
+                name = block_name(west * BLOCK, south * BLOCK)
+                if name not in self.known:
+                    raise KeyError(name)
+                if (source := self._block(name)) is None:
+                    continue
+                size = source.width / BLOCK
+                r, c = np.nonzero(rows == south)[0], np.nonzero(columns == west)[0]
+                y = ((south + 1) * BLOCK - lats[r]) * size
+                x = (lons[c] - west * BLOCK) * size
+                y, x = (np.clip(v.astype(int), 0, source.width - 1) for v in (y, x))
+                window = Window(x[0], y[0], x[-1] - x[0] + 1, y[-1] - y[0] + 1)
+                result[np.ix_(r, c)] = source.read(1, window=window)[np.ix_(y - y[0], x - x[0])]
+        return result
+
     def only_land(self, west: float, south: float, east: float, north: float) -> bool:
         """True if a box is known to hold no water at all."""
         try:

@@ -240,6 +240,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ais": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ais Layers */
+        get: operations["ais_layers_api_ais_get"];
+        put?: never;
+        /** Add Ais */
+        post: operations["add_ais_api_ais_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ais/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look At Ais
+         * @description Shows how a file is understood, before it is added.
+         */
+        post: operations["look_at_ais_api_ais_look_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ais/{layer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Ais */
+        delete: operations["remove_ais_api_ais__layer_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ais/ships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ais Ships
+         * @description Where the AIS ships should be in the images, as GeoJSON for the map.
+         */
+        get: operations["ais_ships_api_ais_ships_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ships/{ship_id}/ais": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ais Candidates */
+        get: operations["ais_candidates_api_ships__ship_id__ais_get"];
+        /** Choose Ais */
+        put: operations["choose_ais_api_ships__ship_id__ais_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/images": {
         parameters: {
             query?: never;
@@ -641,6 +734,130 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AisCandidate
+         * @description An AIS ship that a detection could be (AIS-11).
+         */
+        AisCandidate: {
+            /** Mmsi */
+            mmsi: string;
+            /** Distance M */
+            distance_m: number;
+            /** Length M */
+            length_m: number | null;
+            /** Speed Kn */
+            speed_kn: number | null;
+        };
+        /**
+         * AisChoice
+         * @description The operator's own match. Automatic: takes it back.
+         */
+        AisChoice: {
+            /** Mmsi */
+            mmsi?: string | null;
+            /**
+             * Automatic
+             * @default false
+             */
+            automatic: boolean;
+        };
+        /**
+         * AisColumns
+         * @description Which column of an AIS file holds what (AIS-2). Empty: the file does not have it.
+         */
+        AisColumns: {
+            /** Mmsi */
+            mmsi?: string | null;
+            /** Lon */
+            lon?: string | null;
+            /** Lat */
+            lat?: string | null;
+            /** Time */
+            time?: string | null;
+            /** Speed */
+            speed?: string | null;
+            /** Course */
+            course?: string | null;
+            /** Length */
+            length?: string | null;
+        };
+        /**
+         * AisFile
+         * @description The beginning of an AIS file, for the operator to check before the import.
+         */
+        AisFile: {
+            /**
+             * Names
+             * @description The columns in the file
+             */
+            names: string[];
+            /**
+             * Has Places
+             * @description Positions are shapes, so no columns are needed for them
+             */
+            has_places: boolean;
+            columns: components["schemas"]["AisColumns"];
+            /**
+             * First
+             * @description The first report as it is understood now
+             */
+            first: {
+                [key: string]: string;
+            };
+            /**
+             * Zone Known
+             * @description The file states its time zone (AIS-3)
+             */
+            zone_known: boolean;
+            /**
+             * Order Unsure
+             * @description Dates such as 03/04/2026 can be read in two ways
+             */
+            order_unsure: boolean;
+        };
+        /** AisImport */
+        AisImport: {
+            /** Path */
+            path: string;
+            columns: components["schemas"]["AisColumns"];
+            /** Minutes From Utc */
+            minutes_from_utc?: number | null;
+            /**
+             * Day First
+             * @default true
+             */
+            day_first: boolean;
+        };
+        /** AisLayer */
+        AisLayer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Ships */
+            ships: number;
+            /** Positions */
+            positions: number;
+            /**
+             * First Utc
+             * @description Empty: shown, but never matched (AIS-4)
+             */
+            first_utc: string | null;
+            /** Last Utc */
+            last_utc: string | null;
+        };
+        /** AisLook */
+        AisLook: {
+            /** Path */
+            path: string;
+            /** @description Empty: suggest them */
+            columns?: components["schemas"]["AisColumns"] | null;
+            /**
+             * Day First
+             * @default true
+             */
+            day_first: boolean;
+        };
         /** AreaRequest */
         AreaRequest: {
             /** Path */
@@ -662,7 +879,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "files" | "folder" | "orthophoto" | "backup" | "new_backup" | "area";
+            kind: "files" | "folder" | "orthophoto" | "backup" | "new_backup" | "area" | "ais";
         };
         /**
          * Coverage
@@ -845,6 +1062,18 @@ export interface components {
              * @description Score cut-off of its last run (DET-7)
              */
             cutoff?: number | null;
+            /**
+             * Ais Ships
+             * @description AIS ships that should be inside it
+             * @default 0
+             */
+            ais_ships: number;
+            /**
+             * Ais Missed
+             * @description Those that were not detected (AIS-9)
+             * @default 0
+             */
+            ais_missed: number;
         };
         /** ImportRequest */
         ImportRequest: {
@@ -1131,6 +1360,10 @@ export interface components {
             ais_status: ("matched" | "ambiguous" | "no_match" | "unreliable" | "no_coverage") | null;
             /** Mmsi */
             mmsi: string | null;
+            /** Ais Distance M */
+            ais_distance_m: number | null;
+            /** Ais By Operator */
+            ais_by_operator: boolean;
             /** Flags */
             flags: string[];
             /** Filter Reason */
@@ -1945,6 +2178,459 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoadedArea"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ais_layers_api_ais_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AisLayer"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_ais_api_ais_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AisImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AisLayer"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    look_at_ais_api_ais_look_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AisLook"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AisFile"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_ais_api_ais__layer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                layer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ais_ships_api_ais_ships_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ais_candidates_api_ships__ship_id__ais_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AisCandidate"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    choose_ais_api_ships__ship_id__ais_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AisChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ship"];
                 };
             };
             /** @description Forbidden */

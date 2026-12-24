@@ -16,6 +16,7 @@ export function records(count = 24) {
       footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
       state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: [], earlier_image_id: null,
       hidden: i % 4 === 1 ? { share: 0.23, outline: { type: 'MultiPolygon', coordinates: [[[[west, north], [west + 0.4, north], [west + 0.4, north - 0.3], [west, north]]]] } } : null,
+      ais_ships: i % 8 === 5 ? 14 : 0, ais_missed: i % 8 === 5 ? 2 : 0,
       cutoff: i % 8 > 3 && i % 8 < 7 ? 0.7 : null,
       shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
     };
@@ -28,14 +29,19 @@ export function records(count = 24) {
   const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
-    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, flags: 'near_shore', noted: false },
+    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
   })));
   const found = Array.from({ length: count }, (_, i) => ({
     id: i % 2 ? `S2C_MSIL2A_202612${10 + i}T065311_R020_T40RDN_20261223T101010` : `S1C_IW_GRDH_1SDV_202612${10 + i}T142350_20261223T142419_010903_015D${i}`,
     satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-${10 + (i % 20)}T14:23:50Z`, cloud: i % 2 ? 12.3 : null, covered: 0.87, in_library: i === 3, footprint: images[i].footprint,
   }));
   const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
-  return { images, jobs, ships, orthophotos, found, online: false, downloads: [] };
+  const ais = ships.filter((s) => !s.properties.id.endsWith('0')).map((s, i) => ({
+    type: 'Feature', geometry: { type: 'Point', coordinates: [s.geometry.coordinates[0] + 0.1, s.geometry.coordinates[1]] },
+    properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
+  }));
+  const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', ships: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
+  return { ais, aisLayers, images, jobs, ships, orthophotos, found, online: false, downloads: [] };
 }
 
 export async function serve(data = records()) {
@@ -72,6 +78,15 @@ export async function serve(data = records()) {
     if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });
     if (call === 'POST /api/downloads') { for (const id of JSON.parse(body).ids) data.downloads.push({ id, name: id, state: ['running', 'failed', 'queued'][data.downloads.length % 3], progress: 0.4, megabytes: 1167.1, error: 'The download broke off. Try again; it goes on where it stopped.' }); change(); }
     if (call === 'POST /api/area') return json({ area: { type: 'Polygon', coordinates: [[[50, 24], [52, 24], [52, 25], [50, 24]]] }, parts: 2, exact: false });
+    if (call === 'GET /api/ais') return json(data.aisLayers);
+    if (call === 'GET /api/ais/ships') return json({ type: 'FeatureCollection', features: data.ais });
+    if (call === 'POST /api/ais/look') {
+      const columns = JSON.parse(body).columns ?? { mmsi: 'MMSI', time: 'Position time', lat: 'Latitude', lon: null, speed: 'SOG', course: 'COG', length: null };
+      return json({ names: ['MMSI', 'Position time', 'Latitude', 'East', 'SOG', 'COG'], has_places: false, columns, zone_known: false, order_unsure: true, first: columns.lon ? { Ship: '470000001', Place: '25.5000, 56.5000', Time: '03 Apr 2026, 07:00', Speed: '12.3 knots' } : {} });
+    }
+    if (call === 'POST /api/ais') return json(data.aisLayers[0]);
+    if (call.startsWith('GET /api/ships/') && path.endsWith('/ais')) return json([{ mmsi: '470000001', distance_m: 812, length_m: 183, speed_kn: 11 }]);
+    if (call.startsWith('PUT /api/ships/')) return json({});
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
     if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
@@ -85,7 +100,7 @@ export async function serve(data = records()) {
       const p = ship.properties;
       return json({
         id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: null, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
-        ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: null, mmsi: null, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
+        ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
     if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });

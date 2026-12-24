@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { api } from './api';
+import { AisDialog } from './ais';
 import { useApp, type Theme } from './state';
-import { SATELLITE } from './text';
+import { many, SATELLITE, time } from './text';
 
 export function Settings() {
   const app = useApp();
   const [busy, setBusy] = useState('');
   const [whole, setWhole] = useState(false);
   const [photo, setPhoto] = useState('');
+  const [ais, setAis] = useState('');
+  const [aisFile, setAisFile] = useState('');
   const status = app.status;
   if (!status) return null;
   const { packages } = status;
@@ -21,6 +24,7 @@ export function Settings() {
     });
     setBusy('');
   };
+  const layer = app.aisLayers.find((l) => l.id === ais) ?? app.aisLayers[0];
   const save = async () => {
     setBusy('save');
     await app.attempt(async () => {
@@ -78,16 +82,29 @@ export function Settings() {
           </>}
           <button disabled={!!busy} onClick={addPhotos}>{busy === 'photo' ? 'Preparing…' : 'Add'}</button>
         </Line>
+        <Line name="AIS" about={layer ? `${layer.name}: ${many(layer.ships, 'ship')}, ${layer.first_utc ? `${time(layer.first_utc)} to ${time(layer.last_utc!)} UTC` : 'without times, so it is only shown'}` : 'Ship positions from a file, to compare with the ships in the images'}>
+          {layer && <>
+            <select className="short" aria-label="AIS file" value={layer.id} onChange={(e) => setAis(e.target.value)}>
+              {app.aisLayers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <button className="bad" onClick={() => app.confirm({
+              title: `Remove ${layer.name}?`,
+              about: 'Its positions and its matches are taken away. Your own file stays.',
+              yes: 'Remove',
+              step: () => api.removeAis(layer.id),
+            })}>Remove</button>
+          </>}
+          <button onClick={() => app.attempt(async () => setAisFile((await api.choose('ais'))[0] ?? ''))}>Add</button>
+        </Line>
         <Line name="Backup" about="Images, decisions and drawn ships in one file, for safety or for another computer">
           <label className="soft"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />With image files</label>
           <button disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Reading…' : 'Restore'}</button>
         </Line>
         <Line name="Library" about={status.folder}><b>{status.free_disk_gb.toLocaleString('en')} GB free</b></Line>
-        <Line name="Ship detectors" about="One for each satellite, installed with the app">
-          <b>{packages.models.length ? packages.models.map((s) => SATELLITE[s]).join(', ') : 'Not installed'}</b>
+        <Line name="Installed" about="Ship detectors, one for each satellite, and the coastline, which removes detections on land">
+          <b>{[...packages.models.map((s) => SATELLITE[s]), packages.coastline && 'coastline'].filter(Boolean).join(', ') || 'Nothing'}</b>
         </Line>
-        <Line name="Coastline" about="Removes detections on land, and skips land to save time"><b>{packages.coastline ? 'Installed' : 'Not installed'}</b></Line>
         <Line name="Internet" about={status.air_gapped ? 'Air-gapped: the app contacts nothing outside this computer' : 'Online: search and download images, and use online maps'}>{status.can_go_online
           ? <select aria-label="Internet" value={status.air_gapped ? 'off' : 'on'} onChange={(e) => app.attempt(() => api.setOnline(e.target.value === 'on'))}>
               <option value="off">Air-gapped</option><option value="on">Online</option>
@@ -103,6 +120,7 @@ export function Settings() {
           })}>Close</button>
         </Line>
       </section>
+      {aisFile && <AisDialog path={aisFile} close={() => setAisFile('')} />}
     </div>
   );
 }
