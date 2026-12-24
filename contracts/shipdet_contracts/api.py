@@ -137,7 +137,7 @@ class JobPlace(Record):
 
 
 class Choice(Record):
-    kind: Literal["files", "folder", "orthophoto"]
+    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup"]
 
 
 class Orthophoto(Record):
@@ -149,6 +149,15 @@ class Orthophoto(Record):
 
 
 class OrthophotoRequest(Record):
+    path: str
+
+
+class BackupRequest(Record):
+    path: str
+    with_images: bool = False
+
+
+class RestoreRequest(Record):
     path: str
 
 

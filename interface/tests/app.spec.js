@@ -189,6 +189,21 @@ test('an orthophoto is added and removed', async ({ page }) => {
   await expect.poll(() => service.asked.at(-1)).toBe(`DELETE orthophotos/${'f'.repeat(32)}`);
 });
 
+test('a backup is saved and restored', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  const line = page.locator('.set:has-text("Backup")');
+  await line.locator('input').check();
+  await line.locator('text=Save').click();
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^POST backup .*"with_images":true/);
+  await line.locator('text=Restore').click();
+  await page.click('dialog >> text=Cancel');
+  await line.locator('text=Restore').click();
+  await page.click('dialog >> text=Restore and close');
+  await expect.poll(() => service.asked.slice(-2)).toEqual([expect.stringMatching(/^POST restore /), 'POST close']);
+  expect(service.asked.filter((a) => a.startsWith('POST restore'))).toHaveLength(1);
+});
+
 test('an empty library invites to add images', async ({ page }) => {
   await service.close();
   service = await serve(records(0));

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from datetime import date
 
 from .processes import QUIET
 
@@ -39,6 +40,19 @@ def main() -> None:
         chosen = filedialog.askopenfilenames(
             parent=window, title="Add an orthophoto", filetypes=types
         )
+    elif sys.argv[1] in ("backup", "new_backup"):
+        types = [("Ship Finder backup", "*.shipbackup")]
+        if sys.argv[1] == "backup":
+            path = filedialog.askopenfilename(parent=window, title="Restore", filetypes=types)
+        else:
+            path = filedialog.asksaveasfilename(
+                parent=window,
+                title="Save a backup",
+                filetypes=types,
+                defaultextension=".shipbackup",
+                initialfile=f"{date.today()}.shipbackup",
+            )
+        chosen = [path] if path else []
     else:
         folder = filedialog.askdirectory(
             parent=window, title="Choose a product folder, or a folder with several", mustexist=True

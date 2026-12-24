@@ -1,0 +1,178 @@
+"""The whole library in one file, and back again, also on another computer (DAT-3).
+
+A restore is prepared in a folder of its own while the app goes on. The next start puts it in
+place, and keeps what was there in a folder named `before restore …`.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import sqlite3
+import zipfile
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path, PurePosixPath
+
+from .jobs import JobProblem
+from .store import Store, StoreError
+
+DATABASE = "project.db"
+READY, DRAFT = ".restore-ready", ".restore-draft"
+# In this order, so that every row finds the rows it points to.
+TABLES = (
+    "image",
+    "job",
+    "detection",
+    "fixed_object",
+    "wake",
+    "ais_layer",
+    "ais_position",
+    "ais_match",
+    "decision",
+)
+BAD = "This file is not a backup of this app, or it is damaged."
+
+
+def make(store: Store, folder: Path, target: Path, with_images: bool) -> None:
+    """Writes the backup. A file of the same name is replaced only by a complete one."""
+    draft = target.with_name(target.name + ".part")
+    copy = folder / ".backup.db"
+    try:
+        copy.unlink(missing_ok=True)
+        with closing(sqlite3.connect(store.path)) as db, closing(sqlite3.connect(copy)) as to:
+            db.backup(to)
+            images = db.execute("SELECT id, name, path FROM image").fetchall()
+        with zipfile.ZipFile(draft, "w") as file:
+            file.write(copy, DATABASE, zipfile.ZIP_DEFLATED)
+            for path in sorted((folder / "orthophotos").glob("[!.]*/*")):
+                file.write(path, path.relative_to(folder).as_posix())
+            for number, name, path in images if with_images else ():
+                if not Path(path).exists():
+                    raise JobProblem(
+                        f"The files of {name} are not in {Path(path).parent} any more. "
+                        "Put them back, remove the image, or make a backup without images."
+                    )
+                _pack(file, Path(path), f"images/{number}")
+        os.replace(draft, target)
+    except OSError as error:
+        raise JobProblem(
+            "The backup could not be written. Check that the disk is not full."
+        ) from error
+    finally:
+        copy.unlink(missing_ok=True)
+        draft.unlink(missing_ok=True)
+
+
+def _pack(file: zipfile.ZipFile, path: Path, place: str) -> None:
+    for part in sorted(path.rglob("*")) if path.is_dir() else [path]:
+        if part.is_file():
+            file.write(part, f"{place}/{part.relative_to(path.parent).as_posix()}")
+
+
+def prepare(folder: Path, source: Path) -> None:
+    """Checks a backup and gets it ready for the next start. Nothing changes before that."""
+    draft, ready = folder / DRAFT, folder / READY
+    shutil.rmtree(draft, ignore_errors=True)
+    draft.mkdir()
+    try:
+        with zipfile.ZipFile(source) as file:
+            wanted = [entry for entry in file.infolist() if not entry.is_dir()]
+            if sum(e.file_size for e in wanted) > shutil.disk_usage(folder).free - 10**9:
+                raise JobProblem("There is not enough free disk space to restore this backup.")
+            for entry in wanted:
+                target = draft / _place(entry.filename)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with file.open(entry) as part, target.open("wb") as copy:
+                    shutil.copyfileobj(part, copy, 1 << 20)
+        os.replace(draft / DATABASE, draft / "received.db")
+        _rebuild(draft, folder)
+        (draft / "received.db").unlink()
+        shutil.rmtree(ready, ignore_errors=True)
+        os.replace(draft, ready)
+    except StoreError as error:
+        raise JobProblem(str(error)) from error
+    except (zipfile.BadZipFile, sqlite3.Error, OSError, NotImplementedError, KeyError) as error:
+        raise JobProblem(BAD) from error
+    finally:
+        shutil.rmtree(draft, ignore_errors=True)
+
+
+def _place(name: str) -> Path:
+    """Where an entry goes. Only names that a backup has are allowed (SEC-3)."""
+    parts = PurePosixPath(name).parts
+    if any(p in ("..", "/") or re.search(r'[\\:*?"<>|\x00-\x1f]', p) for p in parts):
+        raise JobProblem(BAD)
+    known = parts == (DATABASE,) or (
+        len(parts) >= 3
+        and parts[0] in ("images", "orthophotos")
+        and re.fullmatch(r"[0-9a-f]{32}", parts[1])
+    )
+    if not known:
+        raise JobProblem(BAD)
+    return Path(*parts)
+
+
+def _rebuild(draft: Path, folder: Path) -> None:
+    """Copies the rows into a new database, so that nothing else in the file is taken over."""
+    received = draft / "received.db"
+    Store(received)  # brings an earlier version up to date
+    Store(draft / DATABASE)
+    with closing(sqlite3.connect(draft / DATABASE, autocommit=True)) as db:
+        db.execute("PRAGMA trusted_schema = OFF")
+        db.execute("ATTACH ? AS received", (str(received),))
+        db.execute("BEGIN")
+        for table in TABLES:
+            ours = [row[1] for row in db.execute(f"PRAGMA main.table_info({table})")]
+            theirs = {row[1] for row in db.execute(f"PRAGMA received.table_info({table})")}
+            names = ", ".join(c for c in ours if c in theirs)
+            db.execute(
+                f"INSERT INTO main.{table} ({names}) SELECT {names} FROM received.{table}"  # noqa: S608
+            )
+        # Saved progress is not in a backup, so unfinished jobs begin again.
+        db.execute("DELETE FROM main.job WHERE state IN ('queued', 'running', 'paused')")
+        db.execute(
+            """UPDATE main.image SET shapefile_due =
+                 EXISTS (SELECT 1 FROM main.job WHERE image_id = image.id AND state = 'done')
+                 OR EXISTS (SELECT 1 FROM main.detection
+                             WHERE image_id = image.id AND source = 'manual')"""
+        )
+        for place in (draft / "images").glob("*"):
+            [product] = place.iterdir()
+            path = folder / "images" / place.name / product.name
+            db.execute(
+                "UPDATE main.image SET path = ?, in_library = 1 WHERE id = ?",
+                (str(path), place.name),
+            )
+        if db.execute("PRAGMA main.foreign_key_check").fetchone():
+            raise sqlite3.IntegrityError("rows point to nothing")
+        db.execute("COMMIT")
+        db.execute("DETACH received")
+        db.execute("PRAGMA journal_mode = DELETE")  # so that the file is complete by itself
+
+
+def finish(folder: Path) -> None:
+    """At the start: puts a prepared restore in place. It can be interrupted at any moment."""
+    ready = folder / READY
+    if not (ready / DATABASE).is_file():
+        shutil.rmtree(ready, ignore_errors=True)
+        return
+    note = ready / "before.txt"
+    if not note.is_file():
+        note.write_text(f"before restore {datetime.now():%Y-%m-%d %H.%M.%S}", "utf-8")
+    before = folder / note.read_text("utf-8")
+    before.mkdir(exist_ok=True)
+    for kind in ("images", "orthophotos"):
+        (folder / kind).mkdir(exist_ok=True)
+        for place in (ready / kind).glob("*"):
+            if (folder / kind / place.name).exists():  # the same one is there already
+                shutil.rmtree(place)
+            else:
+                os.replace(place, folder / kind / place.name)
+    for name in ("output", "jobs", DATABASE + "-wal", DATABASE + "-shm", DATABASE):
+        # The database goes last, because it marks the end.
+        if (folder / name).exists() and not (before / name).exists():
+            os.replace(folder / name, before / name)
+    os.replace(ready / DATABASE, folder / DATABASE)
+    shutil.rmtree(ready, ignore_errors=True)

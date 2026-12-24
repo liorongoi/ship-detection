@@ -16,6 +16,7 @@ from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
+    BackupRequest,
     Choice,
     Coverage,
     Cutoff,
@@ -33,13 +34,14 @@ from shipdet_contracts.api import (
     Orthophoto,
     OrthophotoRequest,
     Problem,
+    RestoreRequest,
     Ship,
     ShipChange,
     Status,
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
-from . import tiles
+from . import backup, tiles
 from .choose import choose
 from .jobs import JobManager, JobProblem
 from .library import Library
@@ -72,7 +74,8 @@ class Service:
         self.change = 0
         self.library_change = 0
         self._seen: tuple = ()
-        store = Store(folder / "project.db")
+        backup.finish(folder)
+        self.store = store = Store(folder / "project.db")
         with store.transaction() as db:
             load_fixed_objects(db, area / "fixed_objects.json")
         self.shapefiles = ShapefileWriter(store, folder / "output", self.library_changed)
@@ -211,6 +214,15 @@ def create_app(
     def close(after: BackgroundTasks) -> None:
         """Ends the app. A running job is paused first and keeps its progress."""
         after.add_task(app.state.close)
+
+    @app.post("/api/backup", status_code=204, responses=problems)
+    def make_backup(request: BackupRequest) -> None:
+        backup.make(service.store, service.folder, Path(request.path), request.with_images)
+
+    @app.post("/api/restore", status_code=204, responses=problems)
+    def restore(request: RestoreRequest) -> None:
+        """Gets a backup ready. It takes the place of this library at the next start."""
+        backup.prepare(service.folder, Path(request.path))
 
     # ---- images ----
 

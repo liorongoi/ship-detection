@@ -5,20 +5,52 @@ import { SATELLITE } from './text';
 
 export function Settings() {
   const app = useApp();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [whole, setWhole] = useState(false);
   const [photo, setPhoto] = useState('');
   const status = app.status;
   if (!status) return null;
   const { packages } = status;
   const chosen = app.orthophotos.find((o) => o.id === photo) ?? app.orthophotos[0];
   const addPhotos = async () => {
-    setBusy(true);
+    setBusy('photo');
     await app.attempt(async () => {
       const paths = await api.choose('orthophoto');
       for (const path of paths) await api.addOrthophoto(path);
       if (paths.length) app.say('Added. It lies under the images on the map.');
     });
-    setBusy(false);
+    setBusy('');
+  };
+  const save = async () => {
+    setBusy('save');
+    await app.attempt(async () => {
+      const [path] = await api.choose('new_backup');
+      if (!path) return;
+      await api.backup(path, whole);
+      app.say(`Saved as ${path}`);
+    });
+    setBusy('');
+  };
+  const restore = async () => {
+    await app.attempt(async () => {
+      const [path] = await api.choose('backup');
+      if (!path) return;
+      app.confirm({
+        title: 'Restore this backup?',
+        about: 'The app closes. When you open it again, the backup takes the place of the present library, which is kept in a folder named “before restore”.',
+        yes: 'Restore and close the app',
+        step: async () => {
+          setBusy('restore');
+          app.say('Reading the backup.');
+          try {
+            await api.restore(path);
+            await api.close();
+          } finally {
+            setBusy('');
+          }
+        },
+      });
+    });
   };
   return (
     <div className="options">
@@ -44,7 +76,12 @@ export function Settings() {
               step: () => api.removeOrthophoto(chosen.id),
             })}>Remove</button>
           </>}
-          <button disabled={busy} onClick={addPhotos}>{busy ? 'Preparing…' : 'Add'}</button>
+          <button disabled={!!busy} onClick={addPhotos}>{busy === 'photo' ? 'Preparing…' : 'Add'}</button>
+        </Line>
+        <Line name="Backup" about="Images, decisions and drawn ships in one file, for safety or for another computer">
+          <label className="soft"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />With image files</label>
+          <button disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+          <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Reading…' : 'Restore'}</button>
         </Line>
         <Line name="Library" about={status.folder}><b>{status.free_disk_gb.toLocaleString('en')} GB free</b></Line>
         <Line name="Ship detectors" about="One for each satellite, installed with the app">

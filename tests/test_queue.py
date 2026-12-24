@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,7 @@ import psutil
 import pytest
 import shapefile
 from shipdet_contracts.api import Decisions, JobAction, JobRequest, Line, NewShip, ShipChange
+from shipdet_service import backup
 from shipdet_service import jobs as jobs_module
 from shipdet_service.app import Service
 from shipdet_service.jobs import JobProblem
@@ -320,3 +322,51 @@ def test_the_score_cutoff_changes_without_a_new_run(bench, large_image):
     assert (record.ships, record.to_review, record.removed) == (1, 0, 0)
     ships.set_cutoff(image, 0.5)
     assert len(bench.shapes()) == count
+
+
+@pytest.mark.parametrize("with_images", [False, True])
+def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_path, with_images):
+    [image] = bench.add(large_image)
+    bench.until(bench.begin(image)[0], "done")
+    ships = bench.service.ships
+    found = [f["properties"]["id"] for f in ships.on_map(None)["features"]]
+    ships.change(found[0], ShipChange(review="declined"))
+    saved = tmp_path / "my backup.shipbackup"
+    backup.make(bench.service.store, bench.folder, saved, with_images)
+    other = tmp_path / "other computer"
+    other.mkdir()
+    (other / "project.db").write_bytes(b"")  # an empty library that was there before
+    backup.prepare(other, saved)
+    service = Service(other, bench.folder, bench.area, FAKE, pictures=False)
+    try:
+        service.start()
+        [record] = service.library.images()
+        assert (record.id, record.ships, record.in_library) == (image, len(found) - 1, with_images)
+        path = service.library.path(image)
+        assert path.exists() and path.is_relative_to(other) == with_images
+        wait(
+            lambda: (
+                list((other / "output").glob("*.shp")) and not list((other / "output").glob(".*"))
+            )
+        )
+        assert len(list((other / "output").glob("*.shp"))) == 1
+        assert len(list(other.glob("before restore *"))) == 1
+    finally:
+        service.close()
+
+
+def test_a_false_backup_is_refused(bench, tmp_path):
+    path = tmp_path / "x.shipbackup"
+    path.write_text("no")
+    with pytest.raises(JobProblem):
+        backup.prepare(bench.folder, path)
+    for name in ("../evil.txt", "images/../../evil.txt", "app.log", "C:/evil.txt"):
+        with zipfile.ZipFile(path, "w") as file:
+            file.writestr(name, "x")
+        with pytest.raises(JobProblem):
+            backup.prepare(bench.folder, path)
+    with zipfile.ZipFile(path, "w") as file:
+        file.writestr("project.db", "not a database at all" * 100)
+    with pytest.raises(JobProblem):
+        backup.prepare(bench.folder, path)
+    assert not [p for p in bench.folder.iterdir() if p.name.startswith(".restore")]

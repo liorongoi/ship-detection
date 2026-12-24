@@ -45,7 +45,7 @@ export const api = {
   addImages: (paths: string[], copy: boolean) =>
     call<ImportResult[]>('POST', 'images', { paths, copy_to_library: copy }),
   removeImage: (id: string) => call<void>('DELETE', `images/${id}`),
-  choose: (kind: 'files' | 'folder' | 'orthophoto') => call<string[]>('POST', 'choose', { kind }),
+  choose: (kind: 'files' | 'folder' | 'orthophoto' | 'backup' | 'new_backup') => call<string[]>('POST', 'choose', { kind }),
   orthophotos: () => call<Orthophoto[]>('GET', 'orthophotos'),
   addOrthophoto: (path: string) => call<void>('POST', 'orthophotos', { path }),
   removeOrthophoto: (id: string) => call<void>('DELETE', `orthophotos/${id}`),
@@ -56,6 +56,8 @@ export const api = {
   changeJob: (id: string, action: JobAction) => call<void>('POST', `jobs/${id}/${action}`),
   moveJob: (id: string, place: number) => call<void>('PUT', `jobs/${id}/place`, { place }),
   deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
+  backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
+  restore: (path: string) => call<void>('POST', 'restore', { path }),
   close: () => call<void>('POST', 'close'),
   ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
   ship: (id: string) => call<Ship>('GET', `ships/${id}`),
