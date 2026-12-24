@@ -115,3 +115,23 @@ def test_a_radar_image_without_an_earlier_one_gets_an_empty_one():
     assert tile.shape == (4, 8, 8)
     assert tile[:2].min() == 1
     assert tile[2:].max() == 0
+
+
+def test_only_doubtful_landsat_detections_get_a_second_look():
+    asked = []
+
+    class Checker:
+        crop_size, sure_above, check_cutoff = 32, 0.9, 0.85
+
+        def prepare(self, pixels):
+            return torch.from_numpy(pixels)
+
+        def check(self, crops):
+            asked.append(len(crops))
+            return [0.99, 0.10]
+
+    scores = [0.95, 0.80, 0.75, 0.30]
+    ships = [RawDetection(700.0, 700.0, score) for score in scores]
+    kept = detect_module._second_look(Sea(), Checker(), ships, 0.7)
+    assert asked == [2]
+    assert sorted(s.score for s in kept) == [0.30, 0.80, 0.95]

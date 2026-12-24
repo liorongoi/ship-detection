@@ -11,7 +11,7 @@ loaded only if their checksum matches the one in `worker/shipdet_worker/detector
 | Bands | VV, VH, and the same from an image 30 to 90 days older | B04 B03 B02 B05 B06 B07 B08 B11 B12 | B2 to B8, then a second look |
 | Pixel | 10 m | 10 m | 15 m |
 | Scaling | amplitude / 250, limited to 0–4 | first three / 3000, others / 8160, limited to 0–1 | 5000–17000 to 0–255, whole numbers, / 255 |
-| Cut-off | 0.7 | 0.8 | 0.7, then 0.85 in the second look |
+| Cut-off | 0.7 | 0.8 | 0.7, then 0.85 in the second look for scores up to 0.9 |
 
 Tiles are 512 pixels. Ours overlap by 64 pixels; the published pipeline uses 51. Detections
 within 10 pixels of a better one are dropped.
@@ -71,6 +71,19 @@ ships as PyTorch, within 0.005 pixels and 0.0003 in score.
 
 Radar tiles without a single bright spot are skipped. None of the 1142
 detections in the 80 areas, with and without an earlier image, was in a skipped tile.
+
+Landsat, on 400 areas of about 8 by 8 km from around the world, set aside by Ai2 for checking, with
+1095 marked ships. A detection within 150 m of a marked ship is right.
+
+| | Marked ships found | Detections that are marked ships |
+|---|---|---|
+| No second look | 83 % | 66 % |
+| Second look for every detection, as published in 2024 | 60 % | 73 % |
+| **Second look only for scores from 0.7 to 0.9, as in this app** | 78 % | 71 % |
+
+The limit of 0.9 was chosen on these same areas. Split into 150 and 250 areas, it was the better
+choice in both parts. Ai2 has since replaced this second look with a model built on OlmoEarth,
+which has not been tried here.
 
 ## Sentinel-1 positions near mountains
 

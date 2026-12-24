@@ -238,6 +238,9 @@ class LandsatDetector(SkylightDetector):
 
     description = LANDSAT
     check_cutoff = 0.85
+    # Better detections skip the second look, which would drop one in four real ships
+    # (docs/models.md).
+    sure_above = 0.9
     crop_size = 32
 
     def __init__(self, models: Path, device: torch.device) -> None:

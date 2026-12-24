@@ -75,10 +75,10 @@ def _predict(detector: SkylightDetector, tiles: Tensor) -> list[list[RawDetectio
 def _second_look(
     scene: Scene, detector: LandsatDetector, ships: list[RawDetection], cutoff: float
 ) -> list[RawDetection]:
-    """Drops Landsat detections above the cut-off that the ship check refuses."""
+    """Drops doubtful Landsat detections above the cut-off that the ship check refuses."""
     size = detector.crop_size
-    doubtful = [s for s in ships if s.score > cutoff]
-    kept = [s for s in ships if s.score <= cutoff]
+    doubtful = [s for s in ships if cutoff < s.score <= detector.sure_above]
+    kept = [s for s in ships if s.score <= cutoff or s.score > detector.sure_above]
     for group in batched(doubtful, 32):
         crops = torch.stack(
             [
