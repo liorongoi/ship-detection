@@ -9,7 +9,7 @@ import re
 import subprocess
 import threading
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from importlib.metadata import version
 from pathlib import Path
 
@@ -22,14 +22,27 @@ PASSED = "RESULT: everything passed"
 LONGEST_S = 3600
 # No names or places of images, because a name tells when and where it was taken.
 JOBS = """SELECT job.created_utc, job.finished_utc, image.satellite, job.state, job.detector,
-                 job.detector_version, job.ran_on, round(job.seconds_used) AS seconds, job.error,
-                 image.name, image.path
+                 job.detector_version, job.ran_on, round(job.seconds_used) AS seconds, job.error
             FROM job JOIN image ON image.id = job.image_id ORDER BY job.created_utc"""
 
 
-def _without_names(text: str) -> str:
-    """Takes out every word with a date in it as products have, also in names of single bands."""
+# A path in quotes, or without them up to the end of the line, because it may hold spaces.
+START = r"(?:[A-Za-z]:[\\/]|[\\/]{2}|/(?=\w))"
+PATHS = re.compile(rf"""(["']){START}[^"'\n]*\1|(?<![\w:/<.]){START}[^"'\n]*""")
+
+
+def _without_names(text: str, names: Iterable[str] = ()) -> str:
+    """Takes out the given names, every path, and every word with a date as products have it."""
+    for name in sorted(filter(None, names), key=len, reverse=True):
+        text = text.replace(name, "(image)")
+    text = PATHS.sub(_program_file, text)
     return re.sub(r"[^\s\"']*\d{8}[^\s\"']*", "(image)", text)
+
+
+def _program_file(path: re.Match) -> str:
+    """Where in the program a fault happened may stay, but not where the program is."""
+    found = re.search(r"[\\/]([\w-]+[\\/]+[\w-]+\.py)([\"'])$", path[0])
+    return f"{found[2]}{found[1]}{found[2]}" if found else "(path)"
 
 
 class Checkup:
@@ -118,18 +131,24 @@ class Checkup:
         """What helps to find a fault: logs, the self-test and how each job ended."""
         with self.store.transaction() as db:
             rows = db.execute(JOBS).fetchall()
+            images = db.execute("SELECT name, path FROM image").fetchall()
+        names = {
+            part
+            for name, path in images
+            for part in (name, path, Path(path).name, Path(path).stem)
+            if len(part) > 3  # a shorter one is found in many words
+        }
         table = io.StringIO()
         writer = csv.writer(table, lineterminator="\n")
-        writer.writerow(list(rows[0].keys())[:-2] if rows else ["no jobs"])
-        for *shown, error, name, place in rows:
-            for secret in filter(None, (place, Path(place).name, Path(place).stem, name)):
-                error = (error or "").replace(secret, "(image)")
-            writer.writerow([*shown, _without_names(error)])
+        writer.writerow(rows[0].keys() if rows else ["no jobs"])
+        for *shown, error in rows:
+            writer.writerow([*shown, _without_names(error or "", names)])
         try:
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as file:
                 file.writestr("jobs.csv", table.getvalue())
                 for log in [*self.folder.glob("app.log*"), self.folder / REPORT]:
                     if log.is_file():
-                        file.writestr(log.name, _without_names(log.read_text("utf-8", "replace")))
+                        words = log.read_text("utf-8", "replace")
+                        file.writestr(log.name, _without_names(words, names))
         except OSError as error:
             raise JobProblem("The file could not be written. Choose another folder.") from error

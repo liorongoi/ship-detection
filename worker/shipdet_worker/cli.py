@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from .limits import limit_memory
 from .products import ProductError, recognise
 
 
@@ -77,6 +78,7 @@ def _inspect(_: argparse.Namespace) -> None:
     """Answers one line of JSON for each path on the input. Files are opened only here (SEC-3)."""
     from .intake import inspect
 
+    limit_memory()
     for line in sys.stdin:
         print(json.dumps(inspect(Path(json.loads(line)))), flush=True)
 
@@ -84,12 +86,14 @@ def _inspect(_: argparse.Namespace) -> None:
 def _picture(args: argparse.Namespace) -> None:
     from .picture import make_picture
 
+    limit_memory()
     make_picture(recognise(args.product), args.output)
 
 
 def _orthophoto(args: argparse.Namespace) -> int:
     from .orthophoto import make_orthophoto
 
+    limit_memory()
     try:
         print(json.dumps({"bounds": make_orthophoto(args.picture, args.folder)}))
     except ProductError as error:

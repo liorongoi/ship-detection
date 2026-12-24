@@ -24,7 +24,7 @@ from shipdet_contracts.api import Orthophoto
 from . import orthophotos
 from .jobs import JobProblem
 from .processes import WORKER
-from .shapefiles import file_name
+from .shapefiles import free_name
 from .store import Store, StoreError, safe_parts
 
 DATABASE = "project.db"
@@ -156,17 +156,19 @@ def _only_tables(received: Path) -> None:
     """Refuses a view in the place of a table, which could go on for ever, and drops triggers."""
     with closing(sqlite3.connect(received, autocommit=True)) as db:
         db.execute("PRAGMA trusted_schema = OFF")
-        kinds = dict(db.execute("SELECT name, type FROM sqlite_schema WHERE type <> 'index'"))
-        for name, kind in kinds.items():
+        # A trigger may have the name of a table, so the names alone tell nothing.
+        parts = db.execute("SELECT type, name, sql FROM sqlite_schema").fetchall()
+        for kind, name, sql in parts:
             if kind == "trigger":
                 db.execute('DROP TRIGGER "{}"'.format(name.replace('"', '""')))
             elif kind == "view":
                 raise ValueError("a view")
-        for table in kinds.keys() & set(TABLES):
-            [sql] = db.execute("SELECT sql FROM sqlite_schema WHERE name = ?", (table,)).fetchone()
-            computed = any(row[6] for row in db.execute(f"PRAGMA table_xinfo({table})"))
-            if computed or not sql.upper().startswith("CREATE TABLE"):
-                raise ValueError("not a plain table")
+            elif kind == "table" and name.lower() in TABLES:
+                computed = any(row[6] for row in db.execute(f"PRAGMA table_xinfo({name})"))
+                if computed or not sql.upper().startswith("CREATE TABLE"):
+                    raise ValueError("not a plain table")
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger', 'view')").fetchone():
+            raise ValueError("a trigger that stays")
 
 
 def _pictures_anew(draft: Path, worker: Sequence[str]) -> None:
@@ -186,9 +188,6 @@ def _check_rows(db: sqlite3.Connection) -> None:
         for (number,) in db.execute(f"SELECT id FROM main.{table}"):  # noqa: S608
             if not re.fullmatch(form, number):
                 raise ValueError("a number that this app did not make")
-    names = [file_name(name).lower() for (name,) in db.execute("SELECT name FROM main.image")]
-    if len(set(names)) < len(names):
-        raise ValueError("two images would write the same shapefile")
     for footprint, usable in db.execute("SELECT footprint, usable_area FROM main.image"):
         _check_shape(json.loads(footprint), "Polygon", 1)
         if usable:
@@ -196,8 +195,11 @@ def _check_rows(db: sqlite3.Connection) -> None:
             float(hidden["share"])
             _check_shape(hidden["outline"], "MultiPolygon", 2)
     for (settings,) in db.execute("SELECT settings FROM main.job"):
-        if area := json.loads(settings)["area"]:
-            _check_shape(area, "Polygon", 1)
+        kept = json.loads(settings)
+        if type(kept["allow_gpu"]) is not bool or not 0 <= float(kept["cutoff"]) <= 1:
+            raise ValueError("not the settings of a job")
+        if kept["area"]:
+            _check_shape(kept["area"], "Polygon", 1)
     for (line,) in db.execute("SELECT line FROM main.wake"):
         _check_shape(json.loads(line), "LineString", 0)
     for (before,) in db.execute(
@@ -229,7 +231,7 @@ def _rebuild(draft: Path, folder: Path) -> None:
     """Copies the rows into a new database, so that nothing else in the file is taken over."""
     received = draft / "received.db"
     known = _known_paths(folder)
-    Store(received)  # brings an earlier version up to date
+    Store(received, seconds=LONGEST_S)  # brings an earlier version up to date
     Store(draft / DATABASE)
     with closing(sqlite3.connect(draft / DATABASE, autocommit=True)) as db:
         db.execute("PRAGMA trusted_schema = OFF")
@@ -256,6 +258,10 @@ def _rebuild(draft: Path, folder: Path) -> None:
                  OR EXISTS (SELECT 1 FROM main.detection
                              WHERE image_id = image.id AND source = 'manual')"""
         )
+        names: list[str] = []
+        for number, name in db.execute("SELECT id, name FROM main.image").fetchall():
+            names.append(free_name(name, number, names))
+            db.execute("UPDATE main.image SET name = ? WHERE id = ?", (names[-1], number))
         for place in (draft / "images").glob("*"):
             [product] = place.iterdir()
             path = folder / "images" / place.name / product.name
@@ -265,7 +271,7 @@ def _rebuild(draft: Path, folder: Path) -> None:
             )
         # Opening a path on a network tells its owner who asks, so only known ones are kept.
         for number, path in db.execute("SELECT id, path FROM main.image").fetchall():
-            if re.match(r"[/\\]{2}", path) and path not in known:
+            if path not in known and not (own_disk(path) and ".." not in Path(path).parts):
                 away = folder / "images" / number / "files not in the backup"
                 db.execute("UPDATE main.image SET path = ? WHERE id = ?", (str(away), number))
         if db.execute("PRAGMA main.foreign_key_check").fetchone():
@@ -273,6 +279,11 @@ def _rebuild(draft: Path, folder: Path) -> None:
         db.execute("COMMIT")
         db.execute("DETACH received")
         db.execute("PRAGMA journal_mode = DELETE")  # so that the file is complete by itself
+
+
+def own_disk(path: str) -> bool:
+    """Windows has many ways to write a network path, and one to write a path on a disk."""
+    return bool(re.match(r"[a-zA-Z]:[/\\]" if os.name == "nt" else r"/(?![/\\])", path))
 
 
 def _known_paths(folder: Path) -> set[str]:

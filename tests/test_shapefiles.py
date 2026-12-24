@@ -5,7 +5,15 @@ from pathlib import Path
 import pytest
 import shapefile
 from shipdet_service import shapefiles
-from shipdet_service.shapefiles import PARTS, Locked, ShapefileWriter, file_name, recover, swap
+from shipdet_service.shapefiles import (
+    PARTS,
+    Locked,
+    ShapefileWriter,
+    file_name,
+    free_name,
+    recover,
+    swap,
+)
 from shipdet_service.store import Store, safe_parts
 
 from .test_service import IMAGE
@@ -202,3 +210,14 @@ def test_names_of_devices_are_not_used():
     for name in ("a/NUL.txt", "a./b", "a /b", "../b", "/b", "c:/b", "a\\b", ""):
         assert safe_parts(name) == (), name
     assert safe_parts("x.SAFE/GRANULE/a.jp2") == ("x.SAFE", "GRANULE", "a.jp2")
+
+
+def test_no_image_writes_the_files_of_another():
+    number = "12345678" * 4
+    assert free_name("Q", number, ["Q2", "R"]) == "Q"
+    assert free_name("Q_wake", number, ["Q"]) == "Q_wake 12345678"
+    assert free_name("Q", number, ["q_OUTLINE"]) == "Q 12345678"
+    long = "L" * 200
+    other = free_name(long + "M", number, [long])
+    assert file_name(other) != file_name(long)
+    assert free_name("Q", number, ["Q", "Q 12345678"]) == f"Q {number}"

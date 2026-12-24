@@ -91,6 +91,19 @@ def file_name(image_name: str) -> str:
     return f"image_{name}" if RESERVED.match(name) else name
 
 
+def free_name(image_name: str, number: str, others: Iterable[str]) -> str:
+    """The name itself, or with a part of its number if a file of another image has that name."""
+
+    def files(name: str) -> set[str]:
+        return {(file_name(name) + kind).lower() for kind in ("", *EXTRA)}
+
+    taken = {file for other in others for file in files(other)}
+    for name in (image_name, f"{image_name[:150]} {number[:8]}", f"{image_name[:140]} {number}"):
+        if taken.isdisjoint(files(name)):
+            return name
+    raise ValueError("no name is free")
+
+
 def _values(row: sqlite3.Row) -> list:
     def number(value: float | None) -> float:
         return UNKNOWN if value is None else value

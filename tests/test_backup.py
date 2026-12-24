@@ -1,6 +1,7 @@
 """Backups that somebody else made, with something in them that the app would not write."""
 
 import json
+import os
 import sqlite3
 import uuid
 import zipfile
@@ -11,12 +12,14 @@ import pytest
 from rasterio.transform import from_origin
 from shipdet_service import backup
 from shipdet_service.app import Service
+from shipdet_service.backup import _only_tables, own_disk
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
 
 from .conftest import save
 
 RING = [[50, 15], [51, 15], [51, 16], [50, 16], [50, 15]]
+SETTINGS = '{"area": null, "cutoff": 0.5, "allow_gpu": true}'
 SHAPE = json.dumps({"type": "Polygon", "coordinates": [RING]})
 A, B, SHIP = "a" * 32, "b" * 32, str(uuid.uuid4())
 IMAGE = """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc, footprint,
@@ -54,9 +57,7 @@ def restore(tmp_path):
 
 
 def test_an_honest_one_is_restored(restore):
-    service = restore(
-        (IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, '{"area": null}')), (DRAWN, (SHIP, A))
-    )
+    service = restore((IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, SETTINGS)), (DRAWN, (SHIP, A)))
     [image] = service.library.images()
     assert (image.id, image.ships) == (A, 1)
     assert service.library.path(A).as_posix() == "/images/x"
@@ -67,7 +68,7 @@ def test_numbers_that_are_paths(restore, number):
     good = (IMAGE, (A, SHAPE, "x"))
     for rows in (
         [(IMAGE, (number, SHAPE, "x"))],
-        [good, (JOB, (number, A, '{"area": null}'))],
+        [good, (JOB, (number, A, SETTINGS))],
         [good, (DRAWN, (number, A))],
     ):
         with pytest.raises(JobProblem, match="not a backup"):
@@ -83,9 +84,20 @@ def test_shapes_that_the_map_cannot_draw(restore, footprint):
         restore((IMAGE, (A, footprint, "x")))
 
 
-def test_settings_that_cannot_be_read(restore):
+@pytest.mark.parametrize("settings", ("{}", SETTINGS.replace("0.5", '"//x"'), "[]"))
+def test_settings_that_cannot_be_read(restore, settings):
     with pytest.raises(JobProblem, match="not a backup"):
-        restore((IMAGE, (A, SHAPE, "x")), (JOB, (B, A, "{}")))
+        restore((IMAGE, (A, SHAPE, "x")), (JOB, (B, A, settings)))
+
+
+def test_settings_cannot_lead_the_worker_elsewhere(restore, tmp_path):
+    away = {key: "//else.example/s" for key in ("product", "models", "land", "earlier")}
+    settings = json.dumps(json.loads(SETTINGS) | away)
+    service = restore((IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, settings)))
+    row = {"settings": settings, "path": "/images/x", "earlier_path": None}
+    for _ in range(2):  # the second time it finds an order from before
+        service.jobs._write_order(row, tmp_path / "job")
+        assert "else.example" not in (tmp_path / "job" / "order.json").read_text()
 
 
 @pytest.mark.parametrize("path", ("//else.example/share/x.zip", "\\\\else.example\\share\\x.zip"))
@@ -126,6 +138,44 @@ def test_orthophotos_are_written_again(restore, tmp_path):
 
 
 def test_two_images_with_one_shapefile(restore):
-    other = IMAGE.replace("'c', 'n'", "'d', 'N'")
+    renamed = IMAGE.replace("'c', 'n'", "'d', 'N_wake'")
+    service = restore((IMAGE, (A, SHAPE, "x")), (renamed, (B, SHAPE, "y")))
+    assert sorted(image.name for image in service.library.images()) == sorted(
+        ["n", f"N_wake {B[:8]}"]
+    )
+
+
+HANGS = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT "
+
+
+@pytest.mark.parametrize(
+    "script",
+    (
+        f"CREATE VIEW FIXED_OBJECT AS {HANGS} i AS id FROM n WHERE i < 0;"
+        "CREATE TRIGGER FIXED_OBJECT AFTER INSERT ON image BEGIN SELECT 1; END;",
+        f"CREATE VIEW other AS {HANGS} i FROM n;",
+    ),
+)
+def test_a_view_hidden_behind_a_trigger(restore, script):
     with pytest.raises(JobProblem, match="not a backup"):
-        restore((IMAGE, (A, SHAPE, "x")), (other, (B, SHAPE, "y")))
+        restore(script="DROP TABLE fixed_object;" + script)
+
+
+def test_a_trigger_with_the_name_of_a_table_is_dropped(tmp_path):
+    path = tmp_path / "x.db"
+    Store(path)
+    with closing(sqlite3.connect(path, autocommit=True)) as db:
+        db.execute("PRAGMA journal_mode = DELETE")
+        db.executescript(
+            "CREATE TRIGGER aaa AFTER UPDATE ON job BEGIN SELECT 1; END;CREATE TABLE aaa (x);"
+        )
+    _only_tables(path)
+    with closing(sqlite3.connect(path)) as db:
+        assert not db.execute("SELECT 1 FROM sqlite_schema WHERE type = 'trigger'").fetchone()
+
+
+def test_only_paths_on_a_disk_are_taken_over():
+    good = r"D:\\images\\a.zip" if os.name == "nt" else "/images/a.zip"
+    assert own_disk(good)
+    for path in ("//server/x", r"\\\\server\\x", r"\\??\\UNC\\server\\x", r"/\\server\\x", "x", ""):
+        assert not own_disk(path), path

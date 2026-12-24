@@ -43,6 +43,9 @@ LEAST_FREE_BYTES = 2 * 10**9
 SAME_SHIP_M = 100
 PAUSED = 3  # exit code of the worker
 
+# What a job keeps of its own for the worker. A backup may hold more, which is not passed on.
+SETTINGS = ("area", "cutoff", "allow_gpu")
+
 
 class JobProblem(Exception):
     """A request that cannot be done. The message is written for the operator."""
@@ -445,15 +448,14 @@ class JobManager:
             self._end(job["id"], "failed", f"{problem}\n{details[:300]}".strip())
 
     def _write_order(self, job: sqlite3.Row, folder: Path) -> None:
-        settings = json.loads(job["settings"])
+        settings = {k: v for k, v in json.loads(job["settings"]).items() if k in SETTINGS}
         folder.mkdir(parents=True, exist_ok=True)
         land = self.area / "land"
-        order = {
+        order = settings | {
             "product": job["path"],
             "models": str(self.models),
             "earlier": job["earlier_path"],
             "land": str(land) if (land / "blocks.json").is_file() else None,
-            **settings,
             "threads": self.threads,
         }
         path = folder / "order.json"

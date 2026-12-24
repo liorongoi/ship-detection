@@ -11,12 +11,15 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import numpy as np
 import rasterio
+from rasterio.enums import Interleaving
 from rasterio.errors import RasterioIOError
 
+MOST_BANDS = 3  # the cloud map of Sentinel-2; every other band has a file of its own
 IMAGES = ("GTiff", "JP2OpenJPEG")
 # Larger than any Sentinel or Landsat band. A block is unpacked whole.
-MOST_PIXELS, MOST_IN_BLOCK = 60_000**2, 6_000**2
+MOST_PIXELS, MOST_IN_BLOCK = 60_000**2, 150 * 10**6  # bytes
 
 # For everything that GDAL does in this program. The address leads nowhere.
 for name, value in {
@@ -31,7 +34,10 @@ for name, value in {
 
 
 def open_raster(
-    path: str | Path, formats: tuple[str, ...] = IMAGES, most_pixels: int = MOST_PIXELS
+    path: str | Path,
+    formats: tuple[str, ...] = IMAGES,
+    most_pixels: int = MOST_PIXELS,
+    most_bands: int = MOST_BANDS,
 ) -> rasterio.DatasetReader:
     """Like `rasterio.open`, and with the same error for what is refused."""
     problem: Exception | None = None
@@ -42,7 +48,7 @@ def open_raster(
             problem = problem or error
             continue
         try:
-            _check(source, most_pixels)
+            _check(source, most_pixels, most_bands)
         except BaseException:
             source.close()
             raise
@@ -50,11 +56,17 @@ def open_raster(
     raise RasterioIOError(f"{path} is not an image of a known kind") from problem
 
 
-def _check(source: rasterio.DatasetReader, most_pixels: int) -> None:
-    if any(source.tags(band, ns="OVERVIEWS") for band in (0, *source.indexes)):
+def _check(source: rasterio.DatasetReader, most_pixels: int, most_bands: int) -> None:
+    if not 1 <= source.count <= most_bands:
+        raise RasterioIOError("This image has no bands, or too many.")
+    tags = [source.tags(band, ns="OVERVIEWS") for band in (0, *source.indexes)]
+    if any(tags) or source.tags(ns="GEOLOCATION"):
         raise RasterioIOError("This image names another file.")
-    height, width = source.block_shapes[0] if source.count else (0, 0)
-    if not source.count or source.width * source.height > most_pixels:
-        raise RasterioIOError("This image has no pixels, or too many.")
-    if height * width > MOST_IN_BLOCK:
+    if source.width * source.height > most_pixels:
+        raise RasterioIOError("This image has too many pixels.")
+    height, width = source.block_shapes[0]
+    size = height * width * np.dtype(source.dtypes[0]).itemsize
+    if source.interleaving != Interleaving.band:  # one block holds all bands
+        size *= source.count
+    if size > MOST_IN_BLOCK:
         raise RasterioIOError("This image is not divided into pieces.")

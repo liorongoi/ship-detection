@@ -4,7 +4,7 @@ import zipfile
 from importlib.metadata import version
 
 import pytest
-from shipdet_service.checkup import REPORT, Checkup
+from shipdet_service.checkup import REPORT, Checkup, _without_names
 from shipdet_service.store import Store
 
 from .test_service import IMAGE
@@ -75,7 +75,7 @@ def test_the_support_file_names_no_image(make, tmp_path):
     (tmp_path / "app.log").write_text("2026-12-24 a fault in /a/S1A_IW_20241220T1451.SAFE")
     checkup.save(tmp_path / "log.zip")
     with zipfile.ZipFile(tmp_path / "log.zip") as file:
-        assert file.read("app.log") == b"2026-12-24 a fault in (image)"
+        assert file.read("app.log") == b"2026-12-24 a fault in (path)"
         jobs = file.read("jobs.csv").decode()
     assert (
         "failed" in jobs
@@ -90,3 +90,20 @@ def test_the_card_that_was_found_is_told(make, tmp_path):
     assert checkup.card == ""
     (tmp_path / REPORT).write_text("NVIDIA graphics card      Using the graphics card RTX.\nmore\n")
     assert checkup.card == "Using the graphics card RTX."
+
+
+def test_no_place_of_a_file_is_told():
+    told = _without_names(
+        "/home/dana/my images/harbour north.zip is damaged\n"
+        "ValueError: 'C:\\\\Users\\\\Dana Levi\\\\x y.tif' is bad\n"
+        '  File "C:\\Users\\Dana Levi\\python\\service\\jobs.py", line 5, in go\n'
+        "image of Night Harbour at 5/6 of \\\\server\\share\\a b\n",
+        ["Night Harbour"],
+    )
+    assert told.split("\n") == [
+        "(path)",
+        "ValueError: (path) is bad",
+        '  File "service\\jobs.py", line 5, in go',
+        "image of (image) at 5/6 of (path)",
+        "",
+    ]

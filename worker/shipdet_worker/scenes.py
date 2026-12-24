@@ -284,6 +284,10 @@ class Sentinel1Scene(Scene):
             int(np.ceil((bent.bounds.right - left) / self.pixel_m)),
             int(np.ceil((top - bent.bounds.bottom) / self.pixel_m)),
         )
+        if self.width * self.height > 4 * first.width * first.height:
+            self.close()
+            # The box around a real image has at most twice its pixels.
+            raise ProductError(f"{product.name} covers more than a Sentinel-1 image can.")
         self.has_earlier = earlier is not None
         others = [product.bands["VH"]]
         if earlier is not None:

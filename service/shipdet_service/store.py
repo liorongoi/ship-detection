@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from importlib.resources import files
@@ -89,8 +90,9 @@ class StoreError(Exception):
 
 
 class Store:
-    def __init__(self, path: Path) -> None:
-        self.path = path
+    def __init__(self, path: Path, seconds: float | None = None) -> None:
+        """`seconds` limits how long each use may take, for a file that came from outside."""
+        self.path, self._seconds = path, seconds
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._open()) as db:
             found = db.execute("PRAGMA user_version").fetchone()[0]
@@ -109,6 +111,9 @@ class Store:
     def _open(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10, autocommit=True)
         db.row_factory = sqlite3.Row
+        if self._seconds is not None:
+            end = time.monotonic() + self._seconds
+            db.set_progress_handler(lambda: time.monotonic() > end, 100_000)
         db.execute("PRAGMA foreign_keys = ON")
         return db
 

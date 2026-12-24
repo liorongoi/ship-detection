@@ -8,13 +8,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 import rasterio
+from rasterio.control import GroundControlPoint
 from rasterio.errors import RasterioIOError
 from shipdet_worker.intake import inspect
 from shipdet_worker.orthophoto import make_orthophoto
-from shipdet_worker.products import ProductError
+from shipdet_worker.products import ProductError, recognise
 from shipdet_worker.rasters import open_raster
+from shipdet_worker.scenes import open_scene
 
-from .conftest import large_sentinel2, save
+from .conftest import large_sentinel2, make_sentinel1, save
 
 
 @pytest.fixture
@@ -130,6 +132,31 @@ def test_impossible_sizes_are_refused(tmp_path):
         one, "w", width=9600, height=9600, blockysize=9600, compress="deflate", **options
     ):
         pass
-    for path in (huge, one):
+    # Together the bands are too much for the memory, although each is small.
+    many = tmp_path / "many.tif"
+    together = options | {"count": 16, "interleave": "pixel", "compress": "deflate"}
+    with rasterio.open(many, "w", width=3000, height=3000, blockysize=3000, **together):
+        pass
+    for path in (huge, one, many):
         with pytest.raises(RasterioIOError):
-            open_raster(path)
+            open_raster(path, most_bands=16)
+    with pytest.raises(RasterioIOError, match="bands"):
+        open_raster(many)
+
+
+def test_a_small_radar_image_of_a_large_area_is_refused(tmp_path):
+    """Bent to the map it would have far more pixels than the file holds."""
+    root = make_sentinel1(
+        tmp_path / "S1A_IW_GRDH_1SDV_20241220T145100_20241220T145125_057000_070000_ABCD.SAFE",
+        "2024-12-20T14:51:00.123456",
+    )
+    points = [
+        GroundControlPoint(row=r, col=c, x=50 + c * 0.005, y=15 - r * 0.005, z=0)
+        for r in (0, 100, 200)
+        for c in (0, 100, 200)
+    ]
+    for path in root.rglob("*.tiff"):
+        path.unlink()
+        save(path, np.ones((201, 201), "uint16"), 10, transform=None, crs="EPSG:4326", gcps=points)
+    with pytest.raises(ProductError, match="covers more"):
+        open_scene(recognise(root))

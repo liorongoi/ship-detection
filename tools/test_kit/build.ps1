@@ -10,11 +10,6 @@ param(
 $ErrorActionPreference = "Stop"
 $repository = Resolve-Path "$PSScriptRoot\..\.."
 
-# CUDA 12.8 is the one version that runs every card from the RTX 20 series to the newest
-# and accepts drivers older than 580. PyTorch 2.9.1 is a release that offers it.
-$torch = "torch==2.9.1+cu128", "torchvision==0.24.1+cu128"
-$torchIndex = "https://download.pytorch.org/whl/cu128"
-
 if (Test-Path $Output) { throw "$Output already exists. Choose a new folder." }
 New-Item -ItemType Directory "$Output\models" | Out-Null
 
@@ -31,15 +26,16 @@ Remove-Item -Recurse -Force "$Output\download"
 $python = "$Output\python\python.exe"
 
 $pip = "pip", "install", "--python", $python, "--break-system-packages", "--link-mode", "copy"
-Invoke-Checked uv @pip --index-url $torchIndex --no-deps @torch
-# msvc-runtime brings the Microsoft libraries that a bare Windows may lack.
-Invoke-Checked uv @pip msvc-runtime "$repository"
+# Both lists of packages are searched, which is safe because every file is checked.
+Invoke-Checked uv @pip --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match --no-deps --require-hashes -r "$repository\installer\requirements-nvidia.txt" -r "$repository\installer\requirements.txt"
+Invoke-Checked uv @pip --no-deps --no-build-isolation "$repository"
 
 foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.bin") {
     $files = Get-ChildItem -Path $Models -Filter $pattern
     if (-not $files) { throw "No $pattern in $Models" }
     $files | Copy-Item -Destination "$Output\models"
 }
+Invoke-Checked $python -I "$repository\installer\check.py" "$Output\models"
 Copy-Item "$PSScriptRoot\samples\sample-*.npz" "$Output\models"
 Copy-Item "$PSScriptRoot\run-test.cmd", "$PSScriptRoot\READ ME.txt" $Output
 Copy-Item "$repository\NOTICE" $Output

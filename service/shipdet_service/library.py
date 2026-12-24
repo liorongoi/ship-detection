@@ -19,13 +19,14 @@ from shipdet_worker.descriptions import describe
 
 from .jobs import UNFINISHED, JobProblem, _earlier_image, now
 from .processes import QUIET, WORKER, inspect
-from .shapefiles import file_name, remove
+from .shapefiles import file_name, free_name, remove
 from .store import Store, own, safe_parts
 
 log = logging.getLogger(__name__)
 
 VIEWS = {"S1": ("vv", "vh")}
 OPTICAL_VIEWS = ("true", "nir")
+FREE = 4 * 10**9  # bytes that stay for the operator; the largest pictures need less
 LONGEST_S = 3600  # for one picture
 
 IMAGES = """
@@ -192,9 +193,8 @@ class Library:
                     "Check that the disk is not full, then try again.",
                 )
         with self.store.transaction() as db:
-            taken = {file_name(r["name"]).lower() for r in db.execute("SELECT name FROM image")}
-            if file_name(found["name"]).lower() in taken:  # its shapefile needs a name of its own
-                found["name"] += f" {number[:8]}"
+            others = [row["name"] for row in db.execute("SELECT name FROM image")]
+            found["name"] = free_name(found["name"], number, others)
             db.execute(
                 """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc,
                                       orbit_direction, footprint, path, in_library, added_utc)
@@ -320,12 +320,15 @@ class Library:
             return
         folder = own(self.cache, image_id)
         folder.mkdir(parents=True, exist_ok=True)
-        with (folder / "picture.log").open("wb") as log:
+        if shutil.disk_usage(folder).free < FREE:
+            log.warning("no picture of image %s, because the disk is nearly full", image_id)
+            return
+        with (folder / "picture.log").open("wb") as words:
             process = subprocess.Popen(  # noqa: S603
                 [*self.worker, "picture", str(path), str(folder)],
                 stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=log,
+                stdout=words,
+                stderr=words,
                 **QUIET,
             )
             with self._work:

@@ -1,6 +1,6 @@
 name: Installer
 
-# Builds the Windows installer, installs it, and tests the installed copy. Takes a while, so
+# Builds both Windows installers, installs them, and tests the installed copies. Takes a while, so
 # it runs only for commits that ask for it with [installer] in their message.
 on:
   push:
@@ -16,7 +16,11 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[installer]')
     runs-on: windows-latest
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [standard, nvidia]
+    timeout-minutes: 120
     env:
       WORK: ${{ github.workspace }}\work
     steps:
@@ -53,30 +57,33 @@ jobs:
           key: ${{ steps.data.outputs.cache-primary-key }}
       # The exceptions are explained in docs/security.md.
       - name: Look for known weaknesses in the libraries
+        if: matrix.kind == 'standard'
         run: |
           pip install pip-audit
           pip-audit -r installer/requirements.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
           if ($LASTEXITCODE) { exit 1 }
           npm audit --prefix interface --audit-level high
       - name: Look for known weaknesses in PyTorch
+        if: matrix.kind == 'standard'
         run: |
           pip-audit -r installer/requirements-standard.txt --no-deps --disable-pip
           if ($LASTEXITCODE) { exit 1 }
           (Get-Content installer/requirements-nvidia.txt) -match "==" -replace "[+]cu128.*", "" | Set-Content nvidia.txt
           pip-audit -r nvidia.txt --no-deps --disable-pip --ignore-vuln CVE-2026-4538 --ignore-vuln CVE-2025-3000 --ignore-vuln CVE-2025-3001 --ignore-vuln CVE-2026-24747
       - name: Compare the speed with the last release
+        if: matrix.kind == 'standard'
         run: python tools/compare_speed.py data/models
       - name: Build
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.3 -y --no-progress }
-          .\installer\build.ps1 -Models data\models -Area data\area -Output $env:WORK
+          .\installer\build.ps1 -Models data\models -Area data\area -Output $env:WORK -Gpu:$${{ matrix.kind == 'nvidia' }}
       - name: Install it, away from this folder and without a network, and use it
         shell: pwsh
         run: .\installer\try.ps1 -Folder $env:WORK
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ship-finder-installer
+          name: ship-finder-installer-${{ matrix.kind }}
           path: |
             work/ship-finder-*
             work/checksums.txt

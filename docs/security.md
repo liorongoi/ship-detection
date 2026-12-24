@@ -7,7 +7,7 @@ developer of the app, and then audited by a reviewer who did not write the code 
 |---|---|---|
 | Another computer, user or web page uses the service (SEC-1) | It listens on 127.0.0.1 only. Every call needs a secret made at the start, the right host name and our own page as its origin. The page gets the secret behind the `#` of its address and sends it in a header, so no other server on the computer receives it | `test_service.py` |
 | Something contacts the outside in air-gapped mode (SEC-2) | One module makes all connections, refuses while the switch is off, and knows only the hosts of the providers. `--air-gapped`, also a choice in the installer, removes the switch. The page may load only its own files. The image library GDAL can itself follow addresses in a file: see the next row | `test_online.py`, `test_rasters.py`. A whole run under `strace` (import, detection, AIS, shapefile) opened no connection |
-| A hostile image, archive, AIS file, orthophoto or backup (SEC-3) | `rasters.py` opens every image: one named format, no files beside it, no address inside it, and no size that the satellites do not have. A separate process with a time limit reads foreign files. Nothing is unpacked outside the library, and XML cannot load other files. A backup is copied row by row into a new database; each row must have the right form, and orthophotos are written anew. Foreign databases may hold only plain tables | `test_rasters.py`, `test_backup.py`, `test_products.py`, `test_ais.py`, `test_areas.py`, `test_service.py` |
+| A hostile image, archive, AIS file, orthophoto or backup (SEC-3) | `rasters.py` opens every image: one named format, no files beside it, no address inside it, and no size, block or number of bands that the satellites do not have. A separate process with a limit on its time and memory reads foreign files. Nothing is unpacked outside the library, and XML cannot load other files. A backup is copied row by row into a new database; each row must have the right form, only paths on a disk are taken over, and orthophotos are written anew. Foreign databases may hold only plain tables | `test_rasters.py`, `test_backup.py`, `test_products.py`, `test_ais.py`, `test_areas.py`, `test_service.py` |
 | A model that carries a program (SEC-4) | Only `safetensors` files, whose checksum is in the code | `test_detect.py`, `test_fast.py` |
 | Passwords (SEC-5) | There are none: the image providers used need no account | |
 | Administrator rights (SEC-6) | The installer writes to the user's own folder, and offers no other | `installer/try.ps1` |
@@ -27,12 +27,11 @@ developer of the app, and then audited by a reviewer who did not write the code 
 - Sign the installer (SEC-7). Without a certificate Windows warns before it opens it.
 - For two model files the publisher states no checksum in the usual place. Ours are from the first
   download, so they show a later change but not a wrong first file.
-- Limit the memory of the process that reads foreign files. Its time and the size of images are
-  limited already.
 
 ## The audit
 
 A separate review of version 0.2.0 on 24 December 2026, before its release, found 3 weaknesses of
 high, 3 of medium and 8 of low severity, all in the handling of crafted files, the secret of the
-page and the build of the installer. The protections above hold the repairs, and the tests named
+page and the build of the installer. A second look at the repairs the same day confirmed them and
+found 3 smaller points of medium and 5 of low severity, which are repaired too. The protections above hold the repairs, and the tests named
 there repeat the attacks.
