@@ -30,7 +30,7 @@ import torch
 from shipdet_contracts.detector import RawDetection, ShipDetection
 
 from .area import inside, touches
-from .attributes import available, describe_ships
+from .attributes import describe_ships
 from .clouds import Clouds, read_clouds
 from .detect import finish, on_map, search
 from .detectors import ModelError, SkylightDetector, load_detector
@@ -351,8 +351,6 @@ def _describe(
     paused: threading.Event,
 ) -> bool:
     """Adds length, course and movement to the ships. False if it was paused before the end."""
-    if not available(product.satellite, Path(order.models)):
-        return True
     worth = _in_file_order(ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE)
     places = [(ship["column"], ship["row"]) for ship in worth]
     done = 0

@@ -122,7 +122,8 @@ itself cannot be compared.
 ## Length, heading, speed, type and movement
 
 Ai2 trained these two networks on ships with AIS reports. They see 128 by 128 pixels around a ship
-(`attributes.py`). There is no such step for Landsat yet: the published one needs another network.
+(`attributes.py`). For Landsat, the published step needs another network. There the app measures the
+shape of the ship in the 15 m band and looks for a wake in line with it (`trails.py`).
 
 **Sentinel-1.** Tried on the Gulf of Oman image of 2024-11-24, which shows the anchorage off
 Fujairah. Ships at the anchorage are given about 0.3 knots, and those in the traffic lanes 8 to 14
@@ -156,6 +157,20 @@ third show a wake that is long and clear enough, and 96 of 100 such wakes lie be
 not ahead of it. The same search around ships that stand finds a line for one in ten, mostly clouds
 and other ships. So a wake is only looked for behind ships that already count as moving, where it
 confirms the movement, and never makes a standing ship a moving one.
+
+## Movement in Landsat images
+
+The search for a wake in line with the ship was first tried on Sentinel-2 images made as coarse as
+Landsat's sharpest band. Of 29 small boats that move, 15 showed a wake, and all 15 gave the right
+heading. The length came out at 0.92 times that of the network for ships over 100 m, and too long for
+boats under 60 m. Of 180 ships that stand, 9 seemed to have a wake, mostly because of clouds: a ship
+at anchor can wrongly count as moving about once in twenty times.
+
+A Landsat image of the same anchorage from 2021-11-22 then gave 99 ships off Fujairah, 24 of them
+moving. In the picture nearly all of these show their wake. Where a wake is found, no length is
+given, because the bright start of the wake looks like part of the ship.
+
+The same search also corrects small boats in Sentinel-2 images that the colours call steady.
 
 ## Wakes in Sentinel-1 images
 

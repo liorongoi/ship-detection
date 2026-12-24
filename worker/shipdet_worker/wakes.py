@@ -28,6 +28,8 @@ SHORTEST = 3  # pieces
 BESIDE_M = (50, 90)  # from the line to the sea it is compared with
 WAVERS_DEG = 10  # between the course and the wake
 CLEAR = 10.0  # least contrast, times the unevenness of the sea
+VISIBLE = 0.02  # brighter than the sea, at the stern
+FADES = 0.8  # a wake is strongest at the stern, and a cloud often is not
 STEADY = 0.8  # least share of the pieces that show it
 
 
@@ -72,6 +74,7 @@ def find_wake(
     turns = np.arange(0, 360.0)
     reach = Reach(stern, REACH_M, PIECE_M, BESIDE_M, pixel_m / 2, 0.5)
     contrast = _contrast(pixels, column, row, pixel_m, turns, reach)
+    visible = contrast / max(level, 1)
     usual = np.nanmedian(contrast)
     contrast = contrast / (1.4826 * np.nanmedian(abs(contrast - usual)) + 1e-6)
     best, answer = CLEAR, None
@@ -87,6 +90,8 @@ def find_wake(
     if answer is None:
         return None
     turn, count = answer
+    if contrast[turn, 0] < FADES * contrast[turn, :count].mean() or visible[turn, 0] < VISIBLE:
+        return None
     way = np.sin(np.radians(turn)) / pixel_m, -np.cos(np.radians(turn)) / pixel_m
     end = stern + count * PIECE_M
     line = tuple(float(v) for r in (stern, end) for v in (column + r * way[0], row + r * way[1]))

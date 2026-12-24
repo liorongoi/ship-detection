@@ -1,12 +1,17 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
+from rasterio.transform import Affine
+from shipdet_contracts.detector import Satellite
+from shipdet_worker.trails import Trails
 from shipdet_worker.wakes import find_radar_wake, find_wake
 
 
-def sea(heading=None):
+def sea(heading=None, brighter=60, grows=0.0, grain=8):
     """A ship of 60 m in the middle, and perhaps a wake of 300 m behind it."""
     rng = np.random.default_rng(4)
-    pixels = rng.normal(600, 8, (160, 160))
+    pixels = rng.normal(600, grain, (160, 160))
     rows, columns = np.mgrid[:160, :160]
     east, north = (columns + 0.5 - 80) * 10, (80 - rows - 0.5) * 10
     pixels[np.hypot(east, north) < 30] = 2000
@@ -14,7 +19,8 @@ def sea(heading=None):
         angle = np.radians(heading + 180)
         along = east * np.sin(angle) + north * np.cos(angle)
         across = east * np.cos(angle) - north * np.sin(angle)
-        pixels[(along > 20) & (along < 330) & (abs(across) < 12)] += 60
+        here = (along > 20) & (along < 330) & (abs(across) < 12)
+        pixels[here] += brighter + grows * along[here]
     return pixels
 
 
@@ -72,3 +78,59 @@ def test_what_is_not_a_radar_wake():
     assert find_radar_wake(pixels, *look, 130, (90, 430), 191.6, both=True) is None
     pixels[:, :250] = np.nan  # land
     assert find_radar_wake(pixels, *look, 130, (90, 430), 191.6) is None
+
+
+def test_what_is_faint_or_grows_with_the_distance_is_no_wake():
+    look = (80, 80, 10, 60, 90)
+    assert find_wake(sea(90, brighter=30, grain=2), *look)
+    assert find_wake(sea(90, brighter=6, grain=0.5), *look) is None
+    assert find_wake(sea(90, brighter=12, grows=0.4), *look) is None  # a cloud
+
+
+class LandsatScene:
+    """Pixels of 15 m, whose numbers become those of `sea`."""
+
+    transform = Affine(15, 0, 0, 0, -15, 0)
+
+    def __init__(self, pixels):
+        self.pixels = pixels
+
+    def look(self, tile):
+        return (self.pixels[None] + 1000) * 5
+
+    def lonlat(self, column, row):
+        return column / 1000, -row / 1000
+
+
+def landsat(pixels):
+    product = SimpleNamespace(satellite=Satellite.LANDSAT_8)
+    return Trails(LandsatScene(pixels), product, None).measure(80, 80)
+
+
+def test_landsat_ships_are_measured_by_their_shape():
+    pixels = sea()
+    pixels[78:82, 70:91] = 2000  # east to west
+    ship = landsat(pixels)
+    assert (ship["motion"], ship["motion_by"]) == ("standing", "no_wake")
+    assert ship["length"] == pytest.approx(315, abs=20)
+    assert abs((ship["heading"] - 90 + 90) % 180 - 90) <= 3
+
+
+def test_a_landsat_ship_with_a_wake_sails_away_from_it():
+    pixels = sea(270)  # the wake lies to the east
+    pixels[79:82, 76:84] = 2000
+    ship = landsat(pixels)
+    assert (ship["motion"], ship["motion_by"], ship["length"]) == ("moving", "wake", None)
+    assert abs(ship["heading"] - 270) <= 6
+    west, _, east, _, confidence = ship["wake"]
+    assert 0.08 < west < east and confidence > 0.6
+    assert landsat(sea())["motion"] == "standing"
+
+
+def test_a_bright_wake_that_looks_like_part_of_the_ship():
+    pixels = sea(270, brighter=1200)
+    pixels[79:82, 76:84] = 2000
+    pixels[79:82, 84:110] = np.linspace(1700, 1100, 26)
+    ship = landsat(pixels)
+    assert (ship["motion"], ship["length"]) == ("moving", None)
+    assert abs(ship["heading"] - 270) <= 6

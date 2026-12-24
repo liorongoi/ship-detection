@@ -14,7 +14,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from numpy.typing import NDArray
 from shipdet_contracts.detector import Satellite, WeightsFile
 from torch import Tensor, nn
 
@@ -23,11 +22,9 @@ from .detectors import load_weights
 from .land import LandMap
 from .nets import BACKBONE_CHANNELS, swin_features
 from .products import Product
-from .radar import Radar
-from .scenes import Scene, footprint
-from .surf import Shore, shore_near
+from .scenes import Scene
 from .tiling import Tile
-from .wakes import RADAR_SIDE, SIDE_PIXELS, find_radar_wake, find_wake
+from .trails import Trails
 
 Place = tuple[float, float]  # column and row
 CROP = 128
@@ -134,10 +131,6 @@ class Describer:
         ]
 
 
-def available(satellite: Satellite, models: Path) -> bool:
-    return satellite in WEIGHTS and (models / WEIGHTS[satellite].name).is_file()
-
-
 # Measured on the anchorage and the traffic lanes off Fujairah (docs/models.md).
 MOVING_ABOVE_KN = 3.0  # estimated by the network, which gives anchored ships about 0.3
 SHIFTING_ABOVE_KN = 4.5  # measured between the colours
@@ -153,7 +146,6 @@ STILL_BELOW_KN = 1.0
 # A cloud or an aircraft seems to fly along the track of the satellite, because it is high.
 HIGH_ABOVE_KN = 18
 TRACK_DEG, TRACK_WIDTH_DEG = 8, 15
-NEAR_SHORE_M, BESIDE_BEACH_DEG = 1000, 20  # WAK-9
 BATCH = 8
 
 
@@ -166,9 +158,15 @@ def describe_ships(
     land: LandMap | None = None,
 ) -> Iterator[list[dict]]:
     """What to record about the ships at these pixels, a few at a time."""
+    trails = Trails(scene, product, land)
+    if product.satellite not in WEIGHTS:  # there is no network for Landsat
+        for start in range(0, len(places), BATCH):
+            yield [trails.measure(*place) for place in places[start : start + BATCH]]
+        return
+    if not (models / WEIGHTS[product.satellite].name).is_file():
+        return
     describer = Describer(product.satellite, models, device)
     strips = Strips(product, scene) if product.satellite == Satellite.SENTINEL_2 else None
-    wakes = Wakes(scene, product, land)
     for start in range(0, len(places), BATCH):
         some = places[start : start + BATCH]
         crops = torch.stack([describer.crop(scene, *place) for place in some])
@@ -176,76 +174,15 @@ def describe_ships(
         for about, place in zip(describer.describe(crops), some, strict=True):
             record = _record(about, movement(scene, strips, *place) if strips else None)
             if record["motion"] == "moving":
-                wakes.add(record, *place)
+                trails.follow(record, *place)
+            elif strips and record["length"] < LARGE_M:
+                # The colours call some boats steady that have a plain wake.
+                seen = trails.measure(*place)
+                if "wake" in seen:
+                    record |= {k: seen[k] for k in ("motion", "motion_by", "wake", "heading")}
+                    record["speed"] = None
             records.append(record)
         yield records
-
-
-class Wakes:
-    """Adds the wake of a moving ship, if it can be seen."""
-
-    def __init__(self, scene: Scene, product: Product, land: LandMap | None) -> None:
-        self.scene, self.land = scene, land
-        self.pixel_m = abs(scene.transform.a)
-        self.radar = None
-        if product.satellite == Satellite.SENTINEL_1 and product.orbit_direction:
-            ring = footprint(product)["coordinates"][0]
-            self.radar = Radar.of(ring, product.orbit_direction == "ASCENDING")
-
-    def add(self, record: dict, column: float, row: float) -> None:
-        size = RADAR_SIDE if self.radar else SIDE_PIXELS
-        corner = (int(column) - size // 2, int(row) - size // 2)
-        pixels = self.scene.look(Tile(*corner, size))
-        pixels = pixels[0] if self.radar else pixels[:3].mean(axis=0)
-        lon, lat = self.scene.lonlat(column, row)
-        place = column - corner[0], row - corner[1]
-        shore = None
-        if self.land:
-            pixels, shore = self._without_land(pixels, lon, lat, place)
-        if self.radar:
-            ahead = -self.radar.shift(lon, lat, record["speed"], record["heading"])
-            track = math.radians(self.radar.track)
-            gap = ahead * math.sin(track), ahead * math.cos(track)
-            wake = find_radar_wake(
-                pixels,
-                *place,
-                self.pixel_m,
-                record["heading"],
-                gap,
-                self.radar.track,
-                both=_along(shore, record["heading"]),
-            )
-        elif _along(shore, record["heading"]):
-            return  # most likely surf (WAK-9)
-        else:
-            wake = find_wake(pixels, *place, self.pixel_m, record["length"], record["heading"])
-        if wake:
-            ends = [value + corner[n % 2] for n, value in enumerate(wake.line)]
-            line = [*self.scene.lonlat(*ends[:2]), *self.scene.lonlat(*ends[2:])]
-            record |= {"wake": [*line, wake.confidence], "motion_by": "wake"}
-
-    def _without_land(
-        self, pixels: NDArray, lon: float, lat: float, place: Place
-    ) -> tuple[NDArray, Shore | None]:
-        half = pixels.shape[0] // 2
-        try:
-            ground = self.land.grid(lon, lat, (half + 1) * self.pixel_m, self.pixel_m)
-        except KeyError:  # no coastline known here
-            return pixels, None
-        if not ground.any():
-            return pixels, None
-        # The ship is in the middle of the ground, and at `place` in the picture.
-        rows = np.arange(pixels.shape[0]) - int(place[1]) + ground.shape[0] // 2
-        columns = np.arange(pixels.shape[1]) - int(place[0]) + ground.shape[1] // 2
-        ground = ground[np.ix_(rows, columns)]
-        return np.where(ground, np.nan, pixels), shore_near(self.land, lon, lat)
-
-
-def _along(shore: Shore | None, heading: float) -> bool:
-    """Whether a wake here would run beside the beach, as breaking waves do."""
-    if shore is None or shore.direction is None or shore.distance_m > NEAR_SHORE_M:
-        return False
-    return abs((heading - shore.direction + 90) % 180 - 90) <= BESIDE_BEACH_DEG
 
 
 def _record(about: Description, shift: Movement | None) -> dict:
