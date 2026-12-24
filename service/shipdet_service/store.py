@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path
 
-VERSION = 2
+VERSION = 3
 # What brings a library of an earlier version up to date, one step at a time (DAT-4).
 STEPS = {
     1: """
@@ -16,6 +16,13 @@ STEPS = {
         UPDATE job SET cutoff = json_extract(settings, '$.cutoff');
         ALTER TABLE detection DROP COLUMN crop_path;
         ALTER TABLE detection ADD COLUMN note TEXT;
+    """,
+    # Allows one more value. SQLite's own description of this change needs no new table.
+    2: """
+        PRAGMA writable_schema = ON;
+        UPDATE sqlite_schema SET sql = replace(sql, "'bands', 'ais'", "'bands', 'model', 'ais'")
+         WHERE type = 'table' AND name = 'detection';
+        PRAGMA writable_schema = RESET;
     """,
 }
 

@@ -3796,6 +3796,7 @@
           "no_wake",
           "no_search",
           "bands",
+          "model",
           "ais",
           "operator"
         ],

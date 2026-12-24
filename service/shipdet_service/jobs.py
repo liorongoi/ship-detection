@@ -547,8 +547,9 @@ class JobManager:
                     reason = "score"
                 db.execute(
                     """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score,
+                                              length_m, width_m, heading_deg, speed_kn, ship_type,
                                               motion, motion_by, filter_reason, flags, zone)
-                       VALUES (?, ?, ?, 'auto', ?, ?, ?, 'standing', 'no_search', ?, ?, ?)""",
+                       VALUES (?, ?, ?, 'auto', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         str(uuid.uuid4()),
                         job["image_id"],
@@ -556,6 +557,9 @@ class JobManager:
                         lon,
                         lat,
                         ship["score"],
+                        *(ship.get(k) for k in ("length", "width", "heading", "speed", "type")),
+                        ship.get("motion", "standing"),
+                        ship.get("motion_by", "no_search"),
                         reason,
                         ";".join([*general, *flags]),
                         zone(lon, lat),

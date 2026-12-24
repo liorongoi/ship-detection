@@ -982,7 +982,7 @@ export interface components {
          * MotionBasis
          * @enum {string}
          */
-        MotionBasis: "wake" | "no_wake" | "no_search" | "bands" | "ais" | "operator";
+        MotionBasis: "wake" | "no_wake" | "no_search" | "bands" | "model" | "ais" | "operator";
         /**
          * NewShip
          * @description A ship that the detector missed (REV-7).

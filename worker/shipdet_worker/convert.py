@@ -25,8 +25,28 @@ CLASSIFIER_KEYS = {
     "model.encoder.0.model.features.": "backbone.",
     "model.decoders.class.0.output_layer.": "output.",
 }
-# The ImageNet classification head is in the checkpoints but is never used.
-UNUSED = (".model.norm.", ".model.head.")
+HEAD_PARTS = {
+    "0.conv_layers.0.0.": "look.",
+    "0.fc_layers.0.0.": "think.0.",
+    "0.fc_layers.1.0.": "think.2.",
+    "0.output_layer.": "answer.",
+}
+QUESTIONS = ("length", "width", "speed", "heading_x", "heading_y", "ship_type")
+DESCRIBER_KEYS = {
+    "model.encoder.0.model.features.": "backbone.",  # Sentinel-1
+    "model.encoder.0.model.backbone.backbone.features.": "backbone.",  # Sentinel-2
+    "model.encoder.0.model.fpn.fpn.inner_blocks.3.0.": "neck.0.",
+    "model.encoder.0.model.fpn.fpn.layer_blocks.3.0.": "neck.1.",
+} | {
+    f"model.decoders.{question}.{old}": f"answers.{question}.{new}"
+    for question in QUESTIONS
+    for old, new in HEAD_PARTS.items()
+}
+KEYS = {"detector": DETECTOR_KEYS, "classifier": CLASSIFIER_KEYS, "describer": DESCRIBER_KEYS}
+# The ImageNet classification head is in the checkpoints but is never used, and the describer
+# uses only the coarsest level of its feature pyramid.
+UNUSED = (".model.norm.", ".model.head.", ".backbone.norm.", ".backbone.head.", ".upsample.")
+UNUSED += (".fpn.fpn.",)
 
 
 def rename(state: dict[str, Tensor], keys: dict[str, str]) -> dict[str, Tensor]:
@@ -42,19 +62,26 @@ def rename(state: dict[str, Tensor], keys: dict[str, str]) -> dict[str, Tensor]:
     return renamed
 
 
-def convert(checkpoint: Path, output: Path, classifier: bool = False) -> None:
+def convert(checkpoint: Path, output: Path, kind: str = "detector") -> None:
     # weights_only refuses anything in the pickle except plain tensors and containers.
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)["state_dict"]
-    save_file(rename(state, CLASSIFIER_KEYS if classifier else DETECTOR_KEYS), output)
+    weights = rename(state, KEYS[kind])
+    if kind == "describer":
+        # Half the size, and the answers change by less than a hundredth of a metre or knot.
+        weights = {
+            name: value.half() if value.is_floating_point() else value
+            for name, value in weights.items()
+        }
+    save_file(weights, output)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--classifier", action="store_true")
+    parser.add_argument("--kind", choices=KEYS, default="detector")
     args = parser.parse_args()
-    convert(args.checkpoint, args.output, args.classifier)
+    convert(args.checkpoint, args.output, args.kind)
 
 
 if __name__ == "__main__":

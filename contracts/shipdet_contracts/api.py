@@ -54,6 +54,7 @@ class MotionBasis(StrEnum):
     NO_WAKE = "no_wake"
     NO_SEARCH = "no_search"
     BANDS = "bands"
+    MODEL = "model"
     AIS = "ais"
     OPERATOR = "operator"
 

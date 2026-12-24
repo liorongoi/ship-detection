@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import tarfile
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -119,6 +120,25 @@ class Container:
         if self._folder:
             return str(self.path / name)
         return f"{self._prefix}{self.path.resolve().as_posix()}/{name}"
+
+
+Outline = list[list[tuple[float, float]]]
+
+
+def mask_outlines(container: Container, name: str) -> Iterator[tuple[str, str, Outline]]:
+    """The id, the kind and the rings of each outline in a mask of an older Sentinel-2 product."""
+    for feature in read_xml(container, name).iter("{http://www.opengis.net/eop/2.0}MaskFeature"):
+        kind, rings = "", []
+        for part in feature.iter():
+            tag = part.tag.rsplit("}", 1)[-1]
+            if tag == "maskType":
+                kind = (part.text or "").strip()
+            elif tag == "posList":
+                values = [float(v) for v in (part.text or "").split()]
+                step = int(part.get("srsDimension", "2"))
+                rings.append([(values[i], values[i + 1]) for i in range(0, len(values), step)])
+        if rings:
+            yield feature.get("{http://www.opengis.net/gml/3.2}id", ""), kind, rings
 
 
 def read_xml(container: Container, name: str) -> Element:

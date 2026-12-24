@@ -18,7 +18,8 @@ within 10 pixels of a better one are dropped.
 
 ## Getting the weights
 
-Add `--classifier` to the conversion of the last file only.
+`python tools/get_models.py <folder>` does all of this. By hand, add `--kind classifier` to the
+conversion of the Landsat second look and `--kind describer` for the last two.
 
 | Published checkpoint | Converted file | MD5 of the checkpoint |
 |---|---|---|
@@ -26,6 +27,8 @@ Add `--classifier` to the conversion of the last file only.
 | [Sentinel-2, 1.2 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/sentinel2_vessels/data_20250213_02_all_bands/best.ckpt) | `skylight-s2.safetensors` | `Wa4FXPhhGbr96wm9N+lQsA==` |
 | [Landsat, 1.2 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/landsat_vessels/detector/best.ckpt) | `skylight-landsat.safetensors` | `jkQm0nKv+ZSp+vstevdh9Q==` |
 | [Landsat second look, 1.0 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/rslearn-landsat-recheck/phase123_20240919_01_copy/best.ckpt) | `skylight-landsat-check.safetensors` | `wAHg1nKW2ivVgY+BznVLIQ==` |
+| [Sentinel-1 description, 1.2 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/2026_09_17_vessel_attribute_l1/sentinel1_l1/best.ckpt) | `skylight-s1-describe.safetensors` | `4Ni3Zg1A/L0NePtaSkqbJQ==` |
+| [Sentinel-2 description, 1.1 GB](https://storage.googleapis.com/ai2-rslearn-projects-data/projects/2026_09_17_vessel_attribute_l1_01/sentinel2_l1/best.ckpt) | `skylight-s2-describe.safetensors` | `52U6Yy3VU6JktgBV0NmGIA==` |
 
 Then run `python tools/make_fast_models.py <folder>`, which makes the weights for fast detection on
 a processor.
@@ -115,3 +118,26 @@ Ours first moves every point to sea level (`at_sea_level` in `scenes.py`). Check
 A straight coast shows a shift across it well and a shift along it poorly. A third stretch did not
 change; there the wide sand beach is as dark as the sea in the radar image, so the coast line
 itself cannot be compared.
+
+## Length, heading, speed, type and movement
+
+Ai2 trained these two networks on ships with AIS reports. They see 128 by 128 pixels around a ship
+(`attributes.py`). There is no such step for Landsat yet: the published one needs another network.
+
+**Sentinel-1.** Tried on the Gulf of Oman image of 2024-11-24, which shows the anchorage off
+Fujairah. Ships at the anchorage are given about 0.3 knots, and those in the traffic lanes 8 to 14
+knots with headings along the lanes. Hardly any ship over 80 m falls in between. A ship counts as
+moving from 3 knots. There was no AIS to compare with, so this shows that the answers make sense and
+not how often they are right.
+
+**Sentinel-2.** The network sees the direction of a boat only to within 180 degrees: where a wake
+showed it, it was right 58 times and opposite 40 times. So the movement is measured instead, from
+the second that passes between the colours of an image (`bands.py`). In two images off Yemen, that
+heading was opposite to the visible wake for 108 of 109 boats. For large ships in the traffic lane both ways
+agree without knowing of each other, for example 252 degrees and 10.9 knots against 250 and 11.2.
+Large anchored ships off Fujairah measured 0.4 to 2.1 knots, with one exception at 5.9 whose colours
+disagreed. Where the measurement is unclear like this one, the network decides; it gave 0.3 knots.
+
+High things seem to move as well, because the satellite sees them from another angle a moment later.
+Small clouds near 1.5 km all measured 20 to 34 knots along the track of the satellite. A detection that
+does the same is marked `high_object`.

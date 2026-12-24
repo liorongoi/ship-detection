@@ -2,7 +2,7 @@
 
     python tools/get_models.py FOLDER
 
-Needs the internet, about 5 GB of free disk space for a while, and leaves 2 GB.
+Needs the internet, about 7 GB of free disk space for a while, and leaves 2.4 GB.
 """
 
 from __future__ import annotations
@@ -39,6 +39,17 @@ CHECKPOINTS = (
         "wAHg1nKW2ivVgY+BznVLIQ==",
         "skylight-landsat-check.safetensors",
     ),
+    # The host states no MD5 for these two. It was taken from our own download.
+    (
+        "projects/2026_09_17_vessel_attribute_l1/sentinel1_l1/best.ckpt",
+        "4Ni3Zg1A/L0NePtaSkqbJQ==",
+        "skylight-s1-describe.safetensors",
+    ),
+    (
+        "projects/2026_09_17_vessel_attribute_l1_01/sentinel2_l1/best.ckpt",
+        "52U6Yy3VU6JktgBV0NmGIA==",
+        "skylight-s2-describe.safetensors",
+    ),
 )
 
 
@@ -65,8 +76,10 @@ def main() -> None:
         print(f"Downloading for {name}", flush=True)
         download(address, md5, checkpoint)
         command = [sys.executable, "-m", "shipdet_worker.convert", checkpoint, folder / name]
-        if name == "skylight-landsat-check.safetensors":
-            command.append("--classifier")
+        if "-check" in name:
+            command += ["--kind", "classifier"]
+        if "-describe" in name:
+            command += ["--kind", "describer"]
         subprocess.run(command, check=True)
         checkpoint.unlink()
     make_fast = Path(__file__).with_name("make_fast_models.py")

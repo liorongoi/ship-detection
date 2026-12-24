@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: data
-          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/shipdet_worker/descriptions.py') }}
+          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/shipdet_worker/descriptions.py', 'worker/shipdet_worker/convert.py') }}
       - if: steps.data.outputs.cache-hit != 'true'
         run: |
           python tools/get_models.py data/models

@@ -30,19 +30,21 @@ import torch
 from shipdet_contracts.detector import RawDetection, ShipDetection
 
 from .area import inside, touches
+from .attributes import available, describe_ships
 from .clouds import Clouds, read_clouds
 from .detect import finish, on_map, search
 from .detectors import ModelError, SkylightDetector, load_detector
 from .device import DeviceChoice, choose_device
 from .land import LandMap
 from .priority import lower_priority
-from .products import ProductError, recognise
+from .products import Product, ProductError, recognise
 from .scenes import Scene, open_scene
 from .tiling import Tile, merge_duplicates, plan_tiles
 
 ORDER, TILES, RESULT = "order.json", "tiles.jsonl", "result.json"
 PAUSED = 3  # exit code
 SAVE_SECONDS = 5.0
+DESCRIBED_ABOVE = 0.3  # score; the many doubtful ones below are hidden, and would cost minutes
 
 
 @dataclass(frozen=True)
@@ -248,14 +250,35 @@ def run_job(
         tiles = _useful(scene, plan, order, clouds)
         progress = Progress(folder)
         try:
-            return _search(
-                scene, detector, order, tiles, clouds, progress, folder, say, paused, choice
-            )
+            if not _search(scene, detector, order, tiles, progress, say, paused, choice):
+                return False
+            say({"stage": "Checking the ships"})
+            found = finish(scene, detector, progress.found, _cutoff(detector, order), True)
+            ships = _keep_inside(found, order)
+            result = _result(ships, clouds, progress, len(tiles), _ran_on(detector, choice))
+            if not _describe(scene, product, order, choice.device, result["ships"], paused):
+                return False
+            write_whole(folder / RESULT, json.dumps(result))
+            return True
         finally:
             progress.close()
 
 
-def _search(scene, detector, order, tiles, clouds, progress, folder, say, paused, choice) -> bool:
+def _cutoff(detector: SkylightDetector, order: Order) -> float:
+    return detector.description.score_cutoff if order.cutoff is None else order.cutoff
+
+
+def _search(
+    scene: Scene,
+    detector: SkylightDetector,
+    order: Order,
+    tiles: list[Tile],
+    progress: Progress,
+    say: Callable[[dict], None],
+    paused: threading.Event,
+    choice: DeviceChoice,
+) -> bool:
+    """Runs the detector over the tiles that are left. False if it was paused before the end."""
     about = detector.description
     kind = {"detector": about.name, "version": about.version, "tiles": len(tiles)}
     if progress.about and {k: progress.about.get(k) for k in kind} != kind:
@@ -266,7 +289,7 @@ def _search(scene, detector, order, tiles, clouds, progress, folder, say, paused
     # Groups of the same tiles give the same numbers, so the group size is kept too.
     progress.start(kind | {"group": _batch_size(choice.device)})
     group = progress.about["group"]
-    cutoff = about.score_cutoff if order.cutoff is None else order.cutoff
+    cutoff = _cutoff(detector, order)
 
     def report() -> None:
         ships = [s for s in merge_duplicates(progress.found) if s.score > cutoff]
@@ -285,10 +308,30 @@ def _search(scene, detector, order, tiles, clouds, progress, folder, say, paused
         report()
         if paused.is_set() and progress.done < len(tiles):
             return False
-    say({"stage": "Checking the ships"})
-    ships = _keep_inside(finish(scene, detector, progress.found, cutoff, keep_doubtful=True), order)
-    result = _result(ships, clouds, progress, len(tiles), _ran_on(detector, choice))
-    write_whole(folder / RESULT, json.dumps(result))
+    return True
+
+
+def _describe(
+    scene: Scene,
+    product: Product,
+    order: Order,
+    device: torch.device,
+    ships: list[dict],
+    paused: threading.Event,
+) -> bool:
+    """Adds length, course and movement to the ships. False if it was paused before the end."""
+    if not available(product.satellite, Path(order.models)):
+        return True
+    worth = [ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE]
+    places = [(ship["column"], ship["row"]) for ship in worth]
+    done = 0
+    for records in describe_ships(scene, product, Path(order.models), device, places):
+        for ship, record in zip(worth[done:], records, strict=False):
+            flags = ship.get("flags", []) + record.get("flags", [])
+            ship |= record | ({"flags": flags} if flags else {})
+        done += len(records)
+        if paused.is_set() and done < len(worth):
+            return False
     return True
 
 

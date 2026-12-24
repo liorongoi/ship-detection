@@ -6,7 +6,7 @@ import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
 import { useApp, useKept } from './state';
-import { FLAG, many, REMOVED, REVIEW, SATELLITE, time, VIEW } from './text';
+import { BASIS, FLAG, many, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW } from './text';
 
 const START: Layers = {
   picture: { on: true, strength: 1 },
@@ -281,7 +281,10 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
       <dl>
         <dt>Score</dt><dd>{ship.score === null ? 'drawn by hand' : `${Math.round(ship.score * 100)}%`}</dd>
         {ship.length_m !== null && <><dt>Length</dt><dd>{ship.length_m.toFixed(0)} m</dd></>}
-        <dt>Motion</dt><dd>{ship.motion}{ship.motion_by === 'no_search' ? ' (wake search not in this version)' : ''}</dd>
+        {ship.width_m !== null && ship.source === 'auto' && <><dt>Width</dt><dd>{ship.width_m.toFixed(0)} m</dd></>}
+        {ship.ship_type && <><dt>Type</dt><dd>{TYPE[ship.ship_type] ?? ship.ship_type}</dd></>}
+        <dt>Motion</dt><dd title={BASIS[ship.motion_by]}>{ship.motion}{ship.motion === 'moving' && ship.speed_kn ? `, about ${ship.speed_kn.toFixed(0)} knots` : ''}</dd>
+        {ship.heading_deg !== null && <><dt>Heading</dt><dd>{ship.heading_deg.toFixed(0)}°{ship.motion === 'standing' && ship.source === 'auto' ? ' or opposite' : ''}</dd></>}
         <dt>Place</dt><dd>{coordinate(ship.lat, 'N', 'S')}, {coordinate(ship.lon, 'E', 'W')}</dd>
         <dt>Zone</dt><dd>{ship.zone}</dd>
         {ship.flags.length > 0 && <><dt>Note</dt><dd>{ship.flags.map((f) => FLAG[f] ?? f).join(', ')}</dd></>}

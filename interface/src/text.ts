@@ -24,9 +24,16 @@ export const REMOVED: Record<string, string> = {
   land: 'It lies on land', cloud: 'Clouds cover this place', score: 'Its score is below your lowest score', fixed_object: 'A platform or other fixed object is here',
 };
 export const FLAG: Record<string, string> = {
-  near_cloud: 'clouds nearby',
+  near_cloud: 'clouds nearby', high_object: 'may be a small cloud or an aircraft',
   near_shore: 'less than 1 km from shore', no_coastline: 'no coastline data here',
   no_earlier_image: 'no earlier image, may be a platform', incomplete: 'from a stopped job',
+};
+
+export const TYPE: Record<string, string> = { sar: 'search and rescue' };
+/** How the app knows whether a ship moves. */
+export const BASIS: Record<Ship['motion_by'], string> = {
+  wake: 'From its wake', no_wake: 'No wake was found', no_search: 'It could not be checked, so it counts as standing', bands: 'Measured between the colours of the image',
+  model: 'Estimated from the ship and its wake', ais: 'From AIS', operator: 'Set by you',
 };
 
 export const time = (utc: string) => `${utc.slice(0, 10)} ${utc.slice(11, 16)}`;

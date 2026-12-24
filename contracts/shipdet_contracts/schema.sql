@@ -63,7 +63,7 @@ CREATE TABLE detection (
     ship_type     TEXT,
     motion        TEXT NOT NULL CHECK (motion IN ('moving', 'standing')),
     motion_by     TEXT NOT NULL CHECK (motion_by IN
-                      ('wake', 'no_wake', 'no_search', 'bands', 'ais', 'operator')),
+                      ('wake', 'no_wake', 'no_search', 'bands', 'model', 'ais', 'operator')),
     review        TEXT NOT NULL DEFAULT 'unreviewed' CHECK (review IN
                       ('unreviewed', 'accepted', 'edited', 'declined')),
     filter_reason TEXT,                              -- why a filter removed it (FLT-4)

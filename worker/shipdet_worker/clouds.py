@@ -19,7 +19,7 @@ from rasterio.features import rasterize, shapes, sieve
 from rasterio.transform import Affine, from_origin
 from shipdet_contracts.detector import Satellite
 
-from .products import Container, Product, ProductError, read_xml
+from .products import Container, Product, ProductError, mask_outlines
 from .scenes import Scene
 
 CELL_M = 60
@@ -136,17 +136,8 @@ def _polygons(
     container = Container(product.path)
     [name] = container.find(re.escape(re.split(r"[/\\]", path)[-1]))
     found: dict[str, list] = {"OPAQUE": [], "CIRRUS": []}
-    for feature in read_xml(container, name).iter("{http://www.opengis.net/eop/2.0}MaskFeature"):
-        kind, rings = "", []
-        for part in feature.iter():
-            tag = part.tag.rsplit("}", 1)[-1]
-            if tag == "maskType":
-                kind = (part.text or "").strip()
-            elif tag == "posList":
-                values = [float(v) for v in (part.text or "").split()]
-                step = int(part.get("srsDimension", "2"))
-                rings.append([(values[i], values[i + 1]) for i in range(0, len(values), step)])
-        if kind in found and rings:
+    for _, kind, rings in mask_outlines(container, name):
+        if kind in found:
             found[kind].append({"type": "Polygon", "coordinates": rings})
     layers = [
         rasterize(polygons, out_shape=shape, transform=grid, dtype="uint8")
