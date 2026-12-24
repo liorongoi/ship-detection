@@ -134,7 +134,7 @@ def _polygons(
 ) -> tuple[NDArray, NDArray]:
     """Sentinel-2 products from before 2022 have outlines in the image's own map grid."""
     container = Container(product.path)
-    [name] = container.find(re.escape(path.rsplit("/", 1)[-1]))
+    [name] = container.find(re.escape(re.split(r"[/\\]", path)[-1]))
     found: dict[str, list] = {"OPAQUE": [], "CIRRUS": []}
     for feature in read_xml(container, name).iter("{http://www.opengis.net/eop/2.0}MaskFeature"):
         kind, rings = "", []

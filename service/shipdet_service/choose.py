@@ -40,6 +40,10 @@ def main() -> None:
         chosen = filedialog.askopenfilenames(
             parent=window, title="Add an orthophoto", filetypes=types
         )
+    elif sys.argv[1] == "area":
+        types = [("Areas", "*.shp *.gpkg *.geojson *.json *.kml"), ("All files", "*.*")]
+        path = filedialog.askopenfilename(parent=window, title="Load an area", filetypes=types)
+        chosen = [path] if path else []
     elif sys.argv[1] in ("backup", "new_backup"):
         types = [("Ship Finder backup", "*.shipbackup")]
         if sys.argv[1] == "backup":

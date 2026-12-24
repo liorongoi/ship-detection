@@ -88,7 +88,11 @@ export function Settings() {
           <b>{packages.models.length ? packages.models.map((s) => SATELLITE[s]).join(', ') : 'Not installed'}</b>
         </Line>
         <Line name="Coastline" about="Removes detections on land, and skips land to save time"><b>{packages.coastline ? 'Installed' : 'Not installed'}</b></Line>
-        <Line name="Internet" about="Air-gapped, the app contacts nothing outside this computer"><b>{status.air_gapped ? 'Not used' : 'Allowed'}</b></Line>
+        <Line name="Internet" about={status.air_gapped ? 'Air-gapped: the app contacts nothing outside this computer' : 'Online: search and download images, and use online maps'}>{status.can_go_online
+          ? <select aria-label="Internet" value={status.air_gapped ? 'off' : 'on'} onChange={(e) => app.attempt(() => api.setOnline(e.target.value === 'on'))}>
+              <option value="off">Air-gapped</option><option value="on">Online</option>
+            </select>
+          : <b>Not in this installation</b>}</Line>
         <Line name="Version" about="Map data: ESA WorldCover 2021, Natural Earth, Satlas (Allen Institute for AI)"><b>{status.version}</b></Line>
         <Line name="Close the app" about="Closing only the browser window lets a job go on">
           <button onClick={() => app.confirm({

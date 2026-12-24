@@ -1,14 +1,14 @@
 // The map itself: MapLibre with only local data. React tells it what to show.
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { Image, Line, Orthophoto, Polygon } from './api';
+import type { FoundImage, Image, Line, Orthophoto, Polygon } from './api';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
 maplibregl.setWorkerUrl(workerUrl);
 
 export type Tool = 'move' | 'area' | 'ruler' | 'ship';
-export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'hidden' | 'orthophotos' | 'background';
+export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed' | 'hidden' | 'orthophotos' | 'seamarks' | 'background';
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
 const COLOURS = {
@@ -20,6 +20,7 @@ const LAYERS: Record<LayerName, string[]> = {
   fixed: ['fixed'],
   hidden: ['hidden', 'hidden-edge'],
   orthophotos: [], // one for each picture
+  seamarks: ['seamarks'],
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
   ships: ['groups', 'group-count', 'ships'],
@@ -36,6 +37,7 @@ let lastView: { center: maplibregl.LngLatLike; zoom: number } = { center: [48, 2
 export interface Heard {
   ship: (id: string | null) => void;
   image: (id: string) => void;
+  found: (id: string) => void;
   area: (area: Polygon) => void;
   line: (line: Line) => void;
   moved: (at: maplibregl.LngLat, metresPerPixel: number) => void;
@@ -73,6 +75,7 @@ export class Chart {
           removed: { type: 'geojson', data: EMPTY },
           fixed: { type: 'geojson', data: EMPTY },
           hidden: { type: 'geojson', data: EMPTY },
+          found: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
           drawing: { type: 'geojson', data: EMPTY },
         },
@@ -102,6 +105,8 @@ export class Chart {
             paint: { 'line-color': ['get', 'colour'], 'line-width': 2 },
           },
           { id: 'footprint-chosen', type: 'line', source: 'footprints', filter: ['get', 'chosen'], paint: { 'line-color': '#f08a3c', 'line-width': 3.5 } },
+          { id: 'found-area', type: 'fill', source: 'found', paint: { 'fill-color': '#56c7ff', 'fill-opacity': ['case', ['get', 'pointed'], 0.25, ['get', 'ticked'], 0.12, 0] } },
+          { id: 'found', type: 'line', source: 'found', paint: { 'line-color': '#56c7ff', 'line-dasharray': [3, 2], 'line-width': ['case', ['get', 'pointed'], 3.5, ['get', 'ticked'], 2.5, 1] } },
           {
             id: 'footprint-name', type: 'symbol', source: 'footprints',
             layout: {
@@ -183,6 +188,8 @@ export class Chart {
       } else if (over) heard.ship(over.properties.id);
       else {
         heard.ship(null);
+        const [found] = map.queryRenderedFeatures(event.point, { layers: ['found-area'] });
+        if (found) return heard.found(found.properties.id);
         const [image] = map.queryRenderedFeatures(event.point, { layers: ['footprint-area'] });
         if (image) heard.image(image.properties.id);
       }
@@ -286,6 +293,36 @@ export class Chart {
     });
   }
 
+  /** Outlines of images that the online search found. */
+  setFound(found: FoundImage[], ticked: Set<string>, pointed: string | null) {
+    this.when(() => this.source('found').setData({
+      type: 'FeatureCollection',
+      features: found.map((f) => ({
+        type: 'Feature',
+        geometry: f.footprint as unknown as GeoJSON.Polygon,
+        properties: { id: f.id, ticked: ticked.has(f.id), pointed: f.id === pointed },
+      })),
+    }));
+  }
+
+  /** Online maps in place of the background, and sea marks. The service fetches them. */
+  setOnlineMaps(base: 'satellite' | 'streets' | null, seamarks: boolean) {
+    this.when(() => {
+      for (const [id, name, under] of [['online', base, 'world-border'], ['seamarks', seamarks ? 'seamarks' : null, 'hidden']] as const) {
+        if (this.map.getLayer(id)) this.map.removeLayer(id);
+        if (this.map.getSource(id)) this.map.removeSource(id);
+        if (!name) continue;
+        this.map.addSource(id, { type: 'raster', tileSize: 256, maxzoom: DEEPEST[name], tiles: [`${location.origin}/api/online-maps/${name}/{z}/{x}/{y}`] });
+        // Under the orthophotos, which are the operator's own.
+        this.map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0 } }, id === 'online' ? (this.photos[0] ?? under) : under);
+      }
+    });
+  }
+
+  showArea(area: Polygon) {
+    this.when(() => this.map.fitBounds(around(area.coordinates[0]!), { padding: 60, animate: false }));
+  }
+
   loadFixed() {
     this.when(() => this.source('fixed').setData(`${location.origin}/api/fixed-objects`));
   }
@@ -325,8 +362,11 @@ const STATE_COLOUR: Record<Image['state'], string> = {
   new: '#ffffff', queued: '#c4d2e0', running: '#56c7ff', paused: '#ffe07a', stopped: '#c9a7e8', failed: '#ff8b7b', needs_review: '#f4c59d', reviewed: '#8ff0cf',
 };
 
-function bounds(image: Image): [number, number, number, number] {
-  const ring = (image.footprint as unknown as Polygon).coordinates[0]!;
+const DEEPEST = { satellite: 14, streets: 19, seamarks: 18 };
+
+const bounds = (image: Image) => around((image.footprint as unknown as Polygon).coordinates[0]!);
+
+function around(ring: [number, number][]): [number, number, number, number] {
   const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }

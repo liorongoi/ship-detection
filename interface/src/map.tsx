@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Image, type Line, type Ship } from './api';
 import { Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
+import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
-import { useApp } from './state';
+import { useApp, useKept } from './state';
 import { FLAG, many, REMOVED, REVIEW, SATELLITE, time, VIEW } from './text';
 
 const START: Layers = {
@@ -15,10 +16,11 @@ const START: Layers = {
   hidden: { on: true, strength: 0.7 },
   fixed: { on: false, strength: 1 },
   orthophotos: { on: true, strength: 1 },
+  seamarks: { on: false, strength: 1 },
   background: { on: true, strength: 1 },
 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', background: 'Map background',
+  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
   area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
@@ -35,6 +37,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [layersOpen, setLayersOpen] = useState(false);
   const [view, setView] = useState<string | null>(null);
   const [contrast, setContrast] = useState(0);
+  const [base, setBase] = useKept<Base>('base', 'plain');
+  const online = app.status?.air_gapped === false;
+  const searching = online && app.search.open;
   const [place, setPlace] = useState({ lat: 0, lng: 0, metres: 1 });
   const image = app.images.find((i) => i.id === app.imageId);
   const shown = image && (view && image.views.includes(view) ? view : image.views[0]);
@@ -64,6 +69,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
       ship: (id) => heard.current.setShip(id),
       image: (id) => heard.current.show(id),
+      found: (id) => heard.current.setSearch({ pointed: id }),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
       line: (line) => void heard.current.draw(line),
       moved: (at, metres) => setPlace({ lat: at.lat, lng: at.lng, metres }),
@@ -74,7 +80,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
 
   const ships = app.ships;
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
-  useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id, app.orthophotos]);
+  useEffect(() => chart?.setOnlineMaps(online && base !== 'plain' ? base : null, online && layers.seamarks.on), [chart, online, base, layers.seamarks.on, app.orthophotos]);
+  useEffect(() => chart?.setFound(searching ? app.search.found ?? [] : [], app.search.ticked, app.search.pointed), [chart, searching, app.search.found, app.search.ticked, app.search.pointed]);
+  useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id, app.orthophotos, online, base]);
   useEffect(() => chart?.setImages(app.images, app.imageId, (id) => {
     const job = app.jobOf(id);
     return job && ['running', 'paused'].includes(job.state) ? ` ${Math.floor(job.progress * 100)}%` : '';
@@ -107,12 +115,20 @@ export function MapScreen({ dark }: { dark: boolean }) {
       app.tick(ids, false);
     }
   };
+  const credit = [CREDIT, online && base !== 'plain' && BASE[base].credit, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
   const free = app.images.filter(canStart).map((i) => i.id);
   const all = free.length > 0 && free.every((id) => app.ticked.has(id));
 
   return (
     <div className="map">
-      <section className="side">
+      <section className={`side${online ? ' tabbed' : ''}`}>
+        {online && (
+          <div className="row tabs">
+            <button aria-pressed={!searching} onClick={() => app.setSearch({ open: false })}>Library</button>
+            <button aria-pressed={searching} onClick={() => app.setSearch({ open: true })}>Search online{app.now.downloads.length ? ` (${app.now.downloads.length})` : ''}</button>
+          </div>
+        )}
+        {searching ? <SearchPanel draw={() => { setTool('area'); app.say(HELP.area!); }} show={(area) => chart?.showArea(area)} /> : <>
         <div className="row">
           {free.length > 0 && <input type="checkbox" aria-label="Choose all images that can start" checked={all} onChange={() => app.tick(free, !all)} />}
           <h2>Images</h2><span className="push" /><button onClick={app.add}>Add</button>
@@ -126,6 +142,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
             {app.ticked.size ? `Find ships in ${many(app.ticked.size, 'image')}` : 'Tick images to start'}
           </button>
         </div>
+        </>}
       </section>
       <section className="stage">
         <div className="chart" ref={host} role="application" aria-label="Map. Arrow keys move, plus and minus zoom." />
@@ -140,17 +157,22 @@ export function MapScreen({ dark }: { dark: boolean }) {
         <div className="foot">
           <span>{coordinate(place.lat, 'N', 'S')}, {coordinate(place.lng, 'E', 'W')}</span>
           <span>{step < 1000 ? `${step} m` : `${step / 1000} km`}<span className="scale" style={{ display: 'block', width: step / place.metres }} /></span>
-          <span className="wide cut" title={CREDIT}>{CREDIT}</span>
+          <span className="wide cut" title={credit}>{credit}</span>
         </div>
         {layersOpen ? (
           <div className="card top">
-            {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
+            {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'hidden' || image?.hidden)).map((name) => (
               <div className="layer" key={name}>
                 <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
                 <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
                   onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
               </div>
             ))}
+            {online && (
+              <select aria-label="Map background" value={base} onChange={(e) => setBase(e.target.value as Base)}>
+                {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            )}
             {image && image.views.length > 0 && (
               <div className="layer">
                 <select aria-label="Colours of the image" value={shown} onChange={(e) => setView(e.target.value)}>
@@ -167,6 +189,12 @@ export function MapScreen({ dark }: { dark: boolean }) {
 }
 
 const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
+type Base = 'plain' | 'satellite' | 'streets';
+const BASE: Record<Base, { name: string; credit: string }> = {
+  plain: { name: 'Plain map (offline)', credit: '' },
+  satellite: { name: 'Satellite map (online)', credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
+  streets: { name: 'Street map (online)', credit: '© OpenStreetMap contributors' },
+};
 const canStart = (image: Image) => image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed';
 const coordinate = (value: number, plus: string, minus: string) => `${Math.abs(value).toFixed(4)}° ${value < 0 ? minus : plus}`;
 

@@ -216,12 +216,16 @@ class Library:
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
+    def take(self, paths: Sequence[Path]) -> list[ImportResult]:
+        """Moves products of the app's own into the library."""
+        with self._adding:
+            return [self._add(found, False, move=True) for found in inspect(paths, self.worker)]
+
     def add_dropped(self, batch: str) -> list[ImportResult]:
         folder = self.upload_path(batch, "x").parent
         try:
             tops = sorted(folder.iterdir())
-            with self._adding:
-                answers = [self._add(f, False, move=True) for f in inspect(tops, self.worker)]
+            answers = self.take(tops)
             for answer in answers:
                 answer.path = Path(answer.path).name
             return answers

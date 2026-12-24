@@ -8,7 +8,7 @@ import { Gallery } from './gallery';
 import { Home } from './home';
 import { MapScreen } from './map';
 import { Settings } from './settings';
-import { AppContext, useKept, useLive, type App, type Question, type Screen, type Theme } from './state';
+import { AppContext, useKept, useLive, type App, type Question, type Screen, type Search, type Theme } from './state';
 
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
@@ -30,6 +30,9 @@ function Whole() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [over, setOver] = useState(false);
   const quiet = useRef(0);
+  const [search, setSearch] = useState<Search>(() => ({
+    open: false, start: day(30), end: day(0), satellites: ['S1', 'S2'], cloud: 40, found: null, ticked: new Set(), pointed: null, busy: false,
+  }));
 
   const say = useCallback((text: string) => {
     setMessage(text);
@@ -65,7 +68,8 @@ function Whole() {
     ...live, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes',
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, setShip, setArea, setTheme, say, attempt,
+    go, setShip, setArea, setTheme, say, attempt, search,
+    setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
     show: (id, ship) => { setImage(id); setShip(ship ?? null); go('map'); },
     tick: (ids, on) => setTicked((old) => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }),
@@ -118,6 +122,8 @@ function Whole() {
     </AppContext>
   );
 }
+
+const day = (ago: number) => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
 
 function Dialog({ close, children }: { close: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);

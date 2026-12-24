@@ -30,15 +30,19 @@ export function records(count = 24) {
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
     properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, flags: 'near_shore', noted: false },
   })));
+  const found = Array.from({ length: count }, (_, i) => ({
+    id: i % 2 ? `S2C_MSIL2A_202612${10 + i}T065311_R020_T40RDN_20261223T101010` : `S1C_IW_GRDH_1SDV_202612${10 + i}T142350_20261223T142419_010903_015D${i}`,
+    satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-${10 + (i % 20)}T14:23:50Z`, cloud: i % 2 ? 12.3 : null, covered: 0.87, in_library: i === 3, footprint: images[i].footprint,
+  }));
   const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
-  return { images, jobs, ships, orthophotos };
+  return { images, jobs, ships, orthophotos, found, online: false, downloads: [] };
 }
 
 export async function serve(data = records()) {
   const asked = [];
   const open = new Set();
   let library = 1;
-  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
   const change = () => { library += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
 
   const server = createServer(async (request, answer) => {
@@ -63,6 +67,11 @@ export async function serve(data = records()) {
       return request.on('close', () => open.delete(answer));
     }
     if (call === 'GET /api/images') return json(data.images);
+    if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
+    if (call === 'POST /api/search') return json(data.found);
+    if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });
+    if (call === 'POST /api/downloads') { for (const id of JSON.parse(body).ids) data.downloads.push({ id, name: id, state: ['running', 'failed', 'queued'][data.downloads.length % 3], progress: 0.4, megabytes: 1167.1, error: 'The download broke off. Try again; it goes on where it stopped.' }); change(); }
+    if (call === 'POST /api/area') return json({ area: { type: 'Polygon', coordinates: [[[50, 24], [52, 24], [52, 25], [50, 24]]] }, parts: 2, exact: false });
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
     if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
@@ -79,7 +88,7 @@ export async function serve(data = records()) {
         ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: null, mmsi: null, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: true, free_disk_gb: 212.4, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);

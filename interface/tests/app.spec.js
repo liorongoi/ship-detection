@@ -40,6 +40,18 @@ for (const [width, height] of SIZES) {
     }
     await page.click('text=Layers');
     await fits('layers');
+    await page.click('text=Layers');
+    service.data.online = true;
+    service.change();
+    await page.click('text=Search online');
+    await fits('online search');
+    await page.click('text=From a file');
+    await page.click('button:text-is("Search")');
+    await page.locator('.search .item input').first().check();
+    await fits('found images');
+    await page.click('text=Download 1 image');
+    await expect(page.locator('.search .bar')).toBeVisible();
+    await fits('downloads');
     await go(page, 'Review');
     await page.selectOption('[aria-label=Show]', 'all');
     await fits('gallery');
@@ -176,6 +188,32 @@ test('a dropped folder is sent file by file', async ({ page }) => {
   await page.dispatchEvent('.whole', 'drop', { dataTransfer: data });
   await expect(page.locator('dialog h2')).toHaveText('1 image added');
   expect(service.asked).toEqual(['POST drops', `PUT drops/${'0'.repeat(32)}/a product.zip one`, `POST drops/${'0'.repeat(32)}`]);
+});
+
+test('nothing online is offered until it is switched on, and images are then downloaded', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await expect(page.locator('text=Search online')).toHaveCount(0);
+  await go(page, 'Settings');
+  await page.selectOption('[aria-label=Internet]', 'on');
+  await expect.poll(() => service.asked.at(-1)).toBe('PUT online {"on":true}');
+  await go(page, 'Map');
+  await page.click('text=Search online');
+  await expect(page.locator('text=Draw or load an area first')).toBeDisabled();
+  await page.click('text=From a file');
+  await expect(page.locator('#toast')).toContainText('2 areas');
+  await page.click('label:has-text("Sentinel-2")');
+  await page.click('button:text-is("Search")');
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^POST search .*"satellites":\["S1"\]/);
+  await expect(page.locator('.search .item input').nth(3)).toBeDisabled(); // it is in the library
+  await page.locator('.search .item input').first().check();
+  await page.click('text=Download 1 image');
+  // The older image of the same place comes along.
+  await expect.poll(() => service.asked.filter((a) => a.startsWith('POST downloads'))).toEqual([
+    `POST downloads {"ids":["${service.data.found[0].id}"]}`, 'POST downloads {"ids":["S1C_IW_GRDH_1SDV_20261012T142350_x"]}',
+  ]);
+  await page.locator('[aria-label^="Stop the download"]').first().click();
+  await expect.poll(() => service.asked.at(-1)).toBe(`DELETE downloads/${service.data.found[0].id}`);
 });
 
 test('an orthophoto is added and removed', async ({ page }) => {

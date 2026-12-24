@@ -1,6 +1,6 @@
 // What all screens share: the library, the jobs and the ships, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
+import { api, follow, type FoundImage, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
 
 export type Screen = 'home' | 'map' | 'gallery' | 'settings';
 export type Ships = GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -18,6 +18,8 @@ export interface App {
   ticked: Set<string>;
   area: Polygon | null;
   copy: boolean;
+  search: Search;
+  setSearch: (change: Partial<Search>) => void;
   theme: Theme;
   jobOf: (imageId: string) => Job | undefined;
   go: (screen: Screen) => void;
@@ -38,6 +40,18 @@ export interface App {
   add: () => void;
   confirm: (question: Question) => void;
 }
+/** The online search. It is kept while other screens are open. */
+export interface Search {
+  open: boolean;
+  start: string;
+  end: string;
+  satellites: ('S1' | 'S2')[];
+  cloud: number;
+  found: FoundImage[] | null;
+  ticked: Set<string>;
+  pointed: string | null;
+  busy: boolean;
+}
 export type Theme = 'system' | 'light' | 'dark';
 export interface Question { title: string; about: string; yes: string; step: () => Promise<unknown>; harmless?: boolean }
 
@@ -48,7 +62,7 @@ export function useApp(): App {
   return app;
 }
 
-const NOTHING: Now = { jobs: [], library: -1, making_pictures: 0, locked_shapefiles: [] };
+const NOTHING: Now = { jobs: [], library: -1, making_pictures: 0, downloads: [], locked_shapefiles: [] };
 
 /** The live data. Images and ships are fetched again when the service says they changed. */
 export function useLive(say: (message: string) => void) {

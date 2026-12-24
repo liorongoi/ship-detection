@@ -81,7 +81,7 @@ def main() -> None:
     parser.add_argument("--area", type=Path, help="default: `area` in the library folder")
     parser.add_argument("--interface", type=Path, default=beside, help="the built web page")
     parser.add_argument("--port", type=int, default=0, help="0 picks a free one")
-    parser.add_argument("--online", action="store_true", help="allow internet functions")
+    parser.add_argument("--air-gapped", action="store_true", help="never offer internet functions")
     parser.add_argument("--no-browser", action="store_true", help="only print the address")
     args = parser.parse_args()
     folder = args.folder.resolve()
@@ -100,8 +100,13 @@ def main() -> None:
         listener.listen(64)
         port = listener.getsockname()[1]
         secret = new_secret()
-        service = Service(folder, args.models or folder / "models", args.area or folder / "area")
-        app = create_app(service, secret, port, not args.online, args.interface)
+        service = Service(
+            folder,
+            args.models or folder / "models",
+            args.area or folder / "area",
+            may_go_online=not args.air_gapped,
+        )
+        app = create_app(service, secret, port, args.interface)
         _share_session(folder, port, secret)
         address = f"http://127.0.0.1:{port}/open?key={secret}"
         print(address, flush=True)

@@ -16,12 +16,15 @@ from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
+    AreaRequest,
     BackupRequest,
     Choice,
     Coverage,
     Cutoff,
     Decisions,
+    DownloadRequest,
     FixedChange,
+    FoundImage,
     Image,
     ImportRequest,
     ImportResult,
@@ -29,20 +32,25 @@ from shipdet_contracts.api import (
     JobAction,
     JobPlace,
     JobRequest,
+    LoadedArea,
     NewShip,
     Now,
+    Online,
     Orthophoto,
     OrthophotoRequest,
     Problem,
     RestoreRequest,
+    SearchRequest,
     Ship,
     ShipChange,
     Status,
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
-from . import backup, tiles
+from . import areas, backup, online_maps, search, tiles
 from .choose import choose
+from .downloads import Downloads
+from .internet import Internet
 from .jobs import JobManager, JobProblem
 from .library import Library
 from .orthophotos import Orthophotos
@@ -68,6 +76,7 @@ class Service:
         area: Path,
         worker: Sequence[str] = WORKER,
         pictures: bool = True,
+        may_go_online: bool = True,
     ) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         self.folder, self.models, self.area = folder, models, area
@@ -84,6 +93,8 @@ class Service:
             store, folder / "jobs", models, area, self.shapefiles, self.changed, worker
         )
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
+        self.internet = Internet(folder, locked=not may_go_online)
+        self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
         self.ships = Ships(store, self.shapefiles, self.library_changed)
 
     def changed(self) -> None:
@@ -97,8 +108,10 @@ class Service:
         self.shapefiles.start()
         self.library.start()
         self.jobs.start()
+        self.downloads.start()
 
     def close(self) -> None:
+        self.downloads.close()
         self.jobs.close()
         self.library.close()
         self.shapefiles.close()
@@ -115,6 +128,7 @@ class Service:
             jobs=jobs,
             library=self.library_change,
             making_pictures=self.library.pictures_left,
+            downloads=self.downloads.all(),
             locked_shapefiles=locked,
         )
 
@@ -145,7 +159,6 @@ def create_app(
     service: Service,
     secret: str,
     port: int,
-    air_gapped: bool = True,
     interface: Path | None = None,
 ) -> FastAPI:
     @asynccontextmanager
@@ -176,7 +189,8 @@ def create_app(
     def status() -> Status:
         return Status(
             version=version("ship-detection"),
-            air_gapped=air_gapped,
+            air_gapped=not service.internet.on,
+            can_go_online=not service.internet.locked,
             free_disk_gb=round(shutil.disk_usage(service.folder).free / 1e9, 1),
             folder=str(service.folder),
             packages=service.coverage(),
@@ -223,6 +237,46 @@ def create_app(
     def restore(request: RestoreRequest) -> None:
         """Gets a backup ready. It takes the place of this library at the next start."""
         backup.prepare(service.folder, Path(request.path))
+
+    # ---- the internet ----
+
+    @app.put("/api/online", status_code=204, responses=problems)
+    def switch_online(change: Online) -> None:
+        """The one switch between online and air-gapped (SEC-2)."""
+        service.internet.switch(change.on)
+        service.library_changed()
+
+    @app.post("/api/search", responses=problems)
+    def search_online(request: SearchRequest) -> list[FoundImage]:
+        names = [image.name for image in library.images()]
+        return search.search(service.internet, request, names)
+
+    @app.get("/api/search/{number}/earlier", responses=problems)
+    def earlier_online(number: str) -> FoundImage | None:
+        return search.earlier(service.internet, number)
+
+    @app.post("/api/downloads", status_code=204, responses=problems)
+    def add_downloads(request: DownloadRequest) -> None:
+        service.downloads.add(request.ids)
+
+    @app.delete("/api/downloads/{number}", status_code=204, responses=problems)
+    def remove_download(number: str) -> None:
+        service.downloads.remove(number)
+
+    @app.get("/api/online-maps/{name}/{z}/{x}/{y}")
+    def online_map(name: str, z: int, x: int, y: int) -> Response:
+        found = online_maps.tile(service.internet, name, z, x, y)
+        if found is None:
+            return Response(status_code=204, headers={"cache-control": "no-store"})
+        content, kind = found
+        return Response(
+            content, media_type=kind, headers={"cache-control": "private, max-age=604800"}
+        )
+
+    @app.post("/api/area", responses=problems)
+    def load_area(request: AreaRequest) -> LoadedArea:
+        """Reads a search area from the operator's own file (SRC-1)."""
+        return areas.load(Path(request.path))
 
     # ---- images ----
 

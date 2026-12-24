@@ -5,7 +5,7 @@ docs/openapi.json is made from these, and the interface's types from that file.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
@@ -69,6 +69,7 @@ class Coverage(Record):
 class Status(Record):
     version: str
     air_gapped: bool
+    can_go_online: bool = Field(description="Whether the operator may switch the internet on")
     free_disk_gb: float
     folder: str
     packages: Coverage
@@ -145,7 +146,7 @@ class JobPlace(Record):
 
 
 class Choice(Record):
-    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup"]
+    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup", "area"]
 
 
 class Orthophoto(Record):
@@ -169,12 +170,62 @@ class RestoreRequest(Record):
     path: str
 
 
+class SearchRequest(Record):
+    """Asks online catalogues for images (SRC-2)."""
+
+    area: dict[str, Any] = Field(description="GeoJSON polygon")
+    start: date
+    end: date
+    satellites: list[Literal["S1", "S2"]] = Field(min_length=1, max_length=2)
+    most_cloud: int = Field(100, ge=0, le=100, description="Percent, for optical images")
+
+
+class FoundImage(Record):
+    """An image that a provider offers (SRC-6)."""
+
+    id: str
+    satellite: Satellite
+    time_utc: datetime
+    cloud: float | None = Field(description="Percent, for optical images")
+    footprint: dict[str, Any]
+    covered: float = Field(description="Share of the area that it shows, from 0 to 1")
+    in_library: bool
+
+
+class AreaRequest(Record):
+    path: str
+
+
+class LoadedArea(Record):
+    area: dict[str, Any] = Field(description="GeoJSON polygon")
+    parts: int = Field(description="Areas in the file")
+    exact: bool = Field(description="False when it is an outline around everything in the file")
+
+
+class DownloadRequest(Record):
+    ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class Download(Record):
+    id: str
+    name: str
+    state: Literal["queued", "running", "failed"]
+    progress: float
+    megabytes: float | None = Field(description="Size of the whole product, once it is known")
+    error: str | None
+
+
+class Online(Record):
+    on: bool
+
+
 class Now(Record):
     """What the interface shows live. Sent again after every change."""
 
     jobs: list[Job]
     library: int = Field(description="Goes up when images or ships changed, so fetch them again")
     making_pictures: int
+    downloads: list[Download]
     locked_shapefiles: list[str] = Field(
         description="Images whose shapefile another program holds open (OUT-6)"
     )
