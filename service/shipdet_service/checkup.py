@@ -27,7 +27,7 @@ JOBS = """SELECT job.created_utc, job.finished_utc, image.satellite, job.state, 
 
 
 # A path in quotes, or without them up to the end of the line, because it may hold spaces.
-LONGEST_LINE = 2000
+LONGEST_LINE = 500
 START = r"(?:[A-Za-z]:[\\/]|[\\/]{2}|/(?=\w))"
 PATHS = re.compile(rf"""(["']){START}[^"'\n]*\1|(?<![\w:/<.]){START}[^"'\n]*""")
 

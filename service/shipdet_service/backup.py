@@ -199,7 +199,12 @@ def _check_rows(db: sqlite3.Connection) -> None:
         if type(kept["allow_gpu"]) is not bool or not 0 <= float(kept["cutoff"]) <= 1:
             raise ValueError("not the settings of a job")
         if kept["area"]:
-            _check_shape({"type": "Polygon", "coordinates": [kept["area"]]}, "Polygon", 1)
+            corners = [(x, y) for x, y in kept["area"]]
+            if not 4 <= len(corners) <= 1000:
+                raise ValueError("not a drawn area")
+            if any(type(v) not in (int, float) for corner in corners for v in corner):
+                raise ValueError("a corner that is no number")
+            _check_shape({"type": "Polygon", "coordinates": [corners]}, "Polygon", 1)
     for (line,) in db.execute("SELECT line FROM main.wake"):
         _check_shape(json.loads(line), "LineString", 0)
     for (before,) in db.execute(

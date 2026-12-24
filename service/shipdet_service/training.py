@@ -24,6 +24,8 @@ SHIPS = """
      ORDER BY i.id, d.number
 """
 
+LONGEST_S = 6 * 3600  # a library of hundreds of images takes long
+
 
 def export(store: Store, target: Path, worker: Sequence[str] = WORKER) -> tuple[Path, int, int]:
     """The new folder, and how many ships are in it and were left out."""
@@ -38,18 +40,23 @@ def export(store: Store, target: Path, worker: Sequence[str] = WORKER) -> tuple[
             row
         )
     folder = target / f"ship training data {datetime.now():%Y-%m-%d %H.%M.%S}"
-    done = subprocess.run(  # noqa: S603
-        [*worker, "training", str(folder)],
-        input=json.dumps(list(images.values())),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        encoding="utf-8",
-        check=False,
-        **QUIET,
-    )
     try:
+        done = subprocess.run(  # noqa: S603
+            [*worker, "training", str(folder)],
+            input=json.dumps(list(images.values())),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            timeout=LONGEST_S,
+            **QUIET,
+        )
         saved, left_out = json.loads(done.stdout)
+    except subprocess.TimeoutExpired as error:
+        raise JobProblem(
+            f"Saving took too long and was stopped. What was saved is in {folder.name}."
+        ) from error
     except ValueError as error:
         raise JobProblem(
             "The ships could not be written. Check that the disk is not full, or choose another "

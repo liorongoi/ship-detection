@@ -85,7 +85,18 @@ def test_shapes_that_the_map_cannot_draw(restore, footprint):
         restore((IMAGE, (A, footprint, "x")))
 
 
-@pytest.mark.parametrize("settings", ("{}", SETTINGS.replace("0.5", '"//x"'), "[]"))
+@pytest.mark.parametrize(
+    "settings",
+    (
+        "{}",
+        "[]",
+        SETTINGS.replace("0.5", '"//x"'),
+        SETTINGS.replace("null", json.dumps([["50", "15"]] * 4)),
+        SETTINGS.replace("null", json.dumps([[50, 15, 0]] * 4)),
+        SETTINGS.replace("null", json.dumps([[50, 15]] * 1001)),
+        SETTINGS.replace("null", '{"type": "Polygon"}'),
+    ),
+)
 def test_settings_that_cannot_be_read(restore, settings):
     with pytest.raises(JobProblem, match="not a backup"):
         restore((IMAGE, (A, SHAPE, "x")), (JOB, (B, A, settings)))
