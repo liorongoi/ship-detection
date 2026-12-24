@@ -342,6 +342,11 @@ export class Chart {
     }));
   }
 
+  /** Puts the frame of the chosen ship around something else. */
+  mark(feature: GeoJSON.Feature | undefined) {
+    this.when(() => this.source('chosen').setData(feature ?? EMPTY));
+  }
+
   loadFixed() {
     this.when(() => this.source('fixed').setData(`${location.origin}/api/fixed-objects`));
   }

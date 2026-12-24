@@ -92,6 +92,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   }), [chart, app.images, app.imageId, app.now.jobs]);
   useEffect(() => chart?.setPicture(image, shown ?? '', contrast), [chart, image, shown, contrast]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
+  useEffect(() => { if (!app.shipId) chart?.mark(app.ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, app.ais, app.shipId, aisAt]);
   useEffect(() => chart?.setAis(app.ais), [chart, app.ais]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
@@ -250,7 +251,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
         <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
       )}
       {image.hidden && image.hidden.share >= 0.005 && <span className="soft">Clouds hide {Math.round(image.hidden.share * 100)}% of this image. Ships there cannot be seen.</span>}
-      {image.ais_missed > 0 && <span className="row"><span className="soft">{many(image.ais_missed, 'AIS ship')} not detected</span><button onClick={missed}>Look at them</button></span>}
+      {image.ais_missed > 0 && <span className="row"><span className="soft">{many(image.ais_missed, 'AIS ship')} not detected</span><button onClick={missed}>Show</button></span>}
       {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
       {image.shapefile && <span className="soft cut" title={image.shapefile}>Shapefile: {image.shapefile}</span>}
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}
@@ -283,7 +284,7 @@ function AisCard({ ship, more, next, draw }: { ship: GeoJSON.Feature<GeoJSON.Poi
       <h3>AIS ship {p.mmsi}</h3>
       <dl>
         {p.length !== null && <><dt>Length</dt><dd>{Math.round(p.length)} m</dd></>}
-        {p.speed !== null && <><dt>Speed</dt><dd>{p.speed.toFixed(1)} knots{p.course !== null ? `, towards ${Math.round(p.course)}°` : ''}</dd></>}
+        {p.speed !== null && <><dt>Speed</dt><dd>{p.speed.toFixed(1)} knots{p.course !== null && p.speed >= 1 ? `, towards ${Math.round(p.course)}°` : ''}</dd></>}
         <dt>Place</dt><dd>{coordinate(lat, 'N', 'S')}, {coordinate(lon, 'E', 'W')}</dd>
       </dl>
       <span className="soft">{sentence(AIS_SHIP[p.state] ?? p.state)}{p.why ? `: ${FALSE[p.why] ?? p.why}` : ''}</span>

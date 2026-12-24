@@ -275,7 +275,7 @@ test('ships that only AIS knows can be looked at, and matches changed by hand', 
   await page.goto(service.address);
   await go(page, 'Map');
   await page.locator('.item button.name').nth(5).click();
-  await page.click('text=Look at them');
+  await page.click('.card button:text-is("Show")');
   await expect(page.locator('.card h3')).toHaveText('AIS ship 470000000');
   await page.click('text=Next one');
   await expect(page.locator('.card h3')).toHaveText('AIS ship 470000001');
