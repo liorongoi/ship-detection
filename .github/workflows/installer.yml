@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: pip install -e . uv
+      - run: pip install -e .[dev] uv
       - name: Keep the models and the area package between runs
         id: data
         uses: actions/cache/restore@v6
