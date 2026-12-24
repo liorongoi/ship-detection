@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
 import { records, serve } from './service.js';
 
@@ -71,6 +72,35 @@ for (const [width, height] of SIZES) {
     await page.keyboard.press('Escape');
     await page.locator('.item button:has-text("Delete"):enabled').first().click({ force: width < 820 }).catch(() => {});
     await fits('question');
+  });
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`words stand out in the ${theme} theme`, async ({ page }) => {
+    await page.goto(service.address);
+    await go(page, 'Settings');
+    await page.selectOption('[aria-label=Colours]', theme);
+    const clear = async (name) => expect(await page.evaluate(faint), name).toEqual([]);
+    await clear('settings');
+    await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
+    await expect(page.locator('dialog .columns')).toBeVisible();
+    await clear('add AIS');
+    await page.keyboard.press('Escape');
+    await go(page, 'Home');
+    await expect(page.locator('.item').first()).toBeVisible();
+    await clear('home');
+    await go(page, 'Map');
+    await page.locator('.side .item .name').nth(5).click();
+    await expect(page.locator('.card h3')).toBeVisible();
+    await clear('image');
+    await page.click('text=Layers');
+    await clear('layers');
+    await go(page, 'Review');
+    await page.selectOption('[aria-label=Show]', 'all');
+    await clear('gallery');
+    await page.keyboard.press('m');
+    await expect(page.locator('.card dl')).toBeVisible();
+    await clear('ship');
   });
 }
 
