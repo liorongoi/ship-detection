@@ -15,17 +15,18 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = 1.1
+SAMPLES = ROOT / "tools" / "test_kit" / "samples"
 MEASURE = """
 import json, sys, time
 from pathlib import Path
 import numpy as np, torch
 from shipdet_worker.descriptions import describe
 from shipdet_worker.detectors import load_detector
-folder, satellite = Path(sys.argv[1]), sys.argv[2]
+folder, samples, satellite = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 detector = load_detector(satellite, folder, torch.device("cpu"))
-sample = np.load(folder / f"sample-{describe(satellite).name}.npz")["pixels"].astype(np.float32)
+sample = np.load(samples / f"sample-{describe(satellite).name}.npz")["pixels"].astype(np.float32)
 times = []
 for _ in range(3):
     begin = time.perf_counter()
@@ -38,7 +39,7 @@ print(json.dumps(min(times[1:])))  # the first one also warms up
 def seconds(tree: Path, models: Path, satellite: str) -> float:
     path = os.pathsep.join(str(tree / part) for part in ("contracts", "worker"))
     done = subprocess.run(
-        [sys.executable, "-c", MEASURE, str(models), satellite],
+        [sys.executable, "-c", MEASURE, str(models), str(SAMPLES), satellite],
         env=os.environ | {"PYTHONPATH": path},
         stdout=subprocess.PIPE,
         text=True,

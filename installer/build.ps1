@@ -13,16 +13,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repository = Resolve-Path "$PSScriptRoot\.."
 $app = "$Output\app"
-
-if ($Gpu) {
-    # CUDA 12.8 is the one version that runs every card from the RTX 20 series to the newest
-    # and accepts drivers older than 580. PyTorch 2.9.1 is a release that offers it.
-    $torch = "torch==2.9.1+cu128", "torchvision==0.24.1+cu128"
-    $torchIndex = "https://download.pytorch.org/whl/cu128"
-} else {
-    $torch = "torch==2.16.0", "torchvision==0.29.2"  # on Windows these are for the processor only
-    $torchIndex = "https://pypi.org/simple"
-}
+$kind = if ($Gpu) { "nvidia" } else { "standard" }
 
 if (Test-Path $app) { throw "$app already exists. Choose a new folder." }
 New-Item -ItemType Directory "$app\models", "$app\area" | Out-Null
@@ -44,15 +35,14 @@ Move-Item (Get-Item "$Output\download\cpython-3.12.*").FullName "$app\python"
 $python = "$app\python\python.exe"
 
 $pip = "pip", "install", "--python", $python, "--break-system-packages", "--link-mode", "copy"
-Invoke-Checked uv @pip --index-url $torchIndex --no-deps @torch
-# msvc-runtime brings the Microsoft libraries that a bare Windows may lack.
-Invoke-Checked uv @pip msvc-runtime
+# Both lists of packages are searched, which is safe because every file is checked.
+Invoke-Checked uv @pip --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match --no-deps --require-hashes -r "$PSScriptRoot\requirements-$kind.txt"
 # Fixed versions, each checked against its hash. To take newer ones, run in the repository:
 #   uv pip compile pyproject.toml --python-platform windows --python-version 3.12 --generate-hashes
 #     --no-emit-package torch --no-emit-package torchvision --no-emit-package openvino-telemetry
 #     --upgrade -o installer/requirements.txt
 Invoke-Checked uv @pip --no-deps --require-hashes -r "$PSScriptRoot\requirements.txt"
-Invoke-Checked uv @pip --no-deps "$repository"
+Invoke-Checked uv @pip --no-deps --no-build-isolation "$repository"
 # Only needed to compile programs against PyTorch.
 Get-ChildItem "$app\python\Lib\site-packages\torch" -Recurse -Include *.lib, *.h, *.hpp | Remove-Item
 
@@ -64,6 +54,7 @@ foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.bin") {
 Copy-Item "$repository\tools\test_kit\samples\sample-*.npz" "$app\models"
 Copy-Item "$Area\*" "$app\area" -Recurse
 Copy-Item "$repository\interface\public\guide" $app -Recurse
+Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\models" "$app\area"
 Copy-Item "$repository\NOTICE", "$repository\installer\ship-finder.ico" $app
 
 Invoke-Checked $python -I "$PSScriptRoot\components.py" "$app\components.txt"
@@ -73,7 +64,6 @@ Invoke-Checked $python -I -c "import openvino, torch, torchvision, shipdet_servi
 
 $version = & $python -I -c "from importlib.metadata import version; print(version('ship-detection'))"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-$kind = if ($Gpu) { "nvidia" } else { "standard" }
 Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/O$Output" "$PSScriptRoot\ship-finder.iss"
 
 # So that the copy can be checked after it was carried to another computer (INS-5).

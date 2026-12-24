@@ -1,0 +1,17 @@
+name: Hashes
+
+# Used once, to read the checksums that pytorch.org states for its NVIDIA packages.
+on:
+  push:
+    paths: [.github/workflows/hashes.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for p in torch torchvision; do curl -s https://download.pytorch.org/whl/cu128/$p/ | grep -oE '(torch-2\.9\.1|torchvision-0\.24\.1)%2Bcu128-cp312-cp312-win_amd64\.whl#sha256=[0-9a-f]{64}' | sort -u; done

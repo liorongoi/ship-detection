@@ -1,0 +1,8 @@
+# PyTorch for the processor only, and the Microsoft libraries that a bare Windows may lack.
+# The checksums are those that pypi.org states.
+torch==2.16.0 \
+    --hash=sha256:72066914976cd55cb3a56e4f82674f01683fcfb1e53d3403565ee5720b93d893
+torchvision==0.29.2 \
+    --hash=sha256:5812c312d4401c3587a045fa4c6228d982ebc4faa9b472275d11afe5852e24f9
+msvc-runtime==14.51.36231 \
+    --hash=sha256:89f70d1a37bb64164cdb09d02dd82d6b1400e1310be2995b4ed5a9f23efe2222
