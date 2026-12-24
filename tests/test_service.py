@@ -1,7 +1,10 @@
 import json
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from shipdet_service.app import Service, create_app
@@ -159,3 +162,27 @@ def test_newer_library_is_left_alone(tmp_path):
         db.execute("PRAGMA user_version = 99")
     with pytest.raises(StoreError, match="newer version"):
         Store(path)
+
+
+def test_the_app_starts_once_and_closes_cleanly(tmp_path):
+    command = [sys.executable, "-m", "shipdet_service.main", "--no-browser"]
+    command += ["--folder", str(tmp_path / "library")]
+    first = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    try:
+        address = first.stdout.readline().strip()
+        base, _, key = address.partition("/open?key=")
+        with httpx.Client(base_url=base, trust_env=False) as page:
+            assert page.get("/api/status").status_code == 403
+            assert page.get(f"/open?key={key}").status_code == 303
+            assert page.get("/api/status").status_code == 200
+            # A second start hands over the running app and ends.
+            again = subprocess.run(command, capture_output=True, text=True, timeout=30, check=True)
+            assert again.stdout.strip() == address
+            with page.stream("GET", "/api/events") as events:
+                assert next(events.iter_lines()).startswith("data: ")
+                assert page.post("/api/close").status_code == 204
+        assert first.wait(timeout=20) == 0
+    finally:
+        first.kill()
+        first.stdout.close()
+    assert not (tmp_path / "library" / "session.json").exists()

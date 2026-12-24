@@ -51,6 +51,7 @@ export const api = {
   changeJob: (id: string, action: JobAction) => call<void>('POST', `jobs/${id}/${action}`),
   moveJob: (id: string, place: number) => call<void>('PUT', `jobs/${id}/place`, { place }),
   deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
+  close: () => call<void>('POST', 'close'),
   ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
   ship: (id: string) => call<Ship>('GET', `ships/${id}`),
   review: (id: string, review: Ship['review']) => call<Ship>('PATCH', `ships/${id}`, { review }),

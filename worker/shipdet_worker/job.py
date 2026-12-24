@@ -26,7 +26,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
-import psutil
 import torch
 from shipdet_contracts.detector import RawDetection, ShipDetection
 
@@ -36,6 +35,7 @@ from .detect import finish, on_map, search
 from .detectors import ModelError, SkylightDetector, load_detector
 from .device import DeviceChoice, choose_device
 from .land import LandMap
+from .priority import lower_priority
 from .products import ProductError, recognise
 from .scenes import Scene, open_scene
 from .tiling import Tile, merge_duplicates, plan_tiles
@@ -341,9 +341,7 @@ def main(
             paused.set()  # nobody is listening any more
 
     threading.Thread(target=listen, daemon=True).start()
-    me = psutil.Process()
-    # The computer stays usable while a job runs (PER-12).
-    me.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if sys.platform == "win32" else 5)
+    lower_priority()
     try:
         with only_one(folder):
             done = finish_early(folder) if early else run_job(folder, say, paused, load)

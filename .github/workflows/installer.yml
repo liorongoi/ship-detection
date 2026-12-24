@@ -1,0 +1,61 @@
+name: Installer
+
+# Builds the Windows installer, installs it, and tests the installed copy. Takes a while, so
+# it runs only for commits that ask for it with [installer] in their message.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[installer]')
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      WORK: ${{ github.workspace }}\work
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: pip install -e . uv
+      - name: Keep the models and the area package between runs
+        id: data
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/shipdet_worker/descriptions.py') }}
+      - if: steps.data.outputs.cache-hit != 'true'
+        run: |
+          python tools/get_models.py data/models
+          if ($LASTEXITCODE) { exit 1 }
+          python tools/make_area.py data/area
+      - name: Build
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          .\installer\build.ps1 -Models data\models -Area data\area -Output $env:WORK
+      - name: Install it, away from this folder and without a network, and use it
+        shell: pwsh
+        run: .\installer\try.ps1 -Folder $env:WORK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ship-finder-installer
+          path: |
+            work/ship-finder-*
+            work/checksums.txt
+          compression-level: 0
+          retention-days: 30

@@ -1,0 +1,81 @@
+"""Uses an installed copy as an operator would: self-test, then one image from start to shapefile.
+
+    python installer/try.py "C:/.../Ship Finder"
+
+Run it from the repository, with the development tools installed. The installed copy uses only
+its own Python.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+from tests.conftest import large_sentinel2
+
+app = Path(sys.argv[1])
+python = app / "python" / ("python.exe" if sys.platform == "win32" else "bin/python3")
+models = app / "models"
+
+subprocess.run(
+    [python, "-I", "-m", "shipdet_worker.cli", "selftest", "--models", models, "--cpu"], check=True
+)
+
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
+    folder = Path(temporary) / "ספינות ü"
+    image = large_sentinel2(Path(temporary) / "my images")
+    options = ["--folder", folder, "--models", models, "--area", app / "area", "--no-browser"]
+    service = subprocess.Popen(
+        [python, "-I", "-m", "shipdet_service.main", *options], stdout=subprocess.PIPE, text=True
+    )
+    base, _, key = service.stdout.readline().strip().partition("/open?key=")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def call(method, path, body=None):
+        headers = {"x-shipdet-session": key, "content-type": "application/json"}
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(f"{base}/{path}", data, headers, method=method)
+        with opener.open(request, timeout=120) as answer:
+            content = answer.read()
+        return json.loads(content) if content[:1] in (b"{", b"[") else content
+
+    def ended(job):
+        return job if job["state"] in ("done", "failed") else None
+
+    def wait(check, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if answer := check():
+                return answer
+            time.sleep(1)
+        raise SystemExit(f"Waited too long. {call('GET', 'api/now')}")
+
+    try:
+        assert b'<div id="root">' in call("GET", "")
+        packages = call("GET", "api/status")["packages"]
+        assert packages["coastline"] and packages["background"], packages
+        assert len(packages["models"]) == 4, packages
+        assert len(call("GET", "api/land/light/5/20/13")) > 500
+        [added] = call("POST", "api/images", {"paths": [str(image)]})
+        assert added["problem"] is None, added
+        started = time.monotonic()
+        call("POST", "api/jobs", {"image_ids": [added["image"]["id"]]})
+        done = wait(lambda: ended(call("GET", "api/now")["jobs"][0]), 600)
+        assert done["state"] == "done", done
+        print(f"{done['ships_so_far']} ships in {time.monotonic() - started:.0f} s")
+        picture = wait(lambda: (i := call("GET", "api/images")[0])["views"] and i, 120)
+        saved = wait(lambda: call("GET", "api/images")[0]["shapefile"], 20)
+        assert Path(saved).stem == picture["name"]
+        for part in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
+            assert Path(saved).with_suffix(part).stat().st_size > 0
+        call("POST", "api/close")
+        assert service.wait(30) == 0
+        print("The installed app passed")
+    finally:
+        service.kill()
+        log = folder / "app.log"
+        print(log.read_text("utf-8")[-3000:] if log.is_file() else "no log")

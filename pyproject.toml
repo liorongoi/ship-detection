@@ -41,6 +41,7 @@ shipdet_worker = "worker/shipdet_worker"
 
 [tool.setuptools.package-data]
 shipdet_contracts = ["*.sql", "*.json"]
+shipdet_service = ["interface/**/*"]
 shipdet_worker = ["networks/*.xml.gz"]
 
 [tool.pytest.ini_options]
@@ -57,3 +58,4 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
 "tools/*" = ["S"]
+"installer/*" = ["S"]

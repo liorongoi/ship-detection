@@ -11,13 +11,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-import psutil
 import rasterio
 from rasterio.enums import ColorInterp
 from rasterio.shutil import copy
 from rasterio.windows import Window
 from shipdet_contracts.detector import Satellite
 
+from .priority import lower_priority
 from .products import Product
 from .scenes import LandsatScene, Pixels, Scene, Sentinel1Scene, Sentinel2Scene
 from .tiling import Tile
@@ -68,10 +68,7 @@ VIEWS = {
 
 def make_picture(product: Product, folder: Path) -> None:
     """Writes `<view>.tif` for each view. A file appears only when it is complete."""
-    if hasattr(psutil, "BELOW_NORMAL_PRIORITY_CLASS"):
-        psutil.Process().nice(psutil.IDLE_PRIORITY_CLASS)
-    else:
-        psutil.Process().nice(10)
+    lower_priority()
     folder.mkdir(parents=True, exist_ok=True)
     opener, recipe = RECIPES[product.satellite]
     views = VIEWS[product.satellite]

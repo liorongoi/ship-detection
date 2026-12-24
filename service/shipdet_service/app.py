@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import shutil
 import uuid
 from collections.abc import AsyncIterator, Sequence
@@ -11,7 +12,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Query, Request, Response
+from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
@@ -44,6 +45,7 @@ from .ships import Ships
 from .store import Store
 
 BACKGROUND = "background.json"
+log = logging.getLogger("shipdet")
 LARGEST_UPLOAD = 20 * 10**9
 
 
@@ -137,7 +139,8 @@ def create_app(
     library, jobs, ships = service.library, service.jobs, service.ships
 
     @app.exception_handler(Exception)
-    async def failed(_: Request, error: Exception) -> JSONResponse:
+    async def failed(request: Request, error: Exception) -> JSONResponse:
+        log.error("%s %s", request.method, request.url.path, exc_info=error)
         problem = Problem(
             message="Something went wrong. Try again, and send the log if it happens twice.",
             details=type(error).__name__,
@@ -184,6 +187,12 @@ def create_app(
         )
 
     app.state.ending = False
+    app.state.close = lambda: None  # set by whoever runs the server
+
+    @app.post("/api/close", status_code=204, responses=problems)
+    def close(after: BackgroundTasks) -> None:
+        """Ends the app. A running job is paused first and keeps its progress."""
+        after.add_task(app.state.close)
 
     # ---- images ----
 

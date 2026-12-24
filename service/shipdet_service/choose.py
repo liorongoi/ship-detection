@@ -13,7 +13,7 @@ ENDINGS = "*.zip *.tar *.tar.gz *.tgz"
 
 def choose(kind: str) -> list[str]:
     done = subprocess.run(  # noqa: S603
-        [sys.executable, "-m", __name__, kind],
+        [sys.executable, "-I", "-m", __name__, kind],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,

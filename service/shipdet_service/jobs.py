@@ -8,6 +8,7 @@ how a job is stopped, deleted, or paused when the worker does not answer in time
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import sqlite3
 import subprocess
@@ -29,6 +30,7 @@ from .processes import QUIET, WORKER
 from .shapefiles import ShapefileWriter
 from .store import Store
 
+log = logging.getLogger("shipdet.jobs")
 UNFINISHED = ("queued", "running", "paused")
 PAUSE_SECONDS = 8.0  # the promise is 10 (JOB-4)
 SAVE_SECONDS = 5.0
@@ -367,6 +369,7 @@ class JobManager:
             try:
                 self._run(job, self._live)
             except Exception as error:  # one bad image must not end the queue (JOB-9)
+                log.exception("job %s", job["id"])
                 self._end(job["id"], "failed", f"This image could not be processed: {error}")
             self._changed()
 
@@ -394,6 +397,8 @@ class JobManager:
         elif wanted == "pause" or code == PAUSED:
             self._end(job["id"], "paused")
         else:
+            words = (folder / "worker.log").read_text("utf-8", "replace")[-4000:]
+            log.error("job %s ended with code %s\n%s", job["id"], code, words)
             self._end(
                 job["id"],
                 "failed",

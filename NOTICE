@@ -17,3 +17,13 @@ contrast, and ship positions published by Ai2.
 
 tools/test_kit/samples holds small pieces of Copernicus Sentinel data 2020-2024 and of a
 Landsat 8 image of 2021, courtesy of the U.S. Geological Survey.
+
+The area package that tools/make_area.py makes holds data from:
+
+  ESA WorldCover 10 m 2021 v200, CC BY 4.0. Contains modified Copernicus Sentinel data (2021)
+  processed by the ESA WorldCover consortium.
+  Satlas marine infrastructure, Allen Institute for AI, ODC-BY 1.0
+  Natural Earth, public domain
+
+interface/public/fonts holds Noto Sans, SIL Open Font License 1.1, as packed by
+https://github.com/protomaps/basemaps-assets.

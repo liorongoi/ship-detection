@@ -109,7 +109,7 @@ function Whole() {
         </Dialog>
       )}
       <div id="toast" role="status" className={message || live.lost ? 'on' : ''}>
-        {live.lost ? 'The app does not answer. Open it again from its icon.' : message}
+        {live.lost ? 'The app is closed or does not answer. Open it again from its icon.' : message}
       </div>
     </AppContext>
   );

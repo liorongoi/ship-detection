@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import socket
+import sys
 import urllib.error
 import urllib.request
 import webbrowser
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from types import FrameType
 
 import uvicorn
 
@@ -47,9 +51,25 @@ def _share_session(folder: Path, port: int, secret: str) -> None:
 class _Server(uvicorn.Server):
     """Tells open pages to let go, so that closing does not wait for them."""
 
-    def handle_exit(self, sig: int, frame: object) -> None:
+    def finish(self) -> None:
+        self.config.app.state.ending = True
+        self.should_exit = True
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
         self.config.app.state.ending = True
         super().handle_exit(sig, frame)
+
+
+def _keep_log(folder: Path) -> None:
+    """Writes errors to a file of limited size (REL-3)."""
+    file = RotatingFileHandler(
+        folder / "app.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"
+    )
+    logging.basicConfig(
+        handlers=[file], level=logging.WARNING, format="%(asctime)s %(name)s %(message)s"
+    )
+    if sys.stdout is None:  # started by the icon, without a console
+        sys.stdout = sys.stderr = open(os.devnull, "w")
 
 
 def main() -> None:
@@ -66,6 +86,7 @@ def main() -> None:
     args = parser.parse_args()
     folder = args.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
+    _keep_log(folder)
 
     if address := _running(folder):
         print(address, flush=True)
@@ -86,9 +107,11 @@ def main() -> None:
         print(address, flush=True)
         if not args.no_browser:
             webbrowser.open(address)  # the listener already queues the request
-        config = uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=3)
+        config = uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=3)
+        server = _Server(config)
+        app.state.close = server.finish
         try:
-            _Server(config).run(sockets=[listener])
+            server.run(sockets=[listener])
         finally:
             (folder / SESSION).unlink(missing_ok=True)
 

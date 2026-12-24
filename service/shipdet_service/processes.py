@@ -8,7 +8,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-WORKER = (sys.executable, "-m", "shipdet_worker.cli")
+# -I: Python looks for modules only where they were installed.
+WORKER = (sys.executable, "-I", "-m", "shipdet_worker.cli")
 # No black window for every worker.
 QUIET = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 SECONDS_FOR_EACH = 120

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { api } from './api';
 import { useApp, type Theme } from './state';
 import { SATELLITE } from './text';
 
@@ -26,6 +27,14 @@ export function Settings() {
         <Line name="Coastline" about="Removes detections on land, and skips land to save time"><b>{packages.coastline ? 'Installed' : 'Not installed'}</b></Line>
         <Line name="Internet" about="Air-gapped, the app contacts nothing outside this computer"><b>{status.air_gapped ? 'Not used' : 'Allowed'}</b></Line>
         <Line name="Version" about="Map data: ESA WorldCover 2021, Natural Earth, Satlas (Allen Institute for AI)"><b>{status.version}</b></Line>
+        <Line name="Close the app" about="Closing only the browser window lets a job go on">
+          <button onClick={() => app.confirm({
+            title: 'Close the app?',
+            about: 'A running job is paused and keeps its progress. Open the app again from its icon.',
+            yes: 'Close the app',
+            step: api.close,
+          })}>Close</button>
+        </Line>
       </section>
     </div>
   );
