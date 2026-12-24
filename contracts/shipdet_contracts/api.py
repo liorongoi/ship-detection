@@ -295,6 +295,16 @@ class Switch(Record):
     on: bool
 
 
+class TrainingRequest(Record):
+    folder: str = Field(description="A new folder is made inside it")
+
+
+class TrainingExport(Record):
+    folder: str
+    ships: int
+    left_out: int = Field(description="Ships whose image files are not there any more")
+
+
 class ProcessorLimit(Record):
     share: ProcessorShare
 

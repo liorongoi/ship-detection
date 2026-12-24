@@ -98,6 +98,12 @@ def _orthophoto(args: argparse.Namespace) -> int:
     return 0
 
 
+def _training(args: argparse.Namespace) -> None:
+    from .training import export
+
+    print(json.dumps(export(json.load(sys.stdin), args.folder)))
+
+
 def _selftest(args: argparse.Namespace) -> int:
     from .selftest import run
 
@@ -143,6 +149,10 @@ def main() -> int:
     command.add_argument("picture", type=Path)
     command.add_argument("folder", type=Path)
     command.set_defaults(run=_orthophoto)
+
+    command = commands.add_parser("training", help="save the ships named on the input, with pixels")
+    command.add_argument("folder", type=Path)
+    command.set_defaults(run=_training)
 
     command = commands.add_parser("selftest", help="check results, speed and memory here")
     command.add_argument("--models", type=Path, required=True)

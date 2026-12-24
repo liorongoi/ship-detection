@@ -64,6 +64,7 @@ export const api = {
   deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
+  exportTraining: (folder: string) => call<Schemas['TrainingExport']>('POST', 'training', { folder }),
   selfTest: () => call<void>('POST', 'self-test'),
   saveLog: (path: string) => call<void>('POST', 'support', { path }),
   setOnline: (on: boolean) => call<void>('PUT', 'online', { on }),

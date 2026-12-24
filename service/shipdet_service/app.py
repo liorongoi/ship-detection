@@ -52,10 +52,12 @@ from shipdet_contracts.api import (
     Status,
     SupportRequest,
     Switch,
+    TrainingExport,
+    TrainingRequest,
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
-from . import areas, backup, online_maps, search, tiles
+from . import areas, backup, online_maps, search, tiles, training
 from .ais import Ais
 from .checkup import Checkup
 from .choose import choose
@@ -259,6 +261,14 @@ def create_app(
     def restore(request: RestoreRequest) -> None:
         """Gets a backup ready. It takes the place of this library at the next start."""
         backup.prepare(service.folder, Path(request.path))
+
+    @app.post("/api/training", responses=problems)
+    def export_training_data(request: TrainingRequest) -> TrainingExport:
+        """Reviewed ships with their pixels, for whoever improves the detectors (OUT-9)."""
+        folder, ships, left_out = training.export(
+            service.store, Path(request.folder), service.library.worker
+        )
+        return TrainingExport(folder=str(folder), ships=ships, left_out=left_out)
 
     @app.post("/api/self-test", status_code=204, responses=problems)
     def run_self_test() -> None:

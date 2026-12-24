@@ -321,6 +321,14 @@ test('a backup is saved and restored', async ({ page }) => {
   expect(service.asked.filter((a) => a.startsWith('POST restore'))).toHaveLength(1);
 });
 
+test('reviewed ships are exported as training data', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  await page.locator('.set:has-text("Training data")').locator('text=Export').click();
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^POST training /);
+  await expect(page.locator('text=2 ships saved in')).toContainText('1 ship left out');
+});
+
 test('an empty library invites to add images', async ({ page }) => {
   await service.close();
   service = await serve(records(0));

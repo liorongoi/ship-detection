@@ -35,6 +35,16 @@ export function Settings() {
     });
     setBusy('');
   };
+  const exportTraining = async () => {
+    setBusy('training');
+    await app.attempt(async () => {
+      const [folder] = await api.choose('folder');
+      if (!folder) return;
+      const done = await api.exportTraining(folder);
+      app.say(`${many(done.ships, 'ship')} saved in ${done.folder}${done.left_out ? `. ${many(done.left_out, 'ship')} left out, because the image files are not there any more` : ''}`);
+    });
+    setBusy('');
+  };
   const restore = async () => {
     await app.attempt(async () => {
       const [path] = await api.choose('backup');
@@ -99,12 +109,14 @@ export function Settings() {
           </>}
           <button onClick={() => app.attempt(async () => setAisFile((await api.choose('ais'))[0] ?? ''))}>Add</button>
         </Line>
-        <Line name="Backup" about="Images, decisions and drawn ships in one file, for safety or for another computer">
+        <Line name="Backup" about={`The whole library in one file. It is in ${status.folder}, with ${status.free_disk_gb.toLocaleString('en')} GB free`}>
           <label className="soft"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />With image files</label>
           <button disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Reading…' : 'Restore'}</button>
         </Line>
-        <Line name="Library" about={status.folder}><b>{status.free_disk_gb.toLocaleString('en')} GB free</b></Line>
+        <Line name="Training data" about="Reviewed ships with their pixels, to improve the detectors. They go only into the folder you choose">
+          <button disabled={!!busy} onClick={exportTraining}>{busy === 'training' ? 'Saving…' : 'Export'}</button>
+        </Line>
         <Line name="Processor" about={status.graphics_card || 'Less for ship finding leaves more for your other programs'}>
           <select aria-label="Processor" title="Counts for jobs that begin or are resumed from now on" value={status.processor} onChange={(e) => app.attempt(() => api.limitProcessor(e.target.value as typeof status.processor))}>
             <option value="all">Use all of it</option><option value="half">Use half</option><option value="quarter">Use a quarter</option>
