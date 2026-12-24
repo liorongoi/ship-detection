@@ -24,7 +24,7 @@ const LAYERS: Record<LayerName, string[]> = {
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
   ais: ['ais', 'ais-name'],
-  ships: ['groups', 'group-count', 'ships'],
+  ships: ['wakes', 'groups', 'group-count', 'ships'],
   removed: ['removed'],
 };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -78,6 +78,7 @@ export class Chart {
           fixed: { type: 'geojson', data: EMPTY },
           hidden: { type: 'geojson', data: EMPTY },
           found: { type: 'geojson', data: EMPTY },
+          wakes: { type: 'geojson', data: EMPTY },
           ais: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
           drawing: { type: 'geojson', data: EMPTY },
@@ -119,6 +120,7 @@ export class Chart {
           },
           { id: 'fixed', type: 'symbol', source: 'fixed', minzoom: 5, layout: { 'icon-image': 'fixed', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 11, 1] } },
           { id: 'removed', type: 'symbol', source: 'removed', layout: { 'icon-image': 'removed', 'icon-allow-overlap': true } },
+          { id: 'wakes', type: 'line', source: 'wakes', minzoom: 9, paint: { 'line-color': '#8ff0cf', 'line-width': 2, 'line-dasharray': [2, 2] } },
           { id: 'ais', type: 'symbol', source: 'ais', minzoom: 7, layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true, 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 12, 1] } },
           { id: 'ais-name', type: 'symbol', source: 'ais', minzoom: 12, layout: { 'text-field': ['get', 'mmsi'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.3], 'text-optional': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 1.5 } },
           { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': '#f4c59d', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
@@ -345,6 +347,10 @@ export class Chart {
   /** Puts the frame of the chosen ship around something else. */
   mark(feature: GeoJSON.Feature | undefined) {
     this.when(() => this.source('chosen').setData(feature ?? EMPTY));
+  }
+
+  loadWakes() {
+    this.when(() => this.source('wakes').setData(`${location.origin}/api/wakes`));
   }
 
   loadFixed() {

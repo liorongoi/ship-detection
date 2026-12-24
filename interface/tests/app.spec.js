@@ -124,10 +124,11 @@ test('a ship is reviewed from the map', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Map');
   await page.locator(`.item button[title="${service.data.images[5].name}"]`).click();
-  await page.waitForTimeout(700);
   const box = await page.locator('canvas').boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // the first ship lies in the middle
-  await expect(page.locator('.card')).toContainText('93%');
+  await expect(async () => { // the map needs a moment to draw them
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // the first ship lies in the middle
+    await expect(page.locator('.card')).toContainText('93%', { timeout: 500 });
+  }).toPass();
   await expect(page.locator('.card')).toContainText('no earlier image');
   await page.click('.card >> text=Accept');
   await expect.poll(() => service.asked).toEqual(['PATCH ships {"ids":["image5-0"],"review":"accepted"}']);

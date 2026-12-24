@@ -89,6 +89,7 @@ export async function serve(data = records()) {
     if (call.startsWith('PUT /api/ships/')) return json({});
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
+    if (call === 'GET /api/wakes') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
     if (call.endsWith('/fixed')) data.ships.find((s) => path.includes(`/${s.properties.id}/`)).properties.removed = JSON.parse(body).fixed ? 'fixed_object' : '';
     if (path.endsWith('/crop')) { answer.setHeader('content-type', 'image/svg+xml'); return answer.end('<svg xmlns="http://www.w3.org/2000/svg"/>'); }

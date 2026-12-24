@@ -23,6 +23,7 @@ from .nets import BACKBONE_CHANNELS, swin_features
 from .products import Product
 from .scenes import Scene
 from .tiling import Tile
+from .wakes import SIDE_PIXELS, find_wake
 
 Place = tuple[float, float]  # column and row
 CROP = 128
@@ -140,6 +141,11 @@ STEADY_BELOW_KN = 3.5
 STEADY_ERROR_M = 1.0
 CLEAR_ABOVE = 3.3  # knots for each metre of disagreement between the colours
 SURE_OF_TYPE = 0.5
+# The hull and the bridge of a large ship differ in colour, which looks like a movement along it.
+# Of 41 ships longer than this that seemed to move by their colours, the network gave 35 less
+# than 1 knot, and nearly all of these lay at anchor. It gave the other six 3 knots or more.
+LARGE_M = 60
+STILL_BELOW_KN = 1.0
 # A cloud or an aircraft seems to fly along the track of the satellite, because it is high.
 HIGH_ABOVE_KN = 18
 TRACK_DEG, TRACK_WIDTH_DEG = 8, 15
@@ -155,10 +161,25 @@ def describe_ships(
     for start in range(0, len(places), BATCH):
         some = places[start : start + BATCH]
         crops = torch.stack([describer.crop(scene, *place) for place in some])
-        yield [
-            _record(about, movement(scene, strips, *place) if strips else None)
-            for about, place in zip(describer.describe(crops), some, strict=True)
-        ]
+        records = []
+        for about, place in zip(describer.describe(crops), some, strict=True):
+            record = _record(about, movement(scene, strips, *place) if strips else None)
+            if strips and record["motion"] == "moving":
+                _look_for_wake(scene, record, *place)
+            records.append(record)
+        yield records
+
+
+def _look_for_wake(scene: Scene, record: dict, column: float, row: float) -> None:
+    """Adds the wake of a moving ship, if it can be seen."""
+    corner = (int(column) - SIDE_PIXELS // 2, int(row) - SIDE_PIXELS // 2)
+    pixels = scene.look(Tile(*corner, SIDE_PIXELS))[:3].mean(axis=0)
+    place = column - corner[0], row - corner[1]
+    pixel_m = abs(scene.transform.a)
+    if wake := find_wake(pixels, *place, pixel_m, record["length"], record["heading"]):
+        ends = [value + corner[n % 2] for n, value in enumerate(wake.line)]
+        record["wake"] = [*scene.lonlat(*ends[:2]), *scene.lonlat(*ends[2:]), wake.confidence]
+        record["motion_by"] = "wake"
 
 
 def _record(about: Description, shift: Movement | None) -> dict:
@@ -175,7 +196,8 @@ def _record(about: Description, shift: Movement | None) -> dict:
     if shift is None:
         return found
     clear = shift.speed_kn >= CLEAR_ABOVE * shift.error_m
-    if clear and shift.speed_kn >= SHIFTING_ABOVE_KN:
+    anchored = about.length_m > LARGE_M and about.speed_kn < STILL_BELOW_KN
+    if clear and shift.speed_kn >= SHIFTING_ABOVE_KN and not anchored:
         found |= {"motion": "moving", "motion_by": "bands", "speed": round(shift.speed_kn, 1)}
         found["heading"] = round(shift.heading_deg) % 360
         off = abs((shift.heading_deg - TRACK_DEG + 90) % 180 - 90)

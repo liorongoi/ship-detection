@@ -545,13 +545,14 @@ class JobManager:
                 flags = flags + ship.get("flags", [])
                 if reason is None and ship["score"] <= job["cutoff"]:
                     reason = "score"
+                ship_id = str(uuid.uuid4())
                 db.execute(
                     """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score,
                                               length_m, width_m, heading_deg, speed_kn, ship_type,
                                               motion, motion_by, filter_reason, flags, zone)
                        VALUES (?, ?, ?, 'auto', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
-                        str(uuid.uuid4()),
+                        ship_id,
                         job["image_id"],
                         job["id"],
                         lon,
@@ -565,6 +566,18 @@ class JobManager:
                         zone(lon, lat),
                     ),
                 )
+                if wake := ship.get("wake"):
+                    line = {"type": "LineString", "coordinates": [wake[:2], wake[2:4]]}
+                    db.execute(
+                        "INSERT INTO wake VALUES (?, ?, ?, ?, ?)",
+                        (
+                            str(uuid.uuid4()),
+                            job["image_id"],
+                            ship_id,
+                            json.dumps(line),
+                            wake[4],
+                        ),
+                    )
         finally:
             land.close()
 

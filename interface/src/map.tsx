@@ -94,6 +94,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
   useEffect(() => { if (!app.shipId) chart?.mark(app.ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, app.ais, app.shipId, aisAt]);
   useEffect(() => chart?.setAis(app.ais), [chart, app.ais]);
+  useEffect(() => chart?.loadWakes(), [chart, ships]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
   useEffect(() => {

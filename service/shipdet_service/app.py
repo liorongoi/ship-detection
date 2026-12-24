@@ -451,6 +451,10 @@ def create_app(
     def set_fixed(ship_id: str, change: FixedChange) -> Ship:
         return ships.set_fixed(ship_id, change.fixed)
 
+    @app.get("/api/wakes", response_model=None, responses=problems)
+    def wakes() -> dict[str, Any]:
+        return ships.wakes()
+
     @app.get("/api/fixed-objects", responses=problems)
     def fixed_objects() -> dict[str, Any]:
         """Platforms, turbines and what the operator added, as GeoJSON points."""
