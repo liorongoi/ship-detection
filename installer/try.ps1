@@ -4,13 +4,16 @@ $ErrorActionPreference = "Stop"
 
 $setup = Get-ChildItem "$Folder\ship-finder-*.exe" | Select-Object -First 1
 # People have names with letters outside English, and folders with spaces.
-$place = "$env:TEMP\Ünal אבג\Ship Finder"
+$place = "$env:USERPROFILE\Ünal אבג\Ship Finder"
 $done = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$place`"", "/LOG=$Folder\install.log" -Wait -PassThru
 if ($done.ExitCode) { Get-Content "$Folder\install.log" -Tail 30; throw "Installing ended with code $($done.ExitCode)" }
 
 foreach ($program in "python.exe", "pythonw.exe") {
-    New-NetFirewallRule -DisplayName "Ship Finder offline $program" -Direction Outbound -Program "$place\python\$program" -Action Block -RemoteAddress Internet | Out-Null
+    New-NetFirewallRule -DisplayName "Ship Finder offline $program" -Direction Outbound -Program "$place\python\$program" -Action Block | Out-Null
 }
+# Windows does not apply these rules to calls within the computer, which the app needs.
+$reached = & "$place\python\python.exe" -I -c "import socket; print(socket.socket().connect_ex(('1.1.1.1', 443)))"
+if ($reached -eq "0") { throw "The app can still reach the internet, so this would prove nothing" }
 python "$PSScriptRoot\try.py" $place
 if ($LASTEXITCODE) { throw "The installed app did not pass" }
 

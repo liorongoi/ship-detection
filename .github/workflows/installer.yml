@@ -34,7 +34,7 @@ jobs:
       - run: pip install -e . uv
       - name: Keep the models and the area package between runs
         id: data
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v6
         with:
           path: data
           key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/shipdet_worker/descriptions.py') }}
@@ -43,6 +43,13 @@ jobs:
           python tools/get_models.py data/models
           if ($LASTEXITCODE) { exit 1 }
           python tools/make_area.py data/area
+          if ($LASTEXITCODE) { exit 1 }
+      # Kept at once, so that a failure below does not mean fetching all of it again.
+      - if: steps.data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: data
+          key: ${{ steps.data.outputs.cache-primary-key }}
       - name: Build
         shell: pwsh
         run: |
