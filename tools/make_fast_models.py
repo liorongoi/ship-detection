@@ -1,7 +1,8 @@
 """Makes the OpenVINO files that speed up detection on a processor.
 
 Run it once when making a model package, then copy the printed checksums to
-`worker/shipdet_worker/detectors.py`.
+`worker/shipdet_worker/detectors.py`. Making them again gives the same checksums only with
+the same versions; the present ones came from PyTorch 2.16.0 and OpenVINO 2026.5.1.
 """
 
 from __future__ import annotations
