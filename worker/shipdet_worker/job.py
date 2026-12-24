@@ -20,7 +20,7 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -39,6 +39,7 @@ from .land import LandMap
 from .priority import lower_priority
 from .products import Product, ProductError, recognise
 from .scenes import Scene, open_scene
+from .sea import sea_flags
 from .surf import SEEN_ABOVE, looks_like_wave
 from .tiling import Tile, merge_duplicates, plan_tiles
 
@@ -259,6 +260,7 @@ def run_job(
             ships = _keep_inside(found, order)
             result = _result(ships, clouds, progress, len(tiles), _ran_on(detector, choice))
             _mark_waves(scene, order, result["ships"])
+            _warn(scene, product, result["ships"])
             if not _describe(scene, product, order, choice.device, result["ships"], say, paused):
                 return False
             write_whole(folder / RESULT, json.dumps(result))
@@ -326,6 +328,19 @@ def _mark_waves(scene: Scene, order: Order, ships: list[dict]) -> None:
     land.close()
 
 
+def _warn(scene: Scene, product: Product, ships: list[dict]) -> None:
+    """Flags ships in glint, dust or radar interference (FLT-3)."""
+    ascending = product.orbit_direction and product.orbit_direction == "ASCENDING"
+    for ship in _in_file_order(ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE):
+        if flags := sea_flags(scene, ship["column"], ship["row"], ascending):
+            ship["flags"] = ship.get("flags", []) + flags
+
+
+def _in_file_order(ships: Iterable[dict]) -> list[dict]:
+    """Neighbours together, so that each piece of the file is unpacked only once."""
+    return sorted(ships, key=lambda s: (s["row"] // FILE_BLOCK, s["column"] // FILE_BLOCK))
+
+
 def _describe(
     scene: Scene,
     product: Product,
@@ -338,9 +353,7 @@ def _describe(
     """Adds length, course and movement to the ships. False if it was paused before the end."""
     if not available(product.satellite, Path(order.models)):
         return True
-    worth = [ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE]
-    # Neighbours together: each piece of the file is then unpacked only once.
-    worth.sort(key=lambda ship: (ship["row"] // FILE_BLOCK, ship["column"] // FILE_BLOCK))
+    worth = _in_file_order(ship for ship in ships if ship["score"] >= DESCRIBED_ABOVE)
     places = [(ship["column"], ship["row"]) for ship in worth]
     done = 0
     for records in describe_ships(scene, product, Path(order.models), device, places):

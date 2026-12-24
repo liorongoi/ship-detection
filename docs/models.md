@@ -141,3 +141,19 @@ disagreed. Where the measurement is unclear like this one, the network decides; 
 High things seem to move as well, because the satellite sees them from another angle a moment later.
 Small clouds near 1.5 km all measured 20 to 34 knots along the track of the satellite. A detection that
 does the same is marked `high_object`.
+
+## Shore waves
+
+Sentinel-2 images of the coast of Israel on 12 December 2026, with surf along about 100 km of
+beach, and on 20 December 2026, with a calm sea, were searched with the published model. No
+breaking wave was reported as a ship, even with a cut-off of 0.2. The same is true of the
+Sentinel-1 image of 15 December 2026; there, two breakwaters scored 0.36 and 0.37. The filter in
+`surf.py` is therefore a second line of defence. It took out those two breakwaters. Its limits
+are proposed, and need labelled surf that does fool the model.
+
+## Dust and sun glint
+
+The limits in `sea.py` come from Sentinel-2 Level-1C images: dust over the southern Red Sea on
+24 June, 16 July and 29 July 2026, and glint over the Arabian Sea on 2 June, 15 July and
+14 August 2026. No image with radar interference was found, so that warning is only tested with
+made-up stripes.

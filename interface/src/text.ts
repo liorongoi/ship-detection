@@ -24,7 +24,7 @@ export const REMOVED: Record<string, string> = {
   land: 'It lies on land', shore_wave: 'It looks like a breaking wave', cloud: 'Clouds cover this place', score: 'Its score is below your lowest score', fixed_object: 'A platform or other fixed object is here',
 };
 export const FLAG: Record<string, string> = {
-  near_cloud: 'clouds nearby', high_object: 'may be a small cloud or an aircraft',
+  near_cloud: 'clouds nearby', glint: 'in sun glint', dust: 'in dust or haze', interference: 'on a stripe of radar interference', high_object: 'may be a small cloud or an aircraft',
   near_shore: 'less than 1 km from shore', no_coastline: 'no coastline data here',
   no_earlier_image: 'no earlier image, may be a platform', incomplete: 'from a stopped job',
 };

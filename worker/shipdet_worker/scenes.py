@@ -128,6 +128,10 @@ class OpticalScene(Scene):
     order: tuple[str, ...]
     finest: str
 
+    def reflectance(self, tile: Tile) -> Pixels:
+        """Red, near and short-wave infrared, times 10 000. Zero where there is no data."""
+        raise NotImplementedError
+
     def __init__(self, product: Product) -> None:
         super().__init__()
         self.satellite = product.satellite
@@ -168,6 +172,9 @@ class Sentinel2Scene(OpticalScene):
             pixels[(pixels == 0) & valid] = 1
         return pixels.astype(np.float32)
 
+    def reflectance(self, tile: Tile) -> Pixels:
+        return self.read(tile)[[0, 6, 7]]
+
 
 class LandsatScene(OpticalScene):
     """The panchromatic band has 15 m pixels and the others 30 m."""
@@ -204,6 +211,11 @@ class LandsatScene(OpticalScene):
 
     def read(self, tile: Tile) -> Pixels:
         return self.raw(tile).astype(np.float32)
+
+    def reflectance(self, tile: Tile) -> Pixels:
+        """The height of the sun is not used: these numbers only tell haze and glint from sea."""
+        pixels = self.read(tile)[[2, 3, 4]]
+        return np.where(pixels > 0, np.maximum(pixels * 0.2 - 1000, 1), 0) / 0.8
 
 
 def utm_zone(lon: float, lat: float) -> CRS:
