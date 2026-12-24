@@ -53,6 +53,10 @@ export class Chart {
   private picture = '';
   private photos: string[] = [];
   private from: maplibregl.LngLat | null = null;
+  private area: Polygon | null = null;
+  private corners: [number, number][] = []; // of an area that is being drawn, one click each
+  private ending = false; // the double click that ends an area must not zoom the map
+  private held = -1; // the corner of the area that is being moved
 
   constructor(host: HTMLElement, theme: 'light' | 'dark', heard: Heard) {
     const c = COLOURS[theme];
@@ -128,6 +132,7 @@ export class Chart {
           { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true } },
           { id: 'chosen', type: 'symbol', source: 'chosen', layout: { 'icon-image': 'chosen', 'icon-allow-overlap': true } },
           { id: 'drawn-area', type: 'fill', source: 'drawing', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f4c59d', 'fill-opacity': 0.12 } },
+          { id: 'drawn-corner', type: 'circle', source: 'drawing', filter: ['!', ['has', 'label']], paint: { 'circle-color': '#ffffff', 'circle-radius': 4.5, 'circle-stroke-color': '#f08a3c', 'circle-stroke-width': 2 } },
           { id: 'drawn-line', type: 'line', source: 'drawing', paint: { 'line-color': '#f08a3c', 'line-width': 2.5 } },
           { id: 'drawn-label', type: 'symbol', source: 'drawing', filter: ['has', 'label'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 15, 'text-offset': [0, -0.9], 'text-allow-overlap': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 2 } },
         ],
@@ -165,13 +170,17 @@ export class Chart {
     map.on('move', () => measure(map.getCenter()));
     map.once('load', () => measure(map.getCenter()));
     map.on('mousedown', (event) => {
+      this.ending = this.tool !== 'move';
       if (this.tool === 'move' || event.originalEvent.button !== 0) return;
       event.preventDefault(); // the map stays where it is while drawing
+      this.held = this.tool === 'area' && !this.corners.length ? this.cornerAt(event.point) : -1;
       this.from = event.lngLat;
     });
     map.on('mousemove', (event) => {
       measure(event.lngLat);
-      if (this.from) this.draw(this.from, event.lngLat);
+      if (this.held >= 0) this.showDrawn(this.moved(event.lngLat));
+      else if (this.corners.length) this.showCorners(event.lngLat);
+      else if (this.from) this.draw(this.from, event.lngLat);
       else if (this.tool === 'move') {
         const over = this.hit(event.point);
         map.getCanvas().style.cursor = over ? 'pointer' : '';
@@ -183,9 +192,15 @@ export class Chart {
       if (!from) return;
       const start = map.project(from);
       const small = Math.hypot(start.x - event.point.x, start.y - event.point.y) < 6;
-      if (this.tool === 'area' && !small) heard.area(box(from, event.lngLat));
+      if (this.held >= 0) {
+        const area = this.moved(event.lngLat);
+        this.held = -1;
+        heard.area(area);
+      } else if (this.tool === 'area' && !small && !this.corners.length) heard.area(box(from, event.lngLat));
+      else if (this.tool === 'area') this.addCorner(event, heard);
       if (this.tool === 'ship' && !small) heard.line({ stern: [from.lng, from.lat], bow: [event.lngLat.lng, event.lngLat.lat] });
     });
+    map.on('dblclick', (event) => { if (this.ending) event.preventDefault(); });
     map.on('click', (event) => {
       if (this.tool !== 'move') return;
       const over = this.hit(event.point);
@@ -202,6 +217,41 @@ export class Chart {
         if (image) heard.image(image.properties.id);
       }
     });
+  }
+
+  /** The corner of the finished area under the pointer, or -1. */
+  private cornerAt(at: maplibregl.Point): number {
+    const ring = this.area?.coordinates[0]!.slice(1) ?? [];
+    return ring.findIndex((c) => near(this.map.project(c), at));
+  }
+
+  private moved(to: maplibregl.LngLat): Polygon {
+    const ring = this.area!.coordinates[0]!.slice(1);
+    ring[this.held] = [to.lng, to.lat];
+    return closed(ring);
+  }
+
+  /** Clicks set corners. A double click, or a click on the first corner, ends the area. */
+  private addCorner(event: maplibregl.MapMouseEvent, heard: Heard) {
+    const { corners } = this;
+    const [first, last] = [corners[0], corners.at(-1)];
+    const again = last && near(this.map.project(last), event.point);
+    if (corners.length > 2 && (again || near(this.map.project(first!), event.point))) {
+      this.corners = [];
+      heard.area(closed(corners));
+    } else if (!again) {
+      corners.push([event.lngLat.lng, event.lngLat.lat]);
+      this.showCorners(event.lngLat);
+    }
+  }
+
+  private showCorners(to: maplibregl.LngLat) {
+    const line = [...this.corners, [to.lng, to.lat]];
+    this.showDrawn({ type: 'LineString', coordinates: line });
+  }
+
+  private showDrawn(geometry: GeoJSON.Geometry) {
+    this.source('drawing').setData({ type: 'Feature', properties: {}, geometry });
   }
 
   private hit(at: maplibregl.Point) {
@@ -221,6 +271,8 @@ export class Chart {
 
   setTool(tool: Tool, area: Polygon | null) {
     this.tool = tool;
+    this.area = area;
+    this.corners = [];
     this.when(() => {
       this.map.getCanvas().style.cursor = tool === 'move' ? '' : 'crosshair';
       this.source('drawing').setData(area ? { type: 'Feature', properties: {}, geometry: area } : EMPTY);
@@ -395,6 +447,9 @@ const STATE_COLOUR: Record<Image['state'], string> = {
 const DEEPEST = { satellite: 14, streets: 19, seamarks: 18 };
 
 const bounds = (image: Image) => around((image.footprint as unknown as Polygon).coordinates[0]!);
+
+const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) < 9;
+const closed = (ring: [number, number][]): Polygon => ({ type: 'Polygon', coordinates: [[...ring, ring[0]!]] });
 
 function around(ring: [number, number][]): [number, number, number, number] {
   const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];

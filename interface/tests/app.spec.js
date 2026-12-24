@@ -94,6 +94,36 @@ test('ticked images start together, inside the drawn area', async ({ page }) => 
   expect(asked.area.coordinates[0]).toHaveLength(5);
 });
 
+test('an area is drawn corner by corner, and a corner is moved', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const box = await page.locator('canvas').boundingBox();
+  await page.click('text=Draw area');
+  await page.waitForTimeout(500);
+  const at = (x, y) => page.mouse.click(box.x + x, box.y + y, { delay: 30 });
+  await at(300, 200); await at(420, 210); await at(400, 330);
+  await page.mouse.dblclick(box.x + 310, box.y + 320);
+  await expect(page.locator('text=Only inside the drawn area')).toBeVisible();
+  const asked = async () => {
+    const count = service.asked.length;
+    await page.locator('.item input:enabled').first().check();
+    await page.click('text=Find ships in 1 image');
+    await expect.poll(() => service.asked.length).toBe(count + 1);
+    return JSON.parse(service.asked.at(-1).replace('POST jobs ', '')).area.coordinates[0];
+  };
+  const first = await asked();
+  expect(first).toHaveLength(5);
+  await page.click('text=Draw area');
+  await page.mouse.move(box.x + 420, box.y + 210);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 460, box.y + 180, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator('button:text-is("Move")')).toHaveAttribute('aria-pressed', 'true');
+  const second = await asked();
+  expect(second).toHaveLength(5);
+  expect(Math.max(...second.map((p) => p[0]))).toBeGreaterThan(Math.max(...first.map((p) => p[0])));
+});
+
 test('job buttons ask for the right step, and only when they apply', async ({ page }) => {
   await page.goto(service.address);
   const row = (state) => page.locator('.item').nth({ running: 0, queued: 3 }[state]);

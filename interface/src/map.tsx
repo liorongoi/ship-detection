@@ -24,7 +24,7 @@ const LAYER_NAME: Record<LayerName, string> = {
   picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', ais: 'AIS', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
-  area: 'Drag across the map to draw the area.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
+  area: 'Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
 };
 
 export function MapScreen({ dark }: { dark: boolean }) {
