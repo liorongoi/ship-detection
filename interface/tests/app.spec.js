@@ -27,8 +27,8 @@ for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
     await expect(page.locator('.item').first()).toBeVisible();
-    // Lists count their rows again a moment after the space changed.
-    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
+    // Lists count their rows again a moment after the space changed. One 4K drawing can keep the page busy for seconds.
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
 
     await fits('home');
     await go(page, 'Map');
