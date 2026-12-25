@@ -3,8 +3,14 @@
 The model runs in a separate program, llama.cpp, that listens on 127.0.0.1 only. It starts with
 the first question and ends after some quiet minutes, so that the card is free for detection.
 
-The model may be wrong, so it is not trusted with facts. It must look everything up (facts.py),
-and an answer with a number that is not in what it looked up is never shown.
+The model may be wrong, so it is not trusted with facts:
+
+1. It has to look everything up (facts.py), and to let the app do its sums (`_calculate`).
+2. It may not make up a limit, such as a length for "big ships" (`_invented`). It has to ask.
+3. An answer with a number or a name that is not in what it looked up is refused.
+4. It then checks its answer in a second reading, without its own first thoughts (`CHECK`).
+
+What fails goes back to it. If it fails again, the operator reads that there is no sure answer.
 """
 
 from __future__ import annotations
@@ -22,8 +28,10 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import psutil
 from shipdet_contracts.api import ChatAnswer, ChatLookup, ChatQuestion, ChatShip
@@ -34,9 +42,22 @@ from .processes import QUIET
 
 log = logging.getLogger("shipdet.chat")
 
+
+@dataclass(frozen=True)
+class Model:
+    """A language model that llama.cpp can run, and how it works best."""
+
+    file: str
+    sha256: str
+    arguments: tuple[str, ...] = ()
+    request: dict[str, Any] = field(default_factory=lambda: {"temperature": 0})
+
+
 # Gemma 4 12B by Google, Apache License 2.0, in the form with 4 bits for each weight.
-MODEL = "gemma-4-12b-it-qat-q4_0.gguf"
-MODEL_SHA256 = "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b"
+MODEL = Model(
+    "gemma-4-12b-it-qat-q4_0.gguf",
+    "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+)
 PROGRAM = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 
 CONTEXT = 32_768  # words and parts of words that it can keep in mind
@@ -45,22 +66,36 @@ QUIET_SECONDS = 600
 START_SECONDS = 300
 ANSWER_SECONDS = 300
 ON_PROCESSOR_SECONDS = 1800
-MOST_ROUNDS = 6
+MOST_ROUNDS = 9
+MOST_REFUSALS = 2  # so often an answer may go back
+MOST_THOUGHTS = 1500  # words of thinking before each step
 MOST_WORDS = 700
 KEPT_TURNS = 8
 MOST_SHIPS = 6
 
 RULES = """\
-You answer questions of the operator of Ship Finder, an app that finds ships in satellite images.
+You answer questions of the operator of Ship Finder, an app that finds ships in satellite images. \
+The operator relies on your answers. A wrong answer does harm. Saying that something is not known, \
+or asking what was meant, does none.
 
 Facts come only from the lookups. For every question:
-1. Look up what you need. Use the counts and totals as they are given. Never add, subtract, \
-estimate or guess, and never use what you know about the world, about sea areas or about ships.
-2. Answer only what was asked, in one to four short sentences, or a short list with one item per \
-line that starts with "- ". Write all numbers as digits. Do not use tables, headings or bold.
-3. If the lookups do not hold the answer, say that the app's records do not hold it, and stop. \
-Do not say what might be the case.
-4. If a note of a lookup changes what the answer means, such as ships that are not reviewed yet, \
+1. Work out what is asked: which ships or images, with which conditions, and what about them.
+2. If the question can mean different things that have different answers, use ask_operator before \
+anything else. This is so for "big", "fast", "recent" or "near" without a number, for a place or \
+port without coordinates, and for "that one" if nothing before says which. Never choose a limit \
+yourself. Do not ask if the meaning is clear, or if one answer can cover each meaning.
+3. Look up what you need, in several steps if needed. Give a lookup every condition of the \
+question, and no other. If a lookup is refused, read why.
+4. Use counts and totals as they are given. For a difference, sum, share or ratio use calculate. \
+Never do sums yourself, estimate or guess, and never use what you know about the world, about sea \
+areas or about ships.
+5. Answer exactly what was asked, first the answer itself, in one to four short sentences, or in a \
+short list with one item per line that starts with "- ". Write all numbers as digits. Do not use \
+tables, headings or bold.
+6. If the lookups do not hold the answer, say that the app's records do not hold it, and stop. Do \
+not say what might be the case. If the question takes something for granted that the records \
+contradict, say so.
+7. If a note of a lookup changes what the answer means, such as ships that are not reviewed yet, \
 say so in a few words.
 
 "Ships" are detections: neither declined nor removed by a filter. Speeds and lengths are \
@@ -72,14 +107,98 @@ times: use area_insights if there is one, and not the guide. \
 say in the answer which ships were counted, such as "Of the 12 moving ships, 3 are tankers". \
 "The first image" is the earliest one, and "the last" is the newest. When an answer is about \
 single images, give the date of each.
-Name a ship by its length, motion and place, not by its \
-code."""
+Name a ship by its length, motion and place, not by its code."""
+
+CHECK = """\
+You check an answer before the operator of Ship Finder, an app that finds ships in satellite \
+images, relies on it. You get the conversation, everything that was looked up in the app's \
+records, and the answer. The numbers were already compared; look at the meaning. Use nothing else \
+that you know. Find out:
+- What does the question ask, with each of its conditions? "Them" or "those" are the ships of the \
+answer before.
+- Do the choices of the lookups fit these conditions, with none missing, none too many and none \
+made up?
+- Does each sentence of the answer say what the lookups say, about the same ships or images?
+- Does the answer reply to the question that was asked?
+Saying that the records do not hold something is right if no lookup shows it. Remarks from the \
+notes, such as ships that are not reviewed yet, are right too. Times are UTC. Do not object to \
+style, or to an answer that is short.
+
+Then give the verdict:
+- "right"
+- "unclear": the question can mean different things, and the answer chose one of them silently
+- "wrong": anything else that would mislead the operator
+In "why", say in one sentence what is wrong and what to do instead."""
+
+VERDICT = {
+    "type": "object",
+    "properties": {
+        "asked": {"type": "string", "maxLength": 400},
+        "why": {"type": "string", "maxLength": 400},
+        "verdict": {"enum": ["right", "unclear", "wrong"]},
+    },
+    "required": ["asked", "why", "verdict"],
+    "additionalProperties": False,
+}
 
 AGAIN = """\
-These numbers in your answer are not in the lookups: {numbers}. Look them up, or answer without \
-them. Write only the answer for the operator."""
+Your answer was not shown to the operator. {why} Look up what is missing, ask the operator, or \
+say what is not known. Then write only the answer for the operator, without a word about this."""
 
-WITHHELD = "I could not answer this from the app's records without guessing."
+WITHHELD = (
+    "I am not sure of my answer to this, so I do not give one. Ask in other words, or look at the "
+    "ships and images themselves."
+)
+
+# Besides the lookups of facts.py.
+OWN = [
+    {
+        "type": "function",
+        "function": {
+            "name": "ask_operator",
+            "description": "Asks the operator what was meant, if the question can mean different "
+            "things or misses something, such as which image, place, length or time.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "description": "One short question"},
+                    "options": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "maxItems": 4,
+                        "description": "Short answers to choose from, if they are known. Only "
+                        "numbers and names that were looked up",
+                    },
+                },
+                "required": ["question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate",
+            "description": "Works out a result from two numbers of the lookups. difference: a - b. "
+            "sum: a + b. percent: a as a share of b. ratio: a / b.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "what": {"enum": ["difference", "sum", "percent", "ratio"]},
+                    "a": {"type": "number"},
+                    "b": {"type": "number"},
+                },
+                "required": ["what", "a", "b"],
+            },
+        },
+    },
+]
+# Choices with a number that only the operator or the records can give.
+LIMITS = (
+    "min_length_m", "max_length_m", "min_speed_kn", "max_speed_kn", "within_km", "near_lon",
+    "near_lat",
+)  # fmt: skip
+# To metres, kilometres and knots: from km, m, nautical miles, feet, km/h and m/s, and back.
+UNITS = (1, 1000, 0.001, 1.852, 1852, 0.3048, 1 / 1.852, 3.6 / 1.852)
 
 
 class Stopped(Exception):
@@ -94,12 +213,12 @@ class Assistant:
         facts: Facts,
         changed: Callable[[], None] = lambda: None,
         on_processor: bool = False,
-        checksum: str = MODEL_SHA256,
+        model: Model = MODEL,
     ) -> None:
         """`on_processor` is for tests: it works without a graphics card, but takes minutes."""
         self.folder, self.facts = folder, facts
         self._log, self._changed = library / "chat.log", changed
-        self._on_processor, self._checksum = on_processor, checksum
+        self._on_processor, self._model = on_processor, model
         self.state = "none"
         self._checked = False
         self._asking = threading.Lock()  # one question at a time
@@ -118,7 +237,7 @@ class Assistant:
 
     def start(self) -> None:
         """Finds out whether it can be used, without holding up the start of the app."""
-        if self.folder and self._program.is_file() and (self.folder / MODEL).is_file():
+        if self.folder and self._program.is_file() and (self.folder / self._model.file).is_file():
             threading.Thread(target=self._look_for_card, name="chat", daemon=True).start()
 
     def _look_for_card(self) -> None:
@@ -174,7 +293,7 @@ class Assistant:
             return
         self._end()
         if not self._checked:
-            if _sha256(self.folder / MODEL) != self._checksum:
+            if _sha256(self.folder / self._model.file) != self._model.sha256:
                 raise JobProblem(
                     "The language model is damaged or not the approved one. Copy its file again, "
                     "and open the installer once more."
@@ -186,10 +305,10 @@ class Assistant:
         key = secrets.token_urlsafe(32)
         command = [
             sys.executable, "-I", "-m", "shipdet_service.leash", self._program,
-            "--model", self.folder / MODEL, "--host", "127.0.0.1", "--port", str(port),
+            "--model", self.folder / self._model.file, "--host", "127.0.0.1", "--port", str(port),
             "--ctx-size", str(CONTEXT), "--parallel", "1", "--cache-ram", "0", "--jinja",
-            "--reasoning", "off", "--fit-target", str(LEFT_FOR_DETECTION_MIB),
-            "--offline", "--no-ui", "--no-slots",
+            "--reasoning-budget", str(MOST_THOUGHTS), "--fit-target", str(LEFT_FOR_DETECTION_MIB),
+            "--offline", "--no-ui", "--no-slots", *self._model.arguments,
         ]  # fmt: skip
         with self._lock:
             if self._closing:
@@ -286,29 +405,59 @@ class Assistant:
             {"role": "user", "content": f"({asked})\n{question.text}"},
         ]
         # Numbers that may be in the answer. Earlier answers passed the same check.
-        known = [asked, question.text, *(turn["content"] for turn in before)]
+        known = [question.text, *(turn["content"] for turn in before)]
         lookups: list[ChatLookup] = []
+        results: list[dict] = []
         ships: dict[str, ChatShip] = {}
-        corrected = False
+        refusals = 0
         for round_ in range(MOST_ROUNDS):
             tell("thinking")
             last = round_ == MOST_ROUNDS - 1
-            said = self._generate(messages, "none" if last else "auto" if lookups else "required",
-                                  stopped)  # fmt: skip
+            said = self._generate(
+                messages,
+                stopped,
+                tools=self.facts.described() + OWN,
+                tool_choice="none" if last else "auto" if lookups else "required",
+            )
             calls = said.get("tool_calls") or []
             if calls and not last:
                 tell("looking")
+                kept = {k: said[k] for k in ("reasoning_content",) if said.get(k)}
                 messages.append(
                     {"role": "assistant", "content": said.get("content") or "", "tool_calls": calls}
+                    | kept
                 )
                 for call in calls:
-                    found = self._look_up(call["function"], lookups, ships)
-                    known.append(found)
-                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": found})
+                    choices = _choices(call["function"])
+                    if call["function"]["name"] == "ask_operator" and choices:
+                        text = _tidy(str(choices.get("question") or ""))
+                        options = _options(choices.get("options"))
+                        if text and not unknown_numbers("\n".join([text, *options]), known):
+                            return ChatAnswer(
+                                text=text, basis="question", options=options, lookups=lookups,
+                                ships=[],
+                            )  # fmt: skip
+                        found = {"error": "Ask without numbers or names that were not looked up."}
+                    else:
+                        found = self._look_up(
+                            call["function"]["name"], choices, known, lookups, ships
+                        )
+                    results.append(
+                        {"lookup": call["function"]["name"], "choices": choices, "result": found}
+                    )
+                    words = json.dumps(found, ensure_ascii=False, separators=(",", ":"))
+                    known.append(words)
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": words})
                 continue
             text = _tidy(said.get("content") or "")
-            wrong = unknown_numbers(text, known)
-            if text and not wrong:
+            if not text:
+                why = "It was empty."
+            elif wrong := unknown_numbers(text, [asked, *known]):
+                why = f"These numbers in it are not in the lookups: {', '.join(wrong)}."
+            else:
+                tell("checking")
+                why = self._objection(before, f"({asked})\n{question.text}", results, text, stopped)
+            if not why:
                 real = any(one.name != "not_in_data" for one in lookups)
                 return ChatAnswer(
                     text=text,
@@ -316,43 +465,91 @@ class Assistant:
                     lookups=lookups,
                     ships=list(ships.values())[:MOST_SHIPS],
                 )
-            if corrected:
+            log.info("an answer was refused: %s", why)
+            refusals += 1
+            if refusals > MOST_REFUSALS or last:
                 break
-            corrected = True
             messages.append({"role": "assistant", "content": text or "-"})
-            messages.append({"role": "user", "content": AGAIN.format(numbers=", ".join(wrong))})
+            messages.append({"role": "user", "content": AGAIN.format(why=why)})
         return ChatAnswer(text=WITHHELD, basis="withheld", lookups=lookups, ships=[])
 
-    def _look_up(self, call: dict, lookups: list[ChatLookup], ships: dict[str, ChatShip]) -> str:
-        """The result as the model reads it."""
+    def _objection(
+        self,
+        before: list[dict],
+        question: str,
+        results: list[dict],
+        answer: str,
+        stopped: threading.Event,
+    ) -> str | None:
+        """What a second reading finds wrong with an answer, or nothing."""
+        case = {
+            "conversation_before": before,
+            "question": question,
+            "looked_up": results,
+            "answer": answer,
+        }
+        said = self._generate(
+            [
+                {"role": "system", "content": CHECK},
+                {"role": "user", "content": json.dumps(case, ensure_ascii=False)},
+            ],
+            stopped,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": "verdict", "schema": VERDICT},
+            },
+        )
         try:
-            choices = json.loads(call.get("arguments") or "{}")
-            if not isinstance(choices, dict):
-                raise ValueError
-            answer, shown = self.facts.look_up(call["name"], choices)
+            found = json.loads(said.get("content") or "")
+            if found["verdict"] == "right":
+                return None
+            advice = "Use ask_operator. " if found["verdict"] == "unclear" else ""
+            return f"A check found a fault. {found['why']} {advice}".strip()
+        except (ValueError, KeyError, TypeError):
+            return "The check of it did not end. Make it shorter and plainer."
+
+    def _look_up(
+        self,
+        name: str,
+        choices: dict | None,
+        known: list[str],
+        lookups: list[ChatLookup],
+        ships: dict[str, ChatShip],
+    ) -> dict:
+        """The result as the model reads it."""
+        if choices is None:
+            return {"error": "The choices are not a JSON object."}
+        try:
+            if name == "calculate":
+                answer = _calculate(choices, known)
+                lookups.append(ChatLookup(name=name, choices=choices, found=None))
+                return answer
+            if made_up := _invented(choices, known):
+                raise NoSuchLookup(
+                    f"Neither the operator nor a lookup gave this limit: {', '.join(made_up)}. "
+                    "Leave it out if the question does not need it. Otherwise use ask_operator."
+                )
+            answer, shown = self.facts.look_up(name, choices)
         except NoSuchLookup as error:
-            return json.dumps({"error": str(error)})
-        except ValueError:
-            return json.dumps({"error": "The choices are not a JSON object."})
+            return {"error": str(error)}
         found = next(
             (answer[k] for k in ("ships_that_fit", "images_that_fit") if k in answer), None
         )
-        if call["name"] == "count_ships":
+        if name == "count_ships":
             found = answer["ships"]
-        lookups.append(ChatLookup(name=call["name"], choices=shown, found=found))
+        lookups.append(ChatLookup(name=name, choices=shown, found=found))
         codes = [one["ship"] for one in answer.get("shown", [answer]) if "ship" in one]
         for ship_id, image_id in self.facts.whole(codes):
             ships[ship_id] = ChatShip(id=ship_id, image_id=image_id)
-        return json.dumps(answer, ensure_ascii=False, separators=(",", ":"))
+        return answer
 
-    def _generate(self, messages: list[dict], lookups: str, stopped: threading.Event) -> dict:
+    def _generate(self, messages: list[dict], stopped: threading.Event, **more: Any) -> dict:
         request = {
             "messages": messages,
-            "tools": self.facts.described(),
-            "tool_choice": lookups,
-            "temperature": 0,
-            "max_tokens": MOST_WORDS,
+            "max_tokens": MOST_THOUGHTS + MOST_WORDS,
             "cache_prompt": True,
+            **self._model.request,
+            **more,
         }
         seconds = ON_PROCESSOR_SECONDS if self._on_processor else ANSWER_SECONDS
         line = http.client.HTTPConnection("127.0.0.1", self._port, timeout=seconds)
@@ -419,6 +616,58 @@ def _ports_of(leash: int) -> set[int]:
         return set()
 
 
+# ---- what the model asks for ----
+
+
+def _choices(call: dict) -> dict | None:
+    try:
+        choices = json.loads(call.get("arguments") or "{}")
+    except ValueError:
+        return None
+    return choices if isinstance(choices, dict) else None
+
+
+def _options(given: Any) -> list[str]:
+    words = [_tidy(str(one))[:80] for one in given] if isinstance(given, list) else []
+    return list(dict.fromkeys(word for word in words if word))[:4]
+
+
+def _invented(choices: dict, known: Sequence[str]) -> list[str]:
+    """The limits in a lookup that neither the operator nor an earlier lookup gave."""
+    said = {value for text in known for _, value, _ in numbers_in(text)}
+    in_words = any(IN_WORDS.search(text) for text in known)  # such as "two hundred metres"
+    wrong = []
+    for name in LIMITS:
+        value = choices.get(name)
+        if not isinstance(value, int | float) or value == 0 or in_words:
+            continue
+        # West and south are negative here, but may be written as 25 S.
+        near = (abs(abs(value) - one * unit) <= 0.01 * abs(value) for one in said for unit in UNITS)
+        if not any(near):
+            wrong.append(f"{name} {value}")
+    return wrong
+
+
+def _calculate(choices: dict, known: Sequence[str]) -> dict:
+    """A sum that the model must not do itself, with numbers that it must not make up."""
+    a, b = choices.get("a"), choices.get("b")
+    if not all(isinstance(n, int | float) and not isinstance(n, bool) for n in (a, b)):
+        raise NoSuchLookup("Give a and b as numbers.")
+    if choices.get("what") in ("percent", "ratio") and b == 0:
+        raise NoSuchLookup("b is 0, so there is no share or ratio.")
+    if wrong := unknown_numbers(f"{a:.6g} and {b:.6g}", known):
+        raise NoSuchLookup(f"Look these numbers up first: {', '.join(wrong)}.")
+    results = {
+        "difference": lambda: {"difference": round(a - b, 2), "size": round(abs(a - b), 2)},
+        "sum": lambda: {"sum": round(a + b, 2)},
+        "percent": lambda: {"percent": round(100 * a / b, 1)},
+        "ratio": lambda: {"ratio": round(a / b, 2)},
+    }
+    if choices.get("what") not in results:
+        raise NoSuchLookup(f"what is one of: {', '.join(results)}.")
+    return results[choices["what"]]()
+
+
 # ---- the check of an answer ----
 
 HEBREW = re.compile("[\u05d0-\u05ea]")
@@ -426,6 +675,11 @@ HEBREW = re.compile("[\u05d0-\u05ea]")
 # Not a number in a name, such as S1 or T39PVS, but one with its unit, such as 183m.
 NUMBER = re.compile(
     r"(?<![A-Za-z_\d.])\d+(?:,\d{3})*(?:\.\d+)?(?=(?:m|km|kn|knots|nm)?(?![A-Za-z_\d]))"
+)
+IN_WORDS = re.compile(
+    r"\b(?:hundred|thousand|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b"
+    r"|מאה|מאתיים|מאות|אלף|עשרה?\b|עשרים|שלושים|ארבעים|חמישים|שישים|שבעים|שמונים|תשעים",
+    re.IGNORECASE,
 )
 IN_NAME = re.compile(r"\S*[A-Za-z]\w*_\w+\S*")  # an image name
 ITEM = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # the number of an item in a list

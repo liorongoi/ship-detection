@@ -242,17 +242,22 @@ def test_numbers_that_nobody_looked_up_are_found(answer, wrong):
 
 
 class Scripted(Assistant):
-    """Says what a test tells it to, in place of the language model."""
+    """Says what a test tells it to, in place of the language model. `finds` is for its check."""
 
-    def __init__(self, facts, folder, *said):
+    def __init__(self, facts, folder, *said, finds=()):
         super().__init__(folder, folder, facts)
         self.state, self.said, self.heard = "ready", list(said), []
+        self.finds, self.checked = list(finds), []
 
     def _wake(self, stopped):
         pass
 
-    def _generate(self, messages, lookups, stopped):
-        self.heard.append((lookups, json.loads(json.dumps(messages))))
+    def _generate(self, messages, stopped, tool_choice=None, **more):
+        if "response_format" in more:
+            self.checked.append(json.loads(messages[-1]["content"]))
+            verdict = self.finds.pop(0) if self.finds else {"verdict": "right", "why": ""}
+            return {"content": json.dumps(verdict)}
+        self.heard.append((tool_choice, json.loads(json.dumps(messages))))
         said = self.said.pop(0)
         return said if isinstance(said, dict) else {"content": said}
 
@@ -280,7 +285,7 @@ def test_an_invented_number_is_corrected_or_not_shown(facts, tmp_path):
     corrected = Scripted(facts, tmp_path, look("count_ships"), "There are 99.", "There are 6.")
     assert ask(corrected).text == "There are 6."
     assert "99" in corrected.heard[-1][1][-1]["content"]
-    stubborn = Scripted(facts, tmp_path, look("count_ships"), "There are 99.", "Still 99.")
+    stubborn = Scripted(facts, tmp_path, look("count_ships"), *["There are 99."] * 3)
     answer = ask(stubborn)
     assert (answer.text, answer.basis) == (WITHHELD, "withheld")
 
@@ -288,11 +293,69 @@ def test_an_invented_number_is_corrected_or_not_shown(facts, tmp_path):
 def test_a_wrong_or_endless_lookup_ends(facts, tmp_path):
     wrong = Scripted(facts, tmp_path, look("count_ships", colour="red"), look("count_ships"), "6")
     assert ask(wrong).basis == "data"
-    endless = Scripted(facts, tmp_path, *[look("overview")] * 5, "I found 3 images.")
+    endless = Scripted(facts, tmp_path, *[look("overview")] * 8, "I found 3 images.")
     assert ask(endless).text == "I found 3 images."
     assert endless.heard[-1][0] == "none"
     unknown = Scripted(facts, tmp_path, look("not_in_data", missing="weather"), "Not in here.")
     assert ask(unknown).basis == "no_data"
+
+
+def test_an_unclear_question_is_asked_back(facts, tmp_path):
+    unclear = look("ask_operator", question="From which length on?", options=["Any", "Any", ""])
+    answer = ask(Scripted(facts, tmp_path, unclear), "How many big ships?")
+    assert (answer.basis, answer.text) == ("question", "From which length on?")
+    assert answer.options == ["Any"]
+    # It may not suggest what it did not look up.
+    guessed = look("ask_operator", question="The 14 ships of 200 m?")
+    assert ask(Scripted(facts, tmp_path, guessed, unclear)).text == "From which length on?"
+
+
+def test_a_limit_that_nobody_gave_is_refused(facts, tmp_path):
+    big = look("count_ships", min_length_m=200)
+    unclear = look("ask_operator", question="From which length on?")
+    assistant = Scripted(facts, tmp_path, big, unclear)
+    answer = ask(assistant, "How many big ships?")
+    assert answer.basis == "question" and answer.lookups == []
+    assert "min_length_m 200" in assistant.heard[-1][1][-1]["content"]
+    for text in ("How many of 200 m or more?", "0.2 km", "two hundred metres", "656 feet"):
+        assert ask(Scripted(facts, tmp_path, big, "There are 2."), text).text == "There are 2."
+    # A limit may also come from a lookup, such as the length of the longest tanker.
+    longest = look("list_ships", ship_type="tanker", sort_by="length", limit=1)
+    longer = look("count_ships", min_length_m=332)
+    assert ask(Scripted(facts, tmp_path, longest, longer, "There is 1.")).basis == "data"
+
+
+def test_the_app_does_the_sums(facts, tmp_path):
+    share = look("calculate", what="percent", a=3, b=6)
+    answer = ask(Scripted(facts, tmp_path, look("count_ships"), share, "50% are moving."))
+    assert answer.text == "50% are moving." and answer.lookups[-1].name == "calculate"
+    for wrong, why in (({"what": "sum", "a": 700, "b": 6}, "700"),
+                       ({"what": "ratio", "a": 6, "b": 0}, "b is 0")):  # fmt: skip
+        said = [look("count_ships"), look("calculate", **wrong), "There are 6."]
+        assistant = Scripted(facts, tmp_path, *said)
+        ask(assistant)
+        assert why in assistant.heard[-1][1][-1]["content"]
+
+
+def test_a_second_reading_can_refuse_an_answer(facts, tmp_path):
+    fault = {"verdict": "wrong", "why": "It counts all ships, not the moving ones."}
+    said = [look("count_ships"), "There are 6.", look("count_ships", motion="moving"), "3 move."]
+    assistant = Scripted(facts, tmp_path, *said, finds=[fault])
+    assert ask(assistant, "How many move?").text == "3 move."
+    assert "not the moving ones" in assistant.heard[2][1][-1]["content"]
+    case = assistant.checked[0]
+    assert case["answer"] == "There are 6." and case["looked_up"][0]["result"]["ships"] == 6
+    for finds in ([fault] * 3, [{}] * 3):  # also if the check itself breaks
+        sure = Scripted(facts, tmp_path, look("count_ships"), *["6."] * 3, finds=finds)
+        assert ask(sure).basis == "withheld"
+
+
+def test_no_image_is_not_no_ship(facts):
+    for name in ("count_ships", "list_ships"):
+        answer, _ = facts.look_up(name, {"first_day": "2024-12-25", "last_day": "2024-12-25"})
+        assert any("not known" in note for note in answer["notes"]), name
+    none, _ = facts.look_up("count_ships", {"satellite": "L9"})
+    assert none["ships"] == 0 and none["notes"] == []
 
 
 def test_one_question_at_a_time(facts, tmp_path):
@@ -305,7 +368,7 @@ def test_one_question_at_a_time(facts, tmp_path):
 
 
 def test_a_wrong_model_file_is_refused(facts, tmp_path):
-    (tmp_path / MODEL).write_bytes(b"another model")
+    (tmp_path / MODEL.file).write_bytes(b"another model")
     assistant = Assistant(tmp_path, tmp_path, facts, on_processor=True)
     assistant.state = "ready"
     with pytest.raises(JobProblem, match="not the approved one"):
@@ -327,7 +390,14 @@ def test_the_page_gets_each_step(tmp_path):
     )
     answer = page.post("/api/chat", json={"text": "How many?", "image_id": "a" * 32})
     steps = [json.loads(line) for line in answer.text.splitlines()]
-    assert [s["step"] for s in steps] == ["starting", "thinking", "looking", "thinking", "done"]
+    assert [s["step"] for s in steps] == [
+        "starting",
+        "thinking",
+        "looking",
+        "thinking",
+        "checking",
+        "done",
+    ]
     assert steps[-1]["answer"]["text"] == "There are 3."
     question = service.chat.heard[0][1][-1]["content"]
     assert "Answer in English." in question

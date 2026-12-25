@@ -347,7 +347,7 @@ class Facts:
 
     def _count(self, asked: CountShips) -> dict:
         rows = self._found(asked)
-        answer = _summary(rows) | {"notes": _notes(rows, asked)}
+        answer = _summary(rows) | {"notes": _notes(rows, asked) + self._unseen(asked)}
         if asked.group_by:
             groups = defaultdict(list)
             for row in rows:
@@ -384,6 +384,27 @@ class Facts:
                 answer["notes"].append(f"Only {MOST_GROUPS} groups are shown.")
         return answer
 
+    def _unseen(self, asked: ShipFilter) -> list[str]:
+        """Without an image there, 0 ships is not a fact about the sea."""
+        condition, values = _of_images(asked)
+        done = "EXISTS (SELECT 1 FROM job WHERE image_id = i.id AND state = 'done')"
+        with self.store.transaction() as db:
+            if db.execute(
+                f"SELECT 1 FROM image i WHERE {condition} AND {done} LIMIT 1",  # noqa: S608
+                values,
+            ).fetchone():
+                return []
+            first, last = db.execute(
+                f"SELECT min(time_utc), max(time_utc) FROM image i WHERE {done}"  # noqa: S608
+            ).fetchone()
+        if first is None:
+            return ["No image has been searched for ships yet, so nothing is known about ships."]
+        return [
+            "No image that was searched for ships fits these choices, so whether ships were there "
+            "is not known. Say this, and not that there were 0 ships. The searched images are "
+            f"from {first[:10]} to {last[:10]}."
+        ]
+
     def _searched(self, asked: ShipFilter) -> Counter:
         """In how many finished images of each group the ships were looked for."""
         condition, values = _of_images(asked)
@@ -408,7 +429,7 @@ class Facts:
             raise NoSuchLookup("To sort by distance, give near_lon, near_lat and within_km.")
         known = [row for row in rows if row[column] is not None]
         known.sort(key=lambda row: row[column], reverse=asked.largest_first)
-        notes = _notes(rows, asked)
+        notes = _notes(rows, asked) + self._unseen(asked)
         if len(known) < len(rows):
             notes.append(f"{len(rows) - len(known)} more fit, but their {asked.sort_by} is unknown")
         return {

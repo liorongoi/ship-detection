@@ -5117,10 +5117,19 @@
             "enum": [
               "data",
               "no_data",
+              "question",
               "withheld"
             ],
             "title": "Basis",
-            "description": "no_data: nothing in the records was used. withheld: the assistant wrote numbers that are not in what it looked up, so its answer is not shown"
+            "description": "no_data: nothing in the records was used. question: the assistant asks the operator what was meant. withheld: its answer failed a check, so it is not shown"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "Answers to choose from, if it asks something"
           },
           "lookups": {
             "items": {
@@ -5159,6 +5168,7 @@
               "list_images",
               "area_insights",
               "guide",
+              "calculate",
               "not_in_data"
             ],
             "title": "Name"
@@ -5255,6 +5265,7 @@
               "starting",
               "thinking",
               "looking",
+              "checking",
               "done",
               "failed"
             ],

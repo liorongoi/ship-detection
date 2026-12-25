@@ -1,0 +1,49 @@
+[
+  {
+    "name": "gemma-4-12b before",
+    "parts": 4,
+    "code": "eea4d8c78f1f6a2323ad6c5c66fead1281c697fd",
+    "reasoning": "off",
+    "repository": "google/gemma-4-12B-it-qat-q4_0-gguf",
+    "revision": "29d097773436b69ff9feafd636ab4cf873786537",
+    "files": ["gemma-4-12b-it-qat-q4_0.gguf"]
+  },
+  {
+    "name": "gemma-4-12b",
+    "parts": 6,
+    "repository": "google/gemma-4-12B-it-qat-q4_0-gguf",
+    "revision": "29d097773436b69ff9feafd636ab4cf873786537",
+    "files": ["gemma-4-12b-it-qat-q4_0.gguf"]
+  },
+  {
+    "name": "qwen3.8-27b",
+    "parts": 10,
+    "repository": "unsloth/Qwen3.8-27B-GGUF",
+    "revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+    "files": ["Qwen3.8-27B-UD-Q3_K_XL.gguf"]
+  },
+  {
+    "name": "muse-glimmer-1.5-30b",
+    "parts": 10,
+    "repository": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+    "revision": "3fd47b689ebdc2e160b537717cae869a85e1811a",
+    "files": ["Muse-Glimmer-1.5-30B-UD-Q3_K_XL.gguf"]
+  },
+  {
+    "name": "inkling-2-mini",
+    "parts": 5,
+    "repository": "unsloth/Inkling-2-Mini-GGUF",
+    "revision": "8078d149286eec7193795413b9e0643da6d11fa1",
+    "files": ["Inkling-2-Mini-UD-Q3_K_XL.gguf"]
+  },
+  {
+    "name": "qwen4-35b-a3b",
+    "parts": 5,
+    "repository": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+    "files": [
+      "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf",
+      "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf"
+    ]
+  }
+]
