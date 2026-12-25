@@ -6,7 +6,7 @@ import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
-import { useApp, useKept } from './state';
+import { type Ships, useApp, useKept } from './state';
 import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW, WORKFLOW } from './text';
 
 const START: Layers = {
@@ -60,6 +60,11 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const outlined = useMemo(() => (alone && pointed ? [] : alone && image ? [image] : app.images), [alone, pointed, image, app.images]);
   const foundOutlined = useMemo(() => (!searching ? [] : alone && pointed ? [pointed] : app.search.found ?? []), [searching, alone, pointed, app.search.found]);
 
+  /** The image whose ships are shown. Null for all, and empty for a found image, which has none yet. */
+  const only = !alone ? null : pointed ? '' : image?.id ?? null;
+  const ships = useMemo(() => shipsOf(app.ships, only), [app.ships, only]);
+  const ais = useMemo(() => shipsOf(app.ais, only), [app.ais, only]);
+
   const draw = async (line: Line) => {
     setTool('move');
     if (correcting) {
@@ -95,7 +100,6 @@ export function MapScreen({ dark }: { dark: boolean }) {
     return () => made.close();
   }, [dark]);
 
-  const ships = app.ships;
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
   useEffect(() => chart?.setOnlineMaps(online && base !== 'plain' ? base : null, online && layers.seamarks.on), [chart, online, base, layers.seamarks.on, app.orthophotos]);
   useEffect(() => chart?.setFound(foundOutlined, app.search.ticked, app.search.pointed), [chart, foundOutlined, app.search.ticked, app.search.pointed]);
@@ -108,12 +112,17 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
   useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
-  useEffect(() => { if (!app.shipId) chart?.mark(app.ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, app.ais, app.shipId, aisAt]);
+  useEffect(() => { if (!app.shipId) chart?.mark(ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, ais, app.shipId, aisAt]);
   useEffect(() => chart?.showBoxes(boxes), [chart, boxes]);
-  useEffect(() => chart?.setAis(app.ais), [chart, app.ais]);
-  useEffect(() => chart?.loadWakes(), [chart, ships]);
-  useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
+  useEffect(() => chart?.setAis(ais), [chart, ais]);
+  useEffect(() => chart?.loadWakes(), [chart, app.ships]);
+  useEffect(() => chart?.onlyWakesOf(only), [chart, only]);
+  useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, app.ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
+  useEffect(() => { // a chosen ship is never hidden, for example after Undo: its image is shown
+    const its = alone && !pointed && app.ships.features.find((f) => f.properties!.id === app.shipId)?.properties!.image;
+    if (its && its !== app.imageId) app.show(its, app.shipId!);
+  }, [alone, pointed, app.shipId]);
   useEffect(() => { if (alone && pointed) chart?.revealOutline(pointed); }, [chart, alone, pointed?.id]);
   useEffect(() => {
     if (image) chart?.showImage(image);
@@ -131,7 +140,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
     return () => watcher.disconnect();
   }, []);
 
-  const seen = app.ais.features.find((f) => aisKey(f.properties) === aisAt);
+  const seen = ais.features.find((f) => aisKey(f.properties) === aisAt);
   const missed = app.ais.features.filter((f) => f.properties!.image === app.imageId && f.properties!.state === 'missed');
   /** Goes to the next AIS ship that was not detected (AIS-9). */
   const nextMissed = () => {
@@ -155,11 +164,11 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const switchOutlines = () => {
     setOutlines(alone ? 'all' : 'one');
     setLayers((l) => ({ ...l, footprints: { ...l.footprints, on: true } }));
-    if (!alone && !searching && image) chart?.revealOutline(image);
+    if (!alone && !searching && image) chart?.revealImage(image);
   };
   const outlineSwitch = (
-    <button className="outlines push" aria-label="Only the outline of the chosen image" aria-pressed={alone} onClick={switchOutlines}
-      title={alone ? 'The map shows only the outline of the chosen image. Press to show all' : 'The map shows the outlines of all images. Press to show only the chosen one'}>
+    <button className="outlines push" aria-label="Only the chosen image" aria-pressed={alone} onClick={switchOutlines}
+      title={alone ? 'The map shows only the chosen image and its ships. Press to show all' : 'The map shows the outlines and ships of all images. Press to show only the chosen one'}>
       <svg viewBox="0 0 24 24" aria-hidden="true">{!alone && <path d="M8 8V3h13v13h-5" />}<path d={alone ? 'M5 5h14v14H5z' : 'M3 8h13v13H3z'} /></svg>
     </button>
   );
@@ -245,6 +254,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
     </div>
   );
 }
+
+const shipsOf = (ships: Ships, image: string | null): Ships => (image === null ? ships : { ...ships, features: ships.features.filter((f) => f.properties!.image === image) });
 
 const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
 type Base = 'plain' | 'satellite' | 'streets';
