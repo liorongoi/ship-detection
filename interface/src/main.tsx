@@ -8,6 +8,7 @@ import { Chat, type Talk } from './chat';
 import { Dialog } from './dialog';
 import { Gallery } from './gallery';
 import { Home } from './home';
+import { InsightsScreen } from './insights';
 import { MapScreen } from './map';
 import { Settings } from './settings';
 import { AppContext, useKept, useLive, type App, type Question, type Screen, type Search, type Theme } from './state';
@@ -16,6 +17,7 @@ const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
   { id: 'map', name: 'Map', icon: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14' },
   { id: 'gallery', name: 'Review', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
+  { id: 'insights', name: 'Insights', icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' },
   { id: 'settings', name: 'Settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M11 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0' },
 ];
 
@@ -116,6 +118,7 @@ function Whole() {
           {screen === 'home' && <Home />}
           {screen === 'map' && <MapScreen key={String(dark)} dark={dark} />}
           {screen === 'gallery' && <Gallery dark={dark} />}
+          {screen === 'insights' && <InsightsScreen key={String(dark)} dark={dark} />}
           {screen === 'settings' && <Settings />}
         </main>
         {chatting && <Chat talks={talks} setTalks={setTalks} close={() => setChatting(false)} />}

@@ -156,6 +156,42 @@ A straight coast shows a shift across it well and a shift along it poorly. A thi
 change; there the wide sand beach is as dark as the sea in the radar image, so the coast line
 itself cannot be compared.
 
+## How radar and optical images fit
+
+`align.py` compares the edges of the coast in two images, in squares of 2.56 km, and takes the shift
+on which the squares agree. A result counts only if the squares, drawn again by lot, stay within 40 m,
+and two halves of them agree as well. Checked on 25 December 2026 off Fujairah, where the settings
+were chosen on the pair of 21 and 23 December only. The second image lies this far from the first:
+
+| First | Second | East | North | Doubt |
+|---|---|---|---|---|
+| Sentinel-2, 13 Dec | Sentinel-2, 23 Dec | 3 m W | 2 m N | 2 m |
+| Sentinel-1 morning, 3 Nov | Sentinel-1 morning, 21 Dec | 4 m W | 2 m S | 2 m |
+| Sentinel-1 evening, 31 Oct | Sentinel-1 evening, 18 Dec | 3 m W | 1 m S | 2 m |
+| Sentinel-2, 13 Dec | Sentinel-1 morning, 3 Nov | 30 m W | 6 m N | 6 m |
+| Sentinel-2, 13 Dec | Sentinel-1 morning, 21 Dec | 28 m W | 3 m N | 10 m |
+| Sentinel-2, 23 Dec | Sentinel-1 morning, 3 Nov | 29 m W | 3 m N | 6 m |
+| Sentinel-2, 23 Dec | Sentinel-1 morning, 21 Dec | 26 m W | 2 m N | 10 m |
+| Sentinel-2, 13 Dec | Sentinel-1 evening, 31 Oct | 14 m E | 18 m N | 15 m |
+| Sentinel-2, 13 Dec | Sentinel-1 evening, 18 Dec | 36 m E | 18 m N | 17 m |
+| Sentinel-2, 23 Dec | Sentinel-1 evening, 18 Dec | 41 m E | 16 m N | 18 m |
+| Sentinel-1 morning, 21 Dec | Sentinel-1 evening, 18 Dec | 59 m E | 14 m N | 6 m |
+
+Images of one kind and one pass fit to 4 m. Radar and optical images do not, and radar images of the
+morning and evening pass lie on opposite sides. The likely reason is the height of the sea. A Sentinel-1
+product places the sea on the ellipsoid, but off Fujairah the sea is 25 m below it (EGM96). With the angle of the radar
+there, that moves the morning image by 26 m W and 5 m N, and the evening image by 36 m E and
+7 m N, which is what was measured within its doubt. So ships shift like the coast, and the insights
+move the radar ships by the measured shift. The map and the shapefile do not: they keep the
+position of the product.
+
+## Insights
+
+The limits in `study.py` and `patterns.py` are choices, not measurements. They were tried on made-up
+seas with a known answer (`tests/test_insights.py`): two lanes and an anchorage are found with their
+place, course and ships a day, and ships that sail anywhere give no lane. A lane needs more ships in one
+stream than the same places with courses drawn by lot give.
+
 ## Length, heading, speed, type and movement
 
 Ai2 trained these two networks on ships with AIS reports. They see 128 by 128 pixels around a ship

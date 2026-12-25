@@ -3897,6 +3897,297 @@
         }
       }
     },
+    "/api/insights": {
+      "get": {
+        "summary": "Insight Areas",
+        "description": "Which images can be looked at together.",
+        "operationId": "insight_areas_api_insights_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AreaImages"
+                  },
+                  "type": "array",
+                  "title": "Response Insight Areas Api Insights Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Make Insights",
+        "description": "What the reviewed ships tell about an area. The first time it compares the images.",
+        "operationId": "make_insights_api_insights_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Insights"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/insights/report": {
+      "post": {
+        "summary": "Write Report",
+        "operationId": "write_report_api_insights_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/insights/report/{name}": {
+      "post": {
+        "summary": "Open Report",
+        "description": "Opens a written report in the browser of this computer.",
+        "operationId": "open_report_api_insights_report__name__post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/background": {
       "get": {
         "summary": "Background",
@@ -4254,6 +4545,153 @@
   },
   "components": {
     "schemas": {
+      "Accuracy": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/AccuracyPair"
+            },
+            "type": "array",
+            "title": "Pairs"
+          },
+          "typical_m": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Typical M",
+            "description": "Median distance for each kind of pair"
+          },
+          "corrected": {
+            "additionalProperties": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "object",
+            "title": "Corrected",
+            "description": "Radar image to the metres east and north that its ships were moved"
+          },
+          "not_measured": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Measured",
+            "description": "Radar images that stay where they are"
+          },
+          "disagreement_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disagreement M",
+            "description": "How much two optical images differ about the same radar image, at most"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pairs",
+          "typical_m",
+          "corrected",
+          "not_measured",
+          "disagreement_m"
+        ],
+        "title": "Accuracy"
+      },
+      "AccuracyPair": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "title": "First"
+          },
+          "second": {
+            "type": "string",
+            "title": "Second"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "optical-optical",
+              "radar-radar",
+              "optical-radar"
+            ],
+            "title": "Kind"
+          },
+          "east_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "East M",
+            "description": "Empty: it could not be measured"
+          },
+          "north_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "North M"
+          },
+          "doubt_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doubt M",
+            "description": "95 % of repeated measurements are this near"
+          },
+          "squares": {
+            "type": "integer",
+            "title": "Squares",
+            "description": "Pieces of coast that were compared, of 2.6 km each"
+          },
+          "good": {
+            "type": "boolean",
+            "title": "Good",
+            "description": "Clear enough to be believed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "first",
+          "second",
+          "kind",
+          "east_m",
+          "north_m",
+          "doubt_m",
+          "squares",
+          "good"
+        ],
+        "title": "AccuracyPair",
+        "description": "How far the second image shows the coast from where the first one shows it."
+      },
       "AisCandidate": {
         "properties": {
           "mmsi": {
@@ -4579,6 +5017,43 @@
         ],
         "title": "AisLook"
       },
+      "AreaImages": {
+        "properties": {
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Image Ids"
+          },
+          "to_review": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "To Review",
+            "description": "Images with ships that wait for a decision"
+          },
+          "radar": {
+            "type": "integer",
+            "title": "Radar"
+          },
+          "optical": {
+            "type": "integer",
+            "title": "Optical"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image_ids",
+          "to_review",
+          "radar",
+          "optical"
+        ],
+        "title": "AreaImages",
+        "description": "Searched images that show the same water."
+      },
       "AreaRequest": {
         "properties": {
           "path": {
@@ -4611,6 +5086,25 @@
           "path"
         ],
         "title": "BackupRequest"
+      },
+      "Bar": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Bar"
       },
       "ChatAnswer": {
         "properties": {
@@ -4663,6 +5157,7 @@
               "list_ships",
               "ship_details",
               "list_images",
+              "area_insights",
               "guide",
               "not_in_data"
             ],
@@ -4993,6 +5488,49 @@
         ],
         "title": "DownloadRequest"
       },
+      "Finding": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "enum": [
+              "area",
+              "crowding",
+              "traffic",
+              "standing",
+              "spacing",
+              "time",
+              "ships"
+            ],
+            "title": "Topic"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "based_on": {
+            "type": "string",
+            "title": "Based On",
+            "description": "The data behind it, in words"
+          },
+          "strength": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "possible"
+            ],
+            "title": "Strength"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "topic",
+          "text",
+          "based_on",
+          "strength"
+        ],
+        "title": "Finding"
+      },
       "FixedChange": {
         "properties": {
           "fixed": {
@@ -5062,6 +5600,51 @@
         ],
         "title": "FoundImage",
         "description": "An image that a provider offers (SRC-6)."
+      },
+      "Gaps": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "smallest": {
+            "type": "number",
+            "title": "Smallest"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "A tenth are nearer than this"
+          },
+          "middle": {
+            "type": "number",
+            "title": "Middle"
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "A tenth are farther than this"
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Bars"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "smallest",
+          "low",
+          "middle",
+          "high",
+          "bars"
+        ],
+        "title": "Gaps",
+        "description": "Distances from ship to ship at the same moment, in metres."
       },
       "HTTPValidationError": {
         "properties": {
@@ -5324,6 +5907,707 @@
           "path"
         ],
         "title": "ImportResult"
+      },
+      "Insights": {
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "both",
+              "repeat",
+              "single"
+            ],
+            "title": "Basis",
+            "description": "Where it looks: seen by radar and optical images, by two images, or by one"
+          },
+          "limited": {
+            "type": "boolean",
+            "title": "Limited",
+            "description": "Whether a drawn area limits it"
+          },
+          "coast_known": {
+            "type": "boolean",
+            "title": "Coast Known",
+            "description": "If not, land was counted as water"
+          },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left Out",
+            "description": "Images with ships that still wait for a review"
+          },
+          "first_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Utc"
+          },
+          "last_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Utc"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "Different days with an image"
+          },
+          "water_km2": {
+            "type": "number",
+            "title": "Water Km2"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsImage"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "ships": {
+            "type": "integer",
+            "title": "Ships"
+          },
+          "moving": {
+            "type": "integer",
+            "title": "Moving"
+          },
+          "standing": {
+            "type": "integer",
+            "title": "Standing"
+          },
+          "not_corrected": {
+            "type": "integer",
+            "title": "Not Corrected",
+            "description": "Moving radar ships whose shift is not known, for want of a speed or heading"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "withheld": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Withheld",
+            "description": "Topics left out because a check failed"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/SelfCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "accuracy": {
+            "$ref": "#/components/schemas/Accuracy"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsLane"
+            },
+            "type": "array",
+            "title": "Lanes"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsPlace"
+            },
+            "type": "array",
+            "title": "Places"
+          },
+          "moving_gaps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gaps"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standing_gaps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gaps"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "courses": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Courses",
+            "description": "Moving ships for each of 16 directions, from north"
+          },
+          "speeds": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Speeds"
+          },
+          "lengths": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Lengths"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Types"
+          },
+          "ais": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Ais"
+          },
+          "odd": {
+            "items": {
+              "$ref": "#/components/schemas/OddShip"
+            },
+            "type": "array",
+            "title": "Odd"
+          },
+          "grid": {
+            "$ref": "#/components/schemas/InsightsGrid"
+          },
+          "shapes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Shapes",
+            "description": "GeoJSON: area, lanes, places, ships and gaps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "basis",
+          "limited",
+          "coast_known",
+          "left_out",
+          "first_utc",
+          "last_utc",
+          "days",
+          "water_km2",
+          "images",
+          "ships",
+          "moving",
+          "standing",
+          "not_corrected",
+          "findings",
+          "withheld",
+          "checks",
+          "accuracy",
+          "lanes",
+          "places",
+          "moving_gaps",
+          "standing_gaps",
+          "courses",
+          "speeds",
+          "lengths",
+          "types",
+          "ais",
+          "odd",
+          "grid",
+          "shapes"
+        ],
+        "title": "Insights",
+        "description": "What the reviewed ships tell about an area."
+      },
+      "InsightsGrid": {
+        "properties": {
+          "west": {
+            "type": "number",
+            "title": "West"
+          },
+          "south": {
+            "type": "number",
+            "title": "South"
+          },
+          "east": {
+            "type": "number",
+            "title": "East"
+          },
+          "north": {
+            "type": "number",
+            "title": "North"
+          },
+          "columns": {
+            "type": "integer",
+            "title": "Columns"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "cell_m": {
+            "type": "number",
+            "title": "Cell M"
+          },
+          "all": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "All",
+            "description": "Ships in 100 km2 at any moment"
+          },
+          "moving": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Moving"
+          },
+          "standing": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Standing"
+          },
+          "occupied": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Occupied",
+            "description": "Share of images with a ship within 1.5 km"
+          },
+          "seen": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Seen",
+            "description": "Images that show this place without clouds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "west",
+          "south",
+          "east",
+          "north",
+          "columns",
+          "rows",
+          "cell_m",
+          "all",
+          "moving",
+          "standing",
+          "occupied",
+          "seen"
+        ],
+        "title": "InsightsGrid",
+        "description": "Values on the map's grid, row by row from the north-west. Empty: no water, or not seen."
+      },
+      "InsightsImage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time Utc"
+          },
+          "clock": {
+            "type": "string",
+            "title": "Clock",
+            "description": "Time of day by the sun at this place"
+          },
+          "satellite": {
+            "$ref": "#/components/schemas/Satellite"
+          },
+          "seen_km2": {
+            "type": "number",
+            "title": "Seen Km2",
+            "description": "Water that it shows inside the area"
+          },
+          "seen_share": {
+            "type": "number",
+            "title": "Seen Share",
+            "description": "Of all water in the area, from 0 to 1"
+          },
+          "ships": {
+            "type": "integer",
+            "title": "Ships"
+          },
+          "moving": {
+            "type": "integer",
+            "title": "Moving"
+          },
+          "standing": {
+            "type": "integer",
+            "title": "Standing"
+          },
+          "per_1000_km2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per 1000 Km2",
+            "description": "Ships; empty if it shows too little water"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "time_utc",
+          "clock",
+          "satellite",
+          "seen_km2",
+          "seen_share",
+          "ships",
+          "moving",
+          "standing",
+          "per_1000_km2"
+        ],
+        "title": "InsightsImage",
+        "description": "What one image adds."
+      },
+      "InsightsLane": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "strength": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "possible"
+            ],
+            "title": "Strength"
+          },
+          "course_deg": {
+            "type": "number",
+            "title": "Course Deg"
+          },
+          "towards": {
+            "type": "string",
+            "title": "Towards",
+            "description": "Such as north-west"
+          },
+          "length_km": {
+            "type": "number",
+            "title": "Length Km"
+          },
+          "width_km": {
+            "type": "number",
+            "title": "Width Km",
+            "description": "Holds 80 % of its ships"
+          },
+          "ships": {
+            "type": "integer",
+            "title": "Ships"
+          },
+          "images": {
+            "type": "integer",
+            "title": "Images",
+            "description": "Images with a ship in it"
+          },
+          "images_seen": {
+            "type": "integer",
+            "title": "Images Seen",
+            "description": "Images that show most of it"
+          },
+          "speed_kn": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Kn",
+            "description": "Median; empty if fewer than 5 speeds are known"
+          },
+          "speeds_known": {
+            "type": "integer",
+            "title": "Speeds Known"
+          },
+          "length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length M",
+            "description": "Median length of its ships"
+          },
+          "a_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Day",
+            "description": "Ships that pass in a day, an estimate"
+          },
+          "a_day_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Day Low"
+          },
+          "a_day_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Day High"
+          },
+          "gap_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Km",
+            "description": "Median distance from a ship to the one ahead"
+          },
+          "gaps": {
+            "type": "integer",
+            "title": "Gaps"
+          },
+          "line": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Line"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "strength",
+          "course_deg",
+          "towards",
+          "length_km",
+          "width_km",
+          "ships",
+          "images",
+          "images_seen",
+          "speed_kn",
+          "speeds_known",
+          "length_m",
+          "a_day",
+          "a_day_low",
+          "a_day_high",
+          "gap_km",
+          "gaps",
+          "line"
+        ],
+        "title": "InsightsLane"
+      },
+      "InsightsPlace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "near_shore": {
+            "type": "boolean",
+            "title": "Near Shore",
+            "description": "Most lie less than 1 km from shore"
+          },
+          "ships": {
+            "type": "integer",
+            "title": "Ships",
+            "description": "Counted again in each image"
+          },
+          "images": {
+            "type": "integer",
+            "title": "Images"
+          },
+          "images_seen": {
+            "type": "integer",
+            "title": "Images Seen"
+          },
+          "at_once": {
+            "type": "number",
+            "title": "At Once",
+            "description": "Mean number in an image that shows it"
+          },
+          "least": {
+            "type": "integer",
+            "title": "Least"
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          },
+          "length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length M"
+          },
+          "gap_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap M",
+            "description": "Median distance to the next standing ship"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "lon",
+          "lat",
+          "near_shore",
+          "ships",
+          "images",
+          "images_seen",
+          "at_once",
+          "least",
+          "most",
+          "length_m",
+          "gap_m"
+        ],
+        "title": "InsightsPlace",
+        "description": "Where ships lie still together."
+      },
+      "InsightsRequest": {
+        "properties": {
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Image Ids"
+          },
+          "area": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area",
+            "description": "GeoJSON polygon, besides the area of each job; empty: no other limit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image_ids"
+        ],
+        "title": "InsightsRequest"
       },
       "Job": {
         "properties": {
@@ -5694,6 +6978,51 @@
         "title": "Now",
         "description": "What the interface shows live. Sent again after every change."
       },
+      "OddShip": {
+        "properties": {
+          "ship_id": {
+            "type": "string",
+            "title": "Ship Id"
+          },
+          "image_id": {
+            "type": "string",
+            "title": "Image Id"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "why": {
+            "type": "string",
+            "enum": [
+              "against_lane",
+              "alone",
+              "side_by_side",
+              "same_spot"
+            ],
+            "title": "Why"
+          },
+          "about": {
+            "type": "string",
+            "title": "About"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ship_id",
+          "image_id",
+          "lon",
+          "lat",
+          "why",
+          "about"
+        ],
+        "title": "OddShip"
+      },
       "Orthophoto": {
         "properties": {
           "id": {
@@ -5782,6 +7111,28 @@
         ],
         "title": "ProcessorLimit"
       },
+      "Report": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "folder",
+          "files"
+        ],
+        "title": "Report"
+      },
       "RestoreRequest": {
         "properties": {
           "path": {
@@ -5866,6 +7217,36 @@
         ],
         "title": "SearchRequest",
         "description": "Asks online catalogues for images (SRC-2)."
+      },
+      "SelfCheck": {
+        "properties": {
+          "what": {
+            "type": "string",
+            "title": "What"
+          },
+          "first": {
+            "type": "string",
+            "title": "First"
+          },
+          "second": {
+            "type": "string",
+            "title": "Second"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "what",
+          "first",
+          "second",
+          "passed"
+        ],
+        "title": "SelfCheck",
+        "description": "A number that was worked out twice, in two ways."
       },
       "Ship": {
         "properties": {

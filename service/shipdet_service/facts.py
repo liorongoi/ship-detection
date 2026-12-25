@@ -19,10 +19,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from shipdet_contracts.api import Image, Latitude, Longitude
 
+from .insights import InsightsMaker
+from .jobs import JobProblem
 from .store import Store
 
 MOST_ROWS = 20
 MOST_GROUPS = 40
+MOST_PLACES = 8
 EARTH_KM = 6371.0
 SATELLITES = {"S1": "Sentinel-1", "S2": "Sentinel-2", "L8": "Landsat 8", "L9": "Landsat 9"}
 MOTION_BY = {
@@ -132,6 +135,12 @@ class ListImages(Question):
     limit: int = Field(10, ge=1, le=MOST_ROWS)
 
 
+class AreaInsights(Question):
+    image: str | None = Field(
+        None, description="Name of an image, or a part of it, to choose its area. Else the largest"
+    )
+
+
 class NotInData(Question):
     missing: str = Field(max_length=300, description="What the records would have to hold")
 
@@ -146,6 +155,7 @@ class Facts:
         store: Store,
         images: Callable[[], list[Image]],
         guide: Path | None = None,
+        insights: InsightsMaker | None = None,
     ) -> None:
         self.store, self._images = store, images
         self._topics = read_guide(guide) if guide and guide.is_file() else {}
@@ -181,6 +191,14 @@ class Facts:
                 lambda asked: {"answer": "The records do not hold this.", "missing": asked.missing},
             ),
         }
+        if insights:
+            self._insights = insights
+            self._lookups["area_insights"] = (
+                "What is usual in an area, from all its reviewed images together: traffic lanes, "
+                "crowded and empty places, distances between ships, times of day, routine.",
+                AreaInsights,
+                self._area,
+            )
         if self._topics:
             topic = create_model(
                 "Guide", __base__=Question, topic=(Literal[tuple(self._topics)], ...)
@@ -394,6 +412,51 @@ class Facts:
             "last_changes": [dict(entry) for entry in log],
         }
 
+    def _area(self, asked: AreaInsights) -> dict:
+        """The findings of the Insights screen, in its own words."""
+        self._must_exist(ShipFilter(image=asked.image))
+        names = {image.id: image.name for image in self._images()}
+        areas = self._insights.areas()
+        if asked.image:
+            part = asked.image.strip().lower()
+            chosen = [a for a in areas if any(part in names[i].lower() for i in a.image_ids)]
+        else:
+            chosen = areas
+        if not chosen:
+            return {"nothing": "No image of this area has been searched for ships yet."}
+        try:
+            found = self._insights.facts(chosen[0].image_ids)
+        except JobProblem as problem:
+            return {"nothing": str(problem), "to_review": _named(chosen[0].to_review, names)}
+        notes = [
+            "Quote these findings with what they are based on. Call a finding possible if it is."
+        ]
+        if len(areas) > 1:
+            notes.append(f"This is 1 of {len(areas)} separate areas in the library.")
+        if found["left_out"]:
+            notes.append("The images under left_out still have ships to review and do not count.")
+        if found["withheld"]:
+            notes.append(
+                "The topics under withheld failed a check. Say so, and tell nothing about them."
+            )
+        return {
+            key: found[key]
+            for key in ("first_utc", "last_utc", "days", "ships", "moving", "standing", "withheld")
+        } | {
+            "images": len(found["images"]),
+            "left_out": [names.get(i, i) for i in found["left_out"]],
+            "findings": found["findings"],
+            "lanes": [
+                {key: _short(value) for key, value in lane.items()}
+                for lane in found["lanes"][:MOST_PLACES]
+            ],
+            "places_where_ships_stand": [
+                {key: _short(value) for key, value in place.items()}
+                for place in found["places"][:MOST_PLACES]
+            ],
+            "notes": notes,
+        }
+
     def _list_images(self, asked: ListImages) -> dict:
         self._must_exist(ShipFilter(image=asked.name))
         with self.store.transaction() as db:
@@ -444,6 +507,14 @@ def _order(asked: ListShips | ListImages) -> str:
     if asked.sort_by == "time":
         return "newest first" if asked.largest_first else "earliest first"
     return f"{'largest' if asked.largest_first else 'smallest'} {asked.sort_by} first"
+
+
+def _short(value: Any) -> Any:
+    return round(value, 2) if isinstance(value, float) else value
+
+
+def _named(numbers: dict[str, int], names: dict[str, str]) -> dict[str, int]:
+    return {names.get(i, i): number for i, number in numbers.items()}
 
 
 def _time(image: Image) -> str:

@@ -54,7 +54,7 @@ export const BASIS: Record<Ship['motion_by'], string> = {
   model: 'Estimated from the ship and its wake', ais: 'From AIS', operator: 'Set by you',
 };
 
-export const CHAT_IDEAS = ['How many ships were found in each image?', 'Which are the 5 longest ships?', 'Which images still have ships to review?', 'How do I compare with AIS?'];
+export const CHAT_IDEAS = ['How many ships were found in each image?', 'Which are the 5 longest ships?', 'What is usual in this area?', 'How do I compare with AIS?'];
 export const CHAT_STEP: Record<ChatStep['step'], string> = {
   starting: 'Starting. The first question takes longer.', thinking: 'Thinking…', looking: 'Looking it up…', done: '', failed: '',
 };
@@ -62,7 +62,7 @@ export const BASIS_OF_ANSWER: Record<ChatAnswer['basis'], string> = {
   data: 'Looked up: ', no_data: 'Not from your data. ', withheld: 'Its numbers did not match the records, so the answer is not shown. ',
 };
 const LOOKUP: Record<ChatAnswer['lookups'][number]['name'], string> = {
-  overview: 'the whole library', count_ships: 'number of ships', list_ships: 'list of ships', ship_details: 'one ship', list_images: 'list of images', guide: 'the guide', not_in_data: '',
+  overview: 'the whole library', count_ships: 'number of ships', list_ships: 'list of ships', ship_details: 'one ship', list_images: 'list of images', area_insights: 'the insights of the area', guide: 'the guide', not_in_data: '',
 };
 const ORDERING = ['limit', 'largest_first', 'ship'];
 /** What an answer rests on, such as "number of ships (motion moving): 14". */

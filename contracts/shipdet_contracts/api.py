@@ -428,6 +428,7 @@ class ChatLookup(Record):
         "list_ships",
         "ship_details",
         "list_images",
+        "area_insights",
         "guide",
         "not_in_data",
     ]
@@ -458,6 +459,201 @@ class ChatStep(Record):
     step: Literal["starting", "thinking", "looking", "done", "failed"]
     answer: ChatAnswer | None = None
     problem: str | None = None
+
+
+class InsightsRequest(Record):
+    image_ids: list[str] = Field(min_length=1, max_length=1000)
+    area: dict[str, Any] | None = Field(
+        None, description="GeoJSON polygon, besides the area of each job; empty: no other limit"
+    )
+
+
+class AreaImages(Record):
+    """Searched images that show the same water."""
+
+    image_ids: list[str]
+    to_review: dict[str, int] = Field(description="Images with ships that wait for a decision")
+    radar: int
+    optical: int
+
+
+class InsightsImage(Record):
+    """What one image adds."""
+
+    id: str
+    time_utc: datetime
+    clock: str = Field(description="Time of day by the sun at this place")
+    satellite: Satellite
+    seen_km2: float = Field(description="Water that it shows inside the area")
+    seen_share: float = Field(description="Of all water in the area, from 0 to 1")
+    ships: int
+    moving: int
+    standing: int
+    per_1000_km2: float | None = Field(description="Ships; empty if it shows too little water")
+
+
+class AccuracyPair(Record):
+    """How far the second image shows the coast from where the first one shows it."""
+
+    first: str
+    second: str
+    kind: Literal["optical-optical", "radar-radar", "optical-radar"]
+    east_m: float | None = Field(description="Empty: it could not be measured")
+    north_m: float | None
+    doubt_m: float | None = Field(description="95 % of repeated measurements are this near")
+    squares: int = Field(description="Pieces of coast that were compared, of 2.6 km each")
+    good: bool = Field(description="Clear enough to be believed")
+
+
+class Accuracy(Record):
+    pairs: list[AccuracyPair]
+    typical_m: dict[str, float] = Field(description="Median distance for each kind of pair")
+    corrected: dict[str, tuple[float, float]] = Field(
+        description="Radar image to the metres east and north that its ships were moved"
+    )
+    not_measured: list[str] = Field(description="Radar images that stay where they are")
+    disagreement_m: float | None = Field(
+        description="How much two optical images differ about the same radar image, at most"
+    )
+
+
+class Finding(Record):
+    topic: Literal["area", "crowding", "traffic", "standing", "spacing", "time", "ships"]
+    text: str
+    based_on: str = Field(description="The data behind it, in words")
+    strength: Literal["clear", "possible"]
+
+
+class SelfCheck(Record):
+    """A number that was worked out twice, in two ways."""
+
+    what: str
+    first: str
+    second: str
+    passed: bool
+
+
+class Bar(Record):
+    name: str
+    value: float
+
+
+class Gaps(Record):
+    """Distances from ship to ship at the same moment, in metres."""
+
+    count: int
+    smallest: float
+    low: float = Field(description="A tenth are nearer than this")
+    middle: float
+    high: float = Field(description="A tenth are farther than this")
+    bars: list[Bar]
+
+
+class InsightsLane(Record):
+    name: str
+    strength: Literal["clear", "possible"]
+    course_deg: float
+    towards: str = Field(description="Such as north-west")
+    length_km: float
+    width_km: float = Field(description="Holds 80 % of its ships")
+    ships: int
+    images: int = Field(description="Images with a ship in it")
+    images_seen: int = Field(description="Images that show most of it")
+    speed_kn: float | None = Field(description="Median; empty if fewer than 5 speeds are known")
+    speeds_known: int
+    length_m: float | None = Field(description="Median length of its ships")
+    a_day: float | None = Field(description="Ships that pass in a day, an estimate")
+    a_day_low: float | None
+    a_day_high: float | None
+    gap_km: float | None = Field(description="Median distance from a ship to the one ahead")
+    gaps: int
+    line: list[tuple[float, float]]
+
+
+class InsightsPlace(Record):
+    """Where ships lie still together."""
+
+    name: str
+    lon: float
+    lat: float
+    near_shore: bool = Field(description="Most lie less than 1 km from shore")
+    ships: int = Field(description="Counted again in each image")
+    images: int
+    images_seen: int
+    at_once: float = Field(description="Mean number in an image that shows it")
+    least: int
+    most: int
+    length_m: float | None
+    gap_m: float | None = Field(description="Median distance to the next standing ship")
+
+
+class OddShip(Record):
+    ship_id: str
+    image_id: str
+    lon: float
+    lat: float
+    why: Literal["against_lane", "alone", "side_by_side", "same_spot"]
+    about: str
+
+
+class InsightsGrid(Record):
+    """Values on the map's grid, row by row from the north-west. Empty: no water, or not seen."""
+
+    west: float
+    south: float
+    east: float
+    north: float
+    columns: int
+    rows: int
+    cell_m: float
+    all: list[float | None] = Field(description="Ships in 100 km2 at any moment")
+    moving: list[float | None]
+    standing: list[float | None]
+    occupied: list[float | None] = Field(description="Share of images with a ship within 1.5 km")
+    seen: list[float | None] = Field(description="Images that show this place without clouds")
+
+
+class Insights(Record):
+    """What the reviewed ships tell about an area."""
+
+    basis: Literal["both", "repeat", "single"] = Field(
+        description="Where it looks: seen by radar and optical images, by two images, or by one"
+    )
+    limited: bool = Field(description="Whether a drawn area limits it")
+    coast_known: bool = Field(description="If not, land was counted as water")
+    left_out: list[str] = Field(description="Images with ships that still wait for a review")
+    first_utc: datetime
+    last_utc: datetime
+    days: int = Field(description="Different days with an image")
+    water_km2: float
+    images: list[InsightsImage]
+    ships: int
+    moving: int
+    standing: int
+    not_corrected: int = Field(
+        description="Moving radar ships whose shift is not known, for want of a speed or heading"
+    )
+    findings: list[Finding]
+    withheld: list[str] = Field(description="Topics left out because a check failed")
+    checks: list[SelfCheck]
+    accuracy: Accuracy
+    lanes: list[InsightsLane]
+    places: list[InsightsPlace]
+    moving_gaps: Gaps | None
+    standing_gaps: Gaps | None
+    courses: list[Bar] = Field(description="Moving ships for each of 16 directions, from north")
+    speeds: list[Bar]
+    lengths: list[Bar]
+    types: list[Bar]
+    ais: list[Bar]
+    odd: list[OddShip]
+    grid: InsightsGrid
+    shapes: dict[str, Any] = Field(description="GeoJSON: area, lanes, places, ships and gaps")
+
+
+class Report(Record):
+    folder: str
+    files: list[str]
 
 
 class Problem(Record):

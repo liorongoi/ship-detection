@@ -184,3 +184,23 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
   .chat { inset: .4rem .4rem 4rem .4rem; width: auto }
   .search > .ask-for:first-child { grid-template-columns: 1fr 1fr; gap: .3rem } .search .ask-for button { padding-inline: .4rem }
 }
+
+/* Insights */
+.insights { grid-template-columns: 25rem minmax(0, 1fr) }
+.insights .side { grid-template-rows: auto minmax(0, 1fr) auto }
+.insights .begin { align-content: start; gap: .7rem }
+.told { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .5rem; overflow: hidden } .told:not(:has(.topics)) { grid-template-rows: minmax(0, 1fr) auto }
+.topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem } .topics button { padding: .2rem 0; min-height: 2rem; font-size: .88rem }
+.finding { overflow: hidden; border-top: 1px solid var(--line); padding-top: .5rem; display: grid; align-content: start; gap: .25rem }
+.finding p { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden } .finding small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3 }
+.maybe { color: light-dark(#8a4b00, #ffc98a) }
+.item.odd { grid-template-columns: minmax(0, 1fr) auto } .item.one { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 0 }
+.foot.key { max-width: calc(100% - 1.4rem) } .ramp { width: 7rem; height: .8rem; border-radius: .2rem }
+.graphs { bottom: 3.6rem } .graphs button { flex: 1; padding-inline: .3rem; overflow: hidden; text-overflow: ellipsis }
+.bars { display: grid; gap: .2rem; font-size: .93rem } .bars div { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) 2.6rem; gap: .5rem; align-items: center } .bars i { height: .9rem; border-radius: .15rem; background: var(--main); min-width: 1px } .bars span, .bars b { text-align: end }
+.days { height: 7rem; display: flex; align-items: flex-end; gap: 2px } .days i { flex: 1; background: #f08a3c; border-radius: .15rem .15rem 0 0 } .days i.radar, .dot.radar { background: var(--main) } .dot { width: .8rem; height: .8rem; border-radius: .2rem; background: #f08a3c }
+.rose { height: 13rem; justify-self: center } .rose circle { fill: none; stroke: var(--line) } .rose path { fill: var(--main) } .rose text { fill: currentColor; text-anchor: middle; font-size: 13px }
+@media (max-width: 819px) {
+  .insights { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 52% }
+  .graphs { left: auto; right: .5rem; bottom: .5rem; width: 17rem } .rose { height: 9rem } .days { height: 4rem }
+}

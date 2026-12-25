@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ship-detection"
-version = "0.5.0"
+version = "0.7.0"
 description = "Finds ships in Sentinel-1, Sentinel-2 and Landsat 8/9 images on a Windows computer, offline"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -59,3 +59,6 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 "tests/*" = ["S"]
 "tools/*" = ["S"]
 "installer/*" = ["S"]
+# Whole sentences for the operator.
+"service/shipdet_service/study.py" = ["E501"]
+"service/shipdet_service/report.py" = ["E501"]

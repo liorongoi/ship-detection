@@ -18,6 +18,8 @@ from shipdet_service.facts import COUNTED, Facts, NoSuchLookup, distance_km
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
 
+from .test_insights import Sea, busy
+
 GUIDE = Path(__file__).parents[1] / "interface" / "public" / "guide" / "index.html"
 IMAGES = [
     ("a" * 32, "S1A_IW_GRDH_1SDV_20241220T145100_X", "S1", "2024-12-20T14:51:00Z"),
@@ -332,3 +334,21 @@ def test_the_program_ends_with_the_app():
     leash.wait(timeout=10)
     assert children and not psutil.wait_procs(children, timeout=10)[1]
     assert PROGRAM.startswith("llama-server")
+
+
+def test_the_insights_are_quoted_with_what_they_rest_on(tmp_path, monkeypatch):
+    sea = Sea(tmp_path)
+    images = busy(sea)
+    facts = Facts(sea.store, lambda: shown_images(sea.store), None, sea.maker)
+    found, _ = facts.look_up("area_insights", {})
+    assert found["images"] == 6 and found["ships"] == 108 and len(found["lanes"]) == 2
+    assert all(f["based_on"] and f["strength"] in ("clear", "possible") for f in found["findings"])
+    assert "line" not in found["lanes"][0]
+    assert len(json.dumps(found)) < 20_000  # must fit in what the model keeps in mind
+    # An image that is not reviewed does not count, and its name says which one it is.
+    sea.ship(images[0], 56.5, 25, review="unreviewed")
+    found, _ = facts.look_up("area_insights", {"image": images[1]})
+    assert found["left_out"] == [images[0]] and found["images"] == 5
+    monkeypatch.setattr(sea.maker, "facts", lambda _: (_ for _ in ()).throw(JobProblem("Review.")))
+    assert facts.look_up("area_insights", {})[0]["nothing"] == "Review."
+    assert "area_insights" not in str(Facts(sea.store, list).described())

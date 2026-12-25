@@ -23,6 +23,7 @@ from shipdet_contracts.api import (
     AisImport,
     AisLayer,
     AisLook,
+    AreaImages,
     AreaRequest,
     BackupRequest,
     ChatQuestion,
@@ -37,6 +38,8 @@ from shipdet_contracts.api import (
     Image,
     ImportRequest,
     ImportResult,
+    Insights,
+    InsightsRequest,
     Job,
     JobAction,
     JobPlace,
@@ -49,6 +52,7 @@ from shipdet_contracts.api import (
     OrthophotoRequest,
     Problem,
     ProcessorLimit,
+    Report,
     RestoreRequest,
     SearchRequest,
     Ship,
@@ -68,6 +72,7 @@ from .checkup import Checkup
 from .choose import choose
 from .downloads import Downloads
 from .facts import Facts
+from .insights import InsightsMaker
 from .internet import Internet
 from .jobs import JobManager, JobProblem
 from .library import Library
@@ -123,11 +128,12 @@ class Service:
         self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
         self.checkup = Checkup(store, folder, models, self.library_changed, worker)
         self.ships = Ships(store, self.shapefiles, self.library_changed)
+        self.insights = InsightsMaker(store, folder / "insights", area, worker)
         guide = Path(__file__).parent / "interface" / "guide" / "index.html"
         self.chat = Assistant(
             chat,
             folder,
-            Facts(store, self.library.images, guide),
+            Facts(store, self.library.images, guide, self.insights),
             self.library_changed,
             chat_on_processor,
         )
@@ -608,6 +614,27 @@ def create_app(
         return StreamingResponse(
             stream(), media_type="application/x-ndjson", headers={"cache-control": "no-store"}
         )
+
+    # ---- insights ----
+
+    @app.get("/api/insights", responses=problems)
+    def insight_areas() -> list[AreaImages]:
+        """Which images can be looked at together."""
+        return service.insights.areas()
+
+    @app.post("/api/insights", responses=problems)
+    def make_insights(request: InsightsRequest) -> Insights:
+        """What the reviewed ships tell about an area. The first time it compares the images."""
+        return service.insights.make(request.image_ids, request.area)
+
+    @app.post("/api/insights/report", responses=problems)
+    def write_report(request: InsightsRequest) -> Report:
+        return service.insights.report(request.image_ids, request.area)
+
+    @app.post("/api/insights/report/{name}", status_code=204, responses=problems)
+    def open_report(name: str) -> None:
+        """Opens a written report in the browser of this computer."""
+        service.insights.open_report(name)
 
     # ---- the page itself ----
 

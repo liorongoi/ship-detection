@@ -44,11 +44,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         request = urllib.request.Request(f"{base}/{path}", data, headers, method=method)
         with opener.open(request, timeout=seconds) as answer:
             content = answer.read()
-        return (
-            json.loads(content)
-            if answer.headers.get_content_type() == "application/json"
-            else content
-        )
+            kind = answer.headers.get_content_type()
+        return json.loads(content) if content and kind == "application/json" else content
 
     def ended(job):
         return job if job["state"] in ("done", "failed") else None
@@ -82,6 +79,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         assert call("GET", "api/status")["chat"] == ("ready" if chat.is_dir() else "none")
         if chat.is_dir():
             started = time.monotonic()
+            for n in range(1, 4):  # the made-up image holds no real ship
+                (west, north), east = picture["footprint"]["coordinates"][0][0][:2], n / 1000
+                line = {"stern": [west + east, north - 0.01], "bow": [west + east, north - 0.009]}
+                call("POST", "api/ships", {"image_id": picture["id"], "line": line})
+            picture = call("GET", "api/images")[0]
             question = {"text": "How many ships are there in all?"}
             last = json.loads(call("POST", "api/chat", question).splitlines()[-1])
             print(f"{last} in {time.monotonic() - started:.0f} s")

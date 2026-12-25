@@ -39,7 +39,7 @@ MODEL = "gemma-4-12b-it-qat-q4_0.gguf"
 MODEL_SHA256 = "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b"
 PROGRAM = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 
-CONTEXT = 16_384  # words and parts of words that it can keep in mind
+CONTEXT = 32_768  # words and parts of words that it can keep in mind
 LEFT_FOR_DETECTION_MIB = 4_500  # of the card's memory; a job used at most 3.7 GB
 QUIET_SECONDS = 600
 START_SECONDS = 300

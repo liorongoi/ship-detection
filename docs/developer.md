@@ -29,6 +29,11 @@ and the worker notices that its input closed, saves and ends.
    thrown away, so the operator can put it back.
 5. `matcher.py` compares with AIS, and `shapefiles.py` writes the shapefile from the database.
 
+The Insights screen starts at `insights.py`, which picks the images and their kept ships and asks a
+worker how the images fit (`align.py`). `study.py` works out what they tell, with the methods in
+`patterns.py`, and does the main numbers a second time in `_checks`. A topic with a failed check is
+withheld everywhere. `report.py` writes the page and its layers.
+
 The database counts changes that a shapefile does not have yet (`shapefile_due`), so none is lost.
 
 ## The chat assistant
@@ -56,6 +61,8 @@ without a graphics card, put `llama-server` in `D:\chat\llama`, the model in `D:
   samples with `tools/make_sample.py`, and measure score limits and confidence again.
 - **Another satellite:** add it to `Satellite`, recognise its products in `products.py`, read its
   bands in `scenes.py`, and describe its detector in `descriptions.py` and `detectors.py`.
+- **A new insight:** add it to `study.py` with what it is based on, add a second way to work it out to
+  `_checks`, and add a made-up sea with a known answer to `tests/test_insights.py`.
 - **A newer library:** the command is in `installer/build.ps1`. Every build stops if a library has
   a known weakness.
 

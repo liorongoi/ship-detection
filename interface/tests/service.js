@@ -5,6 +5,8 @@ import { extname, join } from 'node:path';
 
 const PAGE = new URL('../../service/shipdet_service/interface/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
+/** Made by the analysis itself, from the made-up sea of tests/test_insights.py. */
+const INSIGHTS = JSON.parse(await readFile(new URL('insights.json', import.meta.url)));
 const STATES = ['running', 'queued', 'paused', 'failed', 'stopped', 'needs_review', 'reviewed', 'new'];
 
 export function records(count = 24) {
@@ -74,6 +76,12 @@ export async function serve(data = records()) {
       open.add(answer);
       return request.on('close', () => open.delete(answer));
     }
+    if (call === 'GET /api/insights') {
+      const image_ids = data.images.filter((i) => ['needs_review', 'reviewed'].includes(i.state)).map((i) => i.id);
+      return json(image_ids.length ? [{ image_ids, to_review: Object.fromEntries(data.images.filter((i) => i.to_review).map((i) => [i.id, i.to_review])) }] : []);
+    }
+    if (call === 'POST /api/insights') return json(INSIGHTS);
+    if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
