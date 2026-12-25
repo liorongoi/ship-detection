@@ -48,6 +48,11 @@ State = Literal[
 ]
 
 
+Satellite = Literal["S1", "S2", "L8", "L9", "optical"] | None
+WHICH = "S1: Sentinel-1, the only radar. S2: Sentinel-2. L8, L9: Landsat. optical: all but radar"
+OPTICAL = ("S2", "L8", "L9")
+
+
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -59,8 +64,10 @@ class Nothing(Question):
 class ShipFilter(Question):
     """Leave out every choice that the question does not mention."""
 
-    satellite: Literal["S1", "S2", "L8", "L9"] | None = None
-    image: str | None = Field(None, description="Name of an image, or a part of it")
+    satellite: Satellite = Field(None, description=WHICH)
+    image: str | None = Field(
+        None, description="Only if the question gives a product name, or a part of one"
+    )
     first_day: date | None = Field(None, description="Day the image was taken, or later")
     last_day: date | None = Field(None, description="Day the image was taken, or earlier")
     motion: Literal["moving", "standing"] | None = None
@@ -113,8 +120,10 @@ class OneShip(Question):
 class ListImages(Question):
     """Leave out every choice that the question does not mention."""
 
-    satellite: Literal["S1", "S2", "L8", "L9"] | None = None
-    name: str | None = Field(None, description="Name of an image, or a part of it")
+    satellite: Satellite = Field(None, description=WHICH)
+    name: str | None = Field(
+        None, description="Only if the question gives a product name, or a part of one"
+    )
     state: State | None = None
     first_day: date | None = None
     last_day: date | None = None
@@ -257,7 +266,6 @@ class Facts:
         elif asked.review != "declined":
             add(COUNTED)
         for column, value in {
-            "i.satellite": asked.satellite,
             "d.motion": asked.motion,
             "d.review": asked.review,
             "d.ais_status": asked.ais,
@@ -265,6 +273,10 @@ class Facts:
         }.items():
             if value is not None:
                 add(f"{column} = ?", value)
+        if asked.satellite:
+            kinds = _satellites(asked.satellite)
+            add(f"i.satellite IN ({', '.join('?' * len(kinds))})", *kinds)
+        self._must_exist(asked)
         for column, value in {
             "i.name": asked.image,
             "d.ship_type": asked.ship_type,
@@ -295,6 +307,24 @@ class Facts:
                 row["km"] = distance_km(asked.near_lon, asked.near_lat, row["lon"], row["lat"])
             rows = [row for row in rows if row["km"] <= asked.within_km]
         return rows
+
+    def _must_exist(self, asked: ShipFilter) -> None:
+        """A name that no record has would give 0, which reads like a fact about the sea."""
+        for what, value, every in (
+            ("image", asked.image, "SELECT DISTINCT name FROM image"),
+            ("ship type", asked.ship_type, "SELECT DISTINCT ship_type FROM detection"),
+            ("sea area", asked.sea_area, "SELECT DISTINCT zone FROM detection"),
+        ):
+            if not value:
+                continue
+            with self.store.transaction() as db:
+                known = sorted(row[0] for row in db.execute(every) if row[0])
+            if not any(value.strip().lower() in one.lower() for one in known):
+                more = f", and {len(known) - 12} more" if len(known) > 12 else ""
+                raise NoSuchLookup(
+                    f"No {what} in the records is named {value!r}, so this says nothing about "
+                    f"the ships. The names are: {', '.join(known[:12]) or 'none'}{more}."
+                )
 
     def _count(self, asked: CountShips) -> dict:
         rows = self._found(asked)
@@ -364,6 +394,7 @@ class Facts:
         }
 
     def _list_images(self, asked: ListImages) -> dict:
+        self._must_exist(ShipFilter(image=asked.name))
         with self.store.transaction() as db:
             errors = {
                 row["image_id"]: (row["error"] or "").partition("\n")[0]
@@ -372,7 +403,7 @@ class Facts:
         found = [
             image
             for image in self._images()
-            if (asked.satellite is None or image.satellite == asked.satellite)
+            if (asked.satellite is None or image.satellite in _satellites(asked.satellite))
             and (not asked.name or asked.name.strip().lower() in image.name.lower())
             and (asked.state is None or image.state == asked.state)
             and (asked.first_day is None or image.time_utc.date() >= asked.first_day)
@@ -400,6 +431,10 @@ class Facts:
                 for image in found[: asked.limit]
             ],
         }
+
+
+def _satellites(chosen: str) -> tuple[str, ...]:
+    return OPTICAL if chosen == "optical" else (chosen,)
 
 
 def _time(image: Image) -> str:

@@ -70,14 +70,27 @@ def shown_images(store: Store) -> list[Image]:
     with store.transaction() as db:
         rows = db.execute(
             f"""SELECT i.*, (SELECT count(*) FROM detection d WHERE d.image_id = i.id
-                               AND {COUNTED}) AS ships FROM image i"""
+                               AND {COUNTED}) AS ships,
+                      (SELECT count(*) FROM detection d WHERE d.image_id = i.id AND {COUNTED}
+                               AND d.review = 'unreviewed') AS to_review FROM image i"""
         ).fetchall()
     return [
-        Image(id=r["id"], name=r["name"], satellite=r["satellite"], product_type="p",
-              time_utc=r["time_utc"], footprint={}, state="needs_review" if r["ships"] else "new",
-              ships=r["ships"], to_review=0, removed=0, in_library=False, views=[])
+        Image(
+            id=r["id"],
+            name=r["name"],
+            satellite=r["satellite"],
+            product_type="p",
+            time_utc=r["time_utc"],
+            footprint={},
+            state="needs_review" if r["to_review"] else "reviewed" if r["ships"] else "new",
+            ships=r["ships"],
+            to_review=r["to_review"],
+            removed=0,
+            in_library=False,
+            views=[],
+        )
         for r in rows
-    ]  # fmt: skip
+    ]
 
 
 @pytest.fixture
@@ -116,7 +129,7 @@ def test_counting_leaves_out_what_does_not_count(facts):
         ({"min_length_m": 100, "max_length_m": 200}, 2),
         ({"near_lon": 56.5, "near_lat": 25.0, "within_km": 5}, 2),
         ({"drawn_by_operator": True}, 0),
-        ({"image": "'; DROP TABLE detection; --"}, 0),
+        ({"satellite": "optical"}, 3),
     ],
 )
 def test_each_choice_narrows_the_count(facts, choices, ships):
@@ -172,6 +185,11 @@ def test_images_overview_and_guide(facts):
         ("list_ships", {"limit": 5000}),
         ("ship_details", {"ship": "00000000' OR 1"}),
         ("guide", {"topic": "Cooking"}),
+        # Not 0 ships, because nothing in the records has such a name.
+        ("count_ships", {"image": "radar"}),
+        ("count_ships", {"image": "'; DROP TABLE detection; --"}),
+        ("count_ships", {"ship_type": "submarine"}),
+        ("list_images", {"name": "radar"}),
     ],
 )
 def test_a_wrong_lookup_is_refused(facts, name, choices):

@@ -12,6 +12,7 @@
 <a href="#install">Install</a>
 <a href="#carry">Carry it to a closed network</a>
 <a href="#cards">Graphics cards</a>
+<a href="#assistant">Chat assistant</a>
 <a href="#internet">Internet</a>
 <a href="#library">The library folder</a>
 <a href="#backup">Backup and moving</a>
@@ -33,7 +34,7 @@
 <table>
 <tr><td>Windows</td><td>10 or 11, 64 bit, with Edge or Chrome</td></tr>
 <tr><td>Memory</td><td>16 GB</td></tr>
-<tr><td>Disk</td><td>8 GB for the standard version, about 6 GB more for the NVIDIA version, and room for images: 1 to 2 GB each if they are copied into the library</td></tr>
+<tr><td>Disk</td><td>8 GB for the standard version, about 6 GB more for the NVIDIA version, 8 GB more with the chat assistant, and room for images: 1 to 2 GB each if they are copied into the library</td></tr>
 </table>
 <p>The installer is not signed yet. Windows may say that it protected your PC. Compare the checksum first, then choose More info and Run anyway.</p>
 </section>
@@ -58,6 +59,18 @@
 <p>A whole Sentinel-2 image took 12 minutes on the Intel graphics of a laptop with a Core i7-1255U, and 25 minutes on its processor.</p>
 <p>On an NVIDIA RTX 4000 Ada the self-test passed. By its estimate, the detection in a whole image takes 2.2 minutes for Sentinel-1, 0.4 for Sentinel-2 and 0.7 for Landsat. Opening and reading the image comes on top. The card needs less than 2 GB of its memory.</p>
 <p class="soft">Other cards have not been tried yet. Run the self-test there first.</p>
+</section>
+<section id="assistant">
+<h1>Chat assistant</h1>
+<p>A language model that answers questions about the ships and images. It is a choice in the <code>nvidia</code> installer, needs an NVIDIA card, and works without internet.</p>
+<ol>
+<li>Download <code>gemma-4-12b-it-qat-q4_0.gguf</code> (7 GB) from <code>huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf</code>. It is a separate file, so that you carry it only once.</li>
+<li>Put it in the folder of the installer. Its checksum is in <code>checksums.txt</code>.</li>
+<li>Open the installer and tick “Install the chat assistant”. It then needs 8 GB more on the disk.</li>
+</ol>
+<p>An update keeps the model, so the file is not needed again. To remove the assistant, open the installer and take the tick away.</p>
+<p>The app runs it with llama.cpp in a process of its own, which listens only on this computer. The model file is checked before its first use. It takes about 9 GB of the card and leaves room for a running job. On a card with less than 16 GB a part runs on the processor, which is slower.</p>
+<p>If it does not start, <code>chat.log</code> in the library folder says why. Questions and answers are not kept in any file.</p>
 </section>
 <section id="internet">
 <h1>Internet</h1>
