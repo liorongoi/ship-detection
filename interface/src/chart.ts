@@ -456,12 +456,13 @@ export class Chart {
     this.when(() => this.source('chosen').setData(feature ?? EMPTY));
   }
 
-  /** Of one image, or of all. */
-  loadWakes(image?: string) {
-    this.when(() => {
-      this.map.setFilter('wakes', image ? ['==', ['get', 'image'], image] : null);
-      this.source('wakes').setData(`${location.origin}/api/wakes`);
-    });
+  loadWakes() {
+    this.when(() => this.source('wakes').setData(`${location.origin}/api/wakes`));
+  }
+
+  /** Shows the wakes of one image, or of all. */
+  onlyWakesOf(image: string | null) {
+    this.when(() => this.map.setFilter('wakes', image === null ? null : ['==', ['get', 'image'], image]));
   }
 
   loadFixed() {
@@ -527,6 +528,15 @@ export class Chart {
       const [west, south, east, north] = bounds(image);
       const seen = this.map.getBounds();
       if (!seen.contains([west, south]) || !seen.contains([east, north])) this.map.fitBounds([west, south, east, north], { padding: 40, animate: false });
+    });
+  }
+
+  /** Moves only if the whole image is out of sight. */
+  revealImage(image: Image) {
+    this.when(() => {
+      const [west, south, east, north] = bounds(image);
+      const seen = this.map.getBounds();
+      if (west > seen.getEast() || east < seen.getWest() || south > seen.getNorth() || north < seen.getSouth()) this.showImage(image);
     });
   }
 
