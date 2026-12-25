@@ -192,6 +192,21 @@ seas with a known answer (`tests/test_insights.py`): two lanes and an anchorage 
 place, course and ships a day, and ships that sail anywhere give no lane. A lane needs more ships in one
 stream than the same places with courses drawn by lot give.
 
+A ship ties a stream together only if so many of the ships ahead of it and behind it share its course
+that chance would do it once in a hundred. Without this rule the streams of a busy place grew into
+one, and lanes that 3 images off Fujairah showed were gone with the fourth. Checked on made-up seas
+with two opposite lanes, 12 km long, beside a crowded roadstead, 4 seas for each number of images:
+
+| Images | Both lanes found | One found | Length told | Random courses: seas with a false lane |
+|---|---|---|---|---|
+| 3 | 2 | 2 | 12 to 15 km | 0 of 10 |
+| 6 | 4 | 0 | 9 to 17 km | 0 of 10 |
+| 12 | 4 | 0 | 15 to 20 km | 0 of 10 |
+| 25 | 4 | 0 | 17 to 22 km | 1 of 10 |
+
+So a lane may be told somewhat too long. The ships a day use the same length for the ships and for the
+way, so they suffer less.
+
 ## Length, heading, speed, type and movement
 
 Ai2 trained these two networks on ships with AIS reports. They see 128 by 128 pixels around a ship
