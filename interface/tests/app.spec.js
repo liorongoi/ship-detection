@@ -652,6 +652,7 @@ test('the map shows the ships and wakes of all images, or only of the chosen one
   await go(page, 'Map');
   const only = page.getByLabel('Only the chosen image');
   await page.locator('.side .item .name').nth(5).click();
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(0); // the map is ready, so the zoom is not lost
   await page.click('[aria-label="Zoom in"]');
   await expect.poll(() => dots(page, green)).toBeGreaterThan(100); // more than the ship alone
   await only.click();
