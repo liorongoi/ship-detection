@@ -220,6 +220,7 @@ Ask these again after a change of the model, of llama.cpp or of `RULES`:
 | --- | --- |
 | How many ships are in each image? | the count of every image |
 | And how many of them are moving? | the same, for moving ships only |
+| How many moving ships are there? (in Hebrew) How many of them are tankers? | the moving tankers, not all tankers |
 | Which is the fastest ship? | the highest speed |
 | How many tankers of 200 m or more did Sentinel-2 find? | the count |
 | Were more moving ships found by radar or in the optical images? (in Hebrew) | both counts, in Hebrew |
@@ -243,6 +244,7 @@ These went wrong at first, and led to a change:
   satellite now give the ships per image.
 - After a question in Hebrew, English ones were answered in Hebrew, and once one was answered in French.
   The app now asks for Hebrew or English by name.
+- "How many of them are tankers?" after a question about moving ships counted all tankers.
 - Lanes and spacing were answered from the guide.
 - A median was called an average.
 
