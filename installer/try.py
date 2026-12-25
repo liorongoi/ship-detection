@@ -28,20 +28,27 @@ subprocess.run(
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
     folder = Path(temporary) / "ספינות ü"
     image = large_sentinel2(Path(temporary) / "my images")
+    chat = app / "chat"
     options = ["--folder", folder, "--models", models, "--area", app / "area", "--no-browser"]
+    if chat.is_dir():
+        options += ["--chat", chat, "--chat-on-processor"]
     service = subprocess.Popen(
         [python, "-I", "-m", "shipdet_service.main", *options], stdout=subprocess.PIPE, text=True
     )
     base, _, key = service.stdout.readline().strip().partition("/#key=")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def call(method, path, body=None):
+    def call(method, path, body=None, seconds=1800):
         headers = {"x-shipdet-session": key, "content-type": "application/json"}
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(f"{base}/{path}", data, headers, method=method)
-        with opener.open(request, timeout=120) as answer:
+        with opener.open(request, timeout=seconds) as answer:
             content = answer.read()
-        return json.loads(content) if content[:1] in (b"{", b"[") else content
+        return (
+            json.loads(content)
+            if answer.headers.get_content_type() == "application/json"
+            else content
+        )
 
     def ended(job):
         return job if job["state"] in ("done", "failed") else None
@@ -72,6 +79,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         assert Path(saved).stem == picture["name"]
         for part in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
             assert Path(saved).with_suffix(part).stat().st_size > 0
+        assert call("GET", "api/status")["chat"] == ("ready" if chat.is_dir() else "none")
+        if chat.is_dir():
+            started = time.monotonic()
+            question = {"text": "How many ships are there in all?"}
+            last = json.loads(call("POST", "api/chat", question).splitlines()[-1])
+            print(f"{last} in {time.monotonic() - started:.0f} s")
+            count = str(picture["ships"])
+            assert last["answer"]["basis"] == "data" and count in last["answer"]["text"], last
         call("POST", "api/close")
         assert service.wait(30) == 0
         print("The installed app passed")

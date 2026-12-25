@@ -42,7 +42,7 @@ export function records(count = 24) {
     properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
   }));
   const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', ships: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
-  return { ais, aisLayers, images, jobs, ships, orthophotos, found, online: false, downloads: [] };
+  return { ais, aisLayers, images, jobs, ships, orthophotos, found, online: false, downloads: [], chat: 'ready' };
 }
 
 export async function serve(data = records()) {
@@ -81,6 +81,11 @@ export async function serve(data = records()) {
     if (call.endsWith('/size')) return json(812.4);
     if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });
     if (call === 'POST /api/downloads') { for (const id of JSON.parse(body).ids) data.downloads.push({ id, name: id, state: ['running', 'failed', 'queued'][data.downloads.length % 3], progress: 0.4, megabytes: 1167.1, error: 'The download broke off. Try again; it goes on where it stopped.' }); change(); }
+    if (call === 'POST /api/chat') {
+      const said = data.says?.(JSON.parse(body)) ?? { text: 'There are 9 ships.\n- 3 in the first image\n- 6 in the others\nNone of them is reviewed yet.', basis: 'data', lookups: [{ name: 'count_ships', choices: { motion: 'moving', group_by: 'image' }, found: 9 }], ships: data.ships.slice(0, 3).map((s) => ({ id: s.properties.id, image_id: s.properties.image })) };
+      answer.write(`${JSON.stringify({ step: 'thinking' })}\n`);
+      return setTimeout(() => answer.end(`${JSON.stringify(said.problem ? { step: 'failed', problem: said.problem } : { step: 'done', answer: said })}\n`), data.wait ?? 150);
+    }
     if (call === 'POST /api/area') return json({ area: { type: 'Polygon', coordinates: [[[50, 24], [52, 24], [52, 25], [50, 24]]] }, parts: 2, exact: false });
     if (call === 'GET /api/ais') return json(data.aisLayers);
     if (call === 'GET /api/ais/ships') return json({ type: 'FeatureCollection', features: data.ais });
@@ -108,7 +113,7 @@ export async function serve(data = records()) {
         ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'POST /api/training') return json({ folder: 'C:\\out\\ship training data', ships: 2, left_out: 1 });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);

@@ -1,0 +1,13 @@
+{
+  "program": {
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13636/llama-b13636-bin-win-cuda-12.4-x64.zip",
+    "sha256": "not known yet",
+    "licence": "MIT"
+  },
+  "model": {
+    "name": "gemma-4-12b-it-qat-q4_0.gguf",
+    "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+    "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+    "licence": "Apache-2.0"
+  }
+}

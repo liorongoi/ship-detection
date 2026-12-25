@@ -129,6 +129,10 @@ def main() -> None:
     parser.add_argument("--models", type=Path, help="default: `models` in the library folder")
     parser.add_argument("--area", type=Path, help="default: `area` in the library folder")
     parser.add_argument("--interface", type=Path, default=beside, help="the built web page")
+    parser.add_argument("--chat", type=Path, help="folder of the language model, if installed")
+    parser.add_argument(
+        "--chat-on-processor", action="store_true", help="for tests: answers take minutes"
+    )
     parser.add_argument("--port", type=int, default=0, help="0 picks a free one")
     parser.add_argument("--air-gapped", action="store_true", help="never offer internet functions")
     parser.add_argument("--no-browser", action="store_true", help="only print the address")
@@ -157,6 +161,8 @@ def main() -> None:
             args.models or folder / "models",
             args.area or folder / "area",
             may_go_online=not args.air_gapped,
+            chat=args.chat,
+            chat_on_processor=args.chat_on_processor,
         )
         app = create_app(service, secret, port, args.interface)
         _share_session(folder, port, secret)

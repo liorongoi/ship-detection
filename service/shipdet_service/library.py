@@ -112,6 +112,11 @@ class Library:
             row = db.execute("SELECT path FROM image WHERE id = ?", (image_id,)).fetchone()
         return Path(row["path"]) if row else None
 
+    def name_of(self, image_id: str) -> str | None:
+        with self.store.transaction() as db:
+            row = db.execute("SELECT name FROM image WHERE id = ?", (image_id,)).fetchone()
+        return row["name"] if row else None
+
     def _views(self, row: sqlite3.Row) -> list[str]:
         names = VIEWS.get(row["satellite"], OPTICAL_VIEWS)
         return [v for v in names if (own(self.cache, row["id"]) / f"{v}.tif").is_file()]

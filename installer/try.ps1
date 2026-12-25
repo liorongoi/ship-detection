@@ -5,7 +5,10 @@ $ErrorActionPreference = "Stop"
 $setup = Get-ChildItem "$Folder\ship-finder-*.exe" | Select-Object -First 1
 # People have names with letters outside English, and folders with spaces.
 $place = "$env:USERPROFILE\Ünal אבג\Ship Finder"
-$done = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$place`"", "/LOG=$Folder\install.log" -Wait -PassThru
+# The standard installer has no such choice. The model lies beside the NVIDIA one.
+$model = Get-ChildItem "$Folder\*.gguf" | Select-Object -First 1
+$tasks = if ($model) { "chat" } else { "" }
+$done = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MERGETASKS=$tasks", "/DIR=`"$place`"", "/LOG=$Folder\install.log" -Wait -PassThru
 if ($done.ExitCode) { Get-Content "$Folder\install.log" -Tail 30; throw "Installing ended with code $($done.ExitCode)" }
 
 foreach ($program in "python.exe", "pythonw.exe") {
@@ -13,6 +16,11 @@ foreach ($program in "python.exe", "pythonw.exe") {
 }
 # Windows does not apply these rules to calls within the computer, which the app needs.
 $reached = & "$place\python\python.exe" -I -c "import socket; print(socket.socket().connect_ex(('1.1.1.1', 443)))"
+if ($model) {
+    New-NetFirewallRule -DisplayName "Ship Finder offline chat" -Direction Outbound -Program "$place\chat\llama\llama-server.exe" -Action Block | Out-Null
+    Remove-Item $model # the runner has little room, and the installed copy is used
+}
+elseif (Test-Path "$place\chat") { throw "This version must not hold the chat assistant" }
 if ($reached -eq "0") { throw "The app can still reach the internet, so this would prove nothing" }
 python "$PSScriptRoot\try.py" $place
 if ($LASTEXITCODE) { throw "The installed app did not pass" }

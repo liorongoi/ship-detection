@@ -3,6 +3,7 @@
 python -I installer/components.py C:/.../app/components.txt
 """
 
+import json
 import sys
 from importlib.metadata import distributions
 from pathlib import Path
@@ -25,7 +26,15 @@ lines = {
 note = (
     "The page also holds " + ", ".join(IN_THE_PAGE) + ", under the MIT and BSD-3-Clause licences."
 )
-Path(sys.argv[1]).write_text(
+place = Path(sys.argv[1])
+if (place.parent / "chat").is_dir():
+    about = json.loads(Path(__file__).with_name("chat.json").read_text("utf-8"))
+    release = about["program"]["url"].split("/")[-2]
+    lines |= {
+        f"llama.cpp  {release}  {about['program']['licence']}",
+        f"{about['model']['name']}  Google Gemma 4 12B  {about['model']['licence']}",
+    }
+place.write_text(
     "\n".join(["Libraries in this copy: name, version, licence", "", *sorted(lines, key=str.lower)])
     + f"\n\n{note}\n",
     "utf-8",

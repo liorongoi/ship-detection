@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
+import { Chat, type Talk } from './chat';
 import { Dialog } from './dialog';
 import { Gallery } from './gallery';
 import { Home } from './home';
@@ -31,6 +32,8 @@ function Whole() {
   const [adding, setAdding] = useState<{ dropped: Dropped[] | null } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [over, setOver] = useState(false);
+  const [chatting, setChatting] = useState(false);
+  const [talks, setTalks] = useState<Talk[]>([]);
   const quiet = useRef(0);
   const [search, setSearch] = useState<Search>(() => ({
     open: false, start: day(30), end: day(0), satellites: ['S1', 'S2'], cloud: 40, found: null, ticked: new Set(), pointed: null, busy: false,
@@ -92,13 +95,18 @@ function Whole() {
 
   return (
     <AppContext value={app}>
-      <div className={`whole${over ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.relatedTarget) setOver(false); }} onDrop={drop}>
+      <div className={`whole${over ? ' over' : ''}${chatting ? ' chatting' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.relatedTarget) setOver(false); }} onDrop={drop}>
         <nav aria-label="Main">
           {SCREENS.map(({ id, name, icon }) => (
             <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => go(id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
             </button>
           ))}
+          {live.status && live.status.chat !== 'none' && (
+            <button aria-pressed={chatting} onClick={() => setChatting(!chatting)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>Ask
+            </button>
+          )}
           <a href="/guide/index.html" target="_blank" rel="noreferrer">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.4v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" /></svg>Guide
           </a>
@@ -110,6 +118,7 @@ function Whole() {
           {screen === 'gallery' && <Gallery dark={dark} />}
           {screen === 'settings' && <Settings />}
         </main>
+        {chatting && <Chat talks={talks} setTalks={setTalks} close={() => setChatting(false)} />}
       </div>
       {adding && <Dialog close={() => setAdding(null)}><AddDialog key={adding.dropped ? 'dropped' : 'choose'} dropped={adding.dropped} close={() => setAdding(null)} /></Dialog>}
       {question && (

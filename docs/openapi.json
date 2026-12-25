@@ -3818,6 +3818,85 @@
         }
       }
     },
+    "/api/chat": {
+      "post": {
+        "summary": "Ask",
+        "description": "Tells each step, and at last the answer: one `ChatStep` on each line.",
+        "operationId": "ask_api_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatStep"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/background": {
       "get": {
         "summary": "Background",
@@ -4532,6 +4611,215 @@
           "path"
         ],
         "title": "BackupRequest"
+      },
+      "ChatAnswer": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "data",
+              "no_data",
+              "withheld"
+            ],
+            "title": "Basis",
+            "description": "no_data: nothing in the records was used. withheld: the assistant wrote numbers that are not in what it looked up, so its answer is not shown"
+          },
+          "lookups": {
+            "items": {
+              "$ref": "#/components/schemas/ChatLookup"
+            },
+            "type": "array",
+            "title": "Lookups"
+          },
+          "ships": {
+            "items": {
+              "$ref": "#/components/schemas/ChatShip"
+            },
+            "type": "array",
+            "title": "Ships"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "basis",
+          "lookups",
+          "ships"
+        ],
+        "title": "ChatAnswer"
+      },
+      "ChatLookup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "count_ships",
+              "list_ships",
+              "ship_details",
+              "list_images",
+              "guide",
+              "not_in_data"
+            ],
+            "title": "Name"
+          },
+          "choices": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Choices",
+            "description": "What it asked for, only what it chose itself"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found",
+            "description": "How many ships or images fit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "choices"
+        ],
+        "title": "ChatLookup",
+        "description": "Something that the assistant looked up in the app's records."
+      },
+      "ChatQuestion": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Before"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id",
+            "description": "The image that is open, for \u201cthis image\u201d"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ChatQuestion"
+      },
+      "ChatShip": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "image_id": {
+            "type": "string",
+            "title": "Image Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "image_id"
+        ],
+        "title": "ChatShip",
+        "description": "A ship in an answer, to show it on the map."
+      },
+      "ChatStep": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "thinking",
+              "looking",
+              "done",
+              "failed"
+            ],
+            "title": "Step"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "title": "ChatStep",
+        "description": "Sent while a question is answered, one line of JSON each. The last one ends it."
+      },
+      "ChatTurn": {
+        "properties": {
+          "by": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "assistant"
+            ],
+            "title": "By"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "by",
+          "text"
+        ],
+        "title": "ChatTurn",
+        "description": "One question or answer that was already on the page."
       },
       "Choice": {
         "properties": {
@@ -5979,6 +6267,16 @@
           },
           "packages": {
             "$ref": "#/components/schemas/Coverage"
+          },
+          "chat": {
+            "type": "string",
+            "enum": [
+              "none",
+              "no_card",
+              "ready"
+            ],
+            "title": "Chat",
+            "description": "Whether questions can be asked (NVIDIA version only)"
           }
         },
         "additionalProperties": false,
@@ -5993,7 +6291,8 @@
           "graphics_card",
           "extra_shapefiles",
           "self_test",
-          "packages"
+          "packages",
+          "chat"
         ],
         "title": "Status"
       },

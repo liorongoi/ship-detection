@@ -78,6 +78,9 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.3 -y --no-progress }
           .\installer\build.ps1 -Models data\models -Area data\area -Output $env:WORK -Gpu:$${{ matrix.kind == 'nvidia' }}
+      - name: Get the language model, which lies beside the NVIDIA installer
+        if: matrix.kind == 'nvidia'
+        run: python installer/get_chat_model.py $env:WORK
       - name: Install it, away from this folder and without a network, and use it
         shell: pwsh
         run: .\installer\try.ps1 -Folder $env:WORK

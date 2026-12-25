@@ -1,0 +1,23 @@
+name: Probe
+on:
+  push:
+    branches: [claude/project-thread-593jgc]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem
+          $c = Get-Content installer/chat.json | ConvertFrom-Json
+          Invoke-WebRequest $c.program.url -OutFile l.zip
+          (Get-FileHash l.zip).Hash.ToLower()
+          Expand-Archive l.zip x
+          Get-ChildItem x -Recurse | Select-Object Length, FullName | Format-Table -AutoSize | Out-String -Width 200
+          (Invoke-RestMethod https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/b13636).assets | Where-Object name -like '*win-cuda*' | Select-Object name, digest, size | Format-List

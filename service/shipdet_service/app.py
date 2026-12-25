@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import shutil
+import threading
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -24,6 +25,8 @@ from shipdet_contracts.api import (
     AisLook,
     AreaRequest,
     BackupRequest,
+    ChatQuestion,
+    ChatStep,
     Choice,
     Coverage,
     Cutoff,
@@ -60,9 +63,11 @@ from shipdet_worker.descriptions import DESCRIPTIONS
 
 from . import areas, backup, online_maps, search, tiles, training
 from .ais import Ais
+from .chat import Assistant, Stopped
 from .checkup import Checkup
 from .choose import choose
 from .downloads import Downloads
+from .facts import Facts
 from .internet import Internet
 from .jobs import JobManager, JobProblem
 from .library import Library
@@ -92,6 +97,8 @@ class Service:
         worker: Sequence[str] = WORKER,
         pictures: bool = True,
         may_go_online: bool = True,
+        chat: Path | None = None,
+        chat_on_processor: bool = False,
     ) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         self.folder, self.models, self.area = folder, models, area
@@ -116,6 +123,14 @@ class Service:
         self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
         self.checkup = Checkup(store, folder, models, self.library_changed, worker)
         self.ships = Ships(store, self.shapefiles, self.library_changed)
+        guide = Path(__file__).parent / "interface" / "guide" / "index.html"
+        self.chat = Assistant(
+            chat,
+            folder,
+            Facts(store, self.library.images, guide),
+            self.library_changed,
+            chat_on_processor,
+        )
 
     def try_out(self, folder: Path) -> None:
         """Reads a library that is about to be restored in every way that the page will."""
@@ -142,8 +157,10 @@ class Service:
         self.jobs.start()
         self.downloads.start()
         self.checkup.start()
+        self.chat.start()
 
     def close(self) -> None:
+        self.chat.close()
         self.checkup.close()
         self.downloads.close()
         self.jobs.close()
@@ -232,6 +249,7 @@ def create_app(
             graphics_card=service.checkup.card,
             processor=service.jobs.processor,
             packages=service.coverage(),
+            chat=service.chat.state,
         )
 
     @app.get("/api/now", responses=problems)
@@ -543,6 +561,53 @@ def create_app(
     def fixed_objects() -> dict[str, Any]:
         """Platforms, turbines and what the operator added, as GeoJSON points."""
         return ships.fixed_objects()
+
+    # ---- questions about the data ----
+
+    @app.post(
+        "/api/chat",
+        response_class=StreamingResponse,
+        responses={**problems, 200: {"model": ChatStep}},
+    )
+    async def ask(question: ChatQuestion) -> StreamingResponse:
+        """Tells each step, and at last the answer: one `ChatStep` on each line."""
+        name = None
+        if question.image_id:
+            name = await asyncio.to_thread(service.library.name_of, question.image_id)
+        steps: asyncio.Queue[ChatStep] = asyncio.Queue()
+        loop, stopped = asyncio.get_running_loop(), threading.Event()
+
+        def tell(step: ChatStep) -> None:
+            loop.call_soon_threadsafe(steps.put_nowait, step)
+
+        def work() -> None:
+            try:
+                answer = service.chat.ask(
+                    question, name, lambda step: tell(ChatStep(step=step)), stopped
+                )
+                tell(ChatStep(step="done", answer=answer))
+            except JobProblem as error:
+                tell(ChatStep(step="failed", problem=str(error)))
+            except Stopped:
+                tell(ChatStep(step="failed", problem="Stopped."))
+            except Exception:
+                log.exception("a question could not be answered")
+                tell(ChatStep(step="failed", problem="This did not work. Ask again."))
+
+        async def stream() -> AsyncIterator[str]:
+            threading.Thread(target=work, name="question", daemon=True).start()
+            try:
+                while True:
+                    step = await steps.get()
+                    yield step.model_dump_json() + "\n"
+                    if step.step in ("done", "failed"):
+                        return
+            finally:
+                stopped.set()  # also when the page goes away
+
+        return StreamingResponse(
+            stream(), media_type="application/x-ndjson", headers={"cache-control": "no-store"}
+        )
 
     # ---- the page itself ----
 

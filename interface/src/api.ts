@@ -16,6 +16,8 @@ export type AisColumns = Schemas['AisColumns'];
 export type AisFile = Schemas['AisFile'];
 export type AisLayer = Schemas['AisLayer'];
 export type Line = Schemas['Line'];
+export type ChatStep = Schemas['ChatStep'];
+export type ChatAnswer = Schemas['ChatAnswer'];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 
 /** A refusal or failure, in words the operator can use. */
@@ -109,6 +111,27 @@ export const api = {
   decide: (ids: string[], review: Ship['review']) => call<void>('PATCH', 'ships', { ids, review }),
   setCutoff: (id: string, cutoff: number) => call<void>('PUT', `images/${id}/cutoff`, { cutoff }),
 };
+
+/** Asks the assistant. Hears each step, and gives the answer. */
+export async function ask(question: Schemas['ChatQuestion'], hear: (step: ChatStep['step']) => void, signal: AbortSignal): Promise<ChatAnswer> {
+  const answer = await fetch('/api/chat', { method: 'POST', signal, headers: { ...SIGNED, 'content-type': 'application/json' }, body: JSON.stringify(question) }).catch(() => null);
+  if (!answer?.ok || !answer.body) throw new Problem(answer ? 'This did not work. Ask again.' : LOST);
+  const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) throw new Problem(LOST);
+    text += value;
+    const lines = text.split('\n');
+    text = lines.pop()!;
+    for (const line of lines) {
+      const said: ChatStep = JSON.parse(line);
+      if (said.answer) return said.answer;
+      if (said.step === 'failed') throw new Problem(said.problem ?? 'This did not work. Ask again.');
+      hear(said.step);
+    }
+  }
+}
 
 /** Follows the service, and connects again after a break. An EventSource could not send the key. */
 export function follow(hear: (now: Now) => void, lost: (yes: boolean) => void): () => void {
