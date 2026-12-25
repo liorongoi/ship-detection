@@ -458,7 +458,10 @@ class Facts:
         except JobProblem as problem:
             return {"nothing": str(problem), "to_review": _named(chosen[0].to_review, names)}
         notes = [
-            "Quote these findings with what they are based on. Call a finding possible if it is."
+            "Quote these findings with what they are based on. Call a finding possible if it is.",
+            "'X in the middle case' means that half are below X and half above. Say that (in "
+            "Hebrew: בחצי מהמקרים פחות מ-X), and never the word average (ממוצע), even if the "
+            "question does.",
         ]
         if len(areas) > 1:
             notes.append(f"This is 1 of {len(areas)} separate areas in the library.")

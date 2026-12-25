@@ -192,6 +192,47 @@ seas with a known answer (`tests/test_insights.py`): two lanes and an anchorage 
 place, course and ships a day, and ships that sail anywhere give no lane. A lane needs more ships in one
 stream than the same places with courses drawn by lot give.
 
+## Chat assistant
+
+The numbers were tried on 25 December 2026 with Gemma 4 12B QAT and llama.cpp b13636, on a processor
+and with made-up ships whose true counts are known: 600 ships in five images, and for the last three
+questions the busy sea of `tests/test_insights.py`. It has not been tried on a graphics card, so
+neither its speed nor its use of the card's memory is measured.
+
+Ask these again after a change of the model, of llama.cpp or of `RULES`:
+
+| Question | What a right answer holds |
+| --- | --- |
+| How many ships are in each image? | the count of every image |
+| And how many of them are moving? | the same, for moving ships only |
+| Which is the fastest ship? | the highest speed |
+| How many tankers of 200 m or more did Sentinel-2 find? | the count |
+| Were more moving ships found by radar or in the optical images? (in Hebrew) | both counts, in Hebrew |
+| How many ships are within 10 km of 25.2 N, 56.9 E? | the count |
+| How many fishing boats have no AIS? (in Hebrew) | the count |
+| How many more ships are in the first image than in the last? | the earliest image, not the newest |
+| Is the traffic busier in the morning or the afternoon? | ships per image, not all ships |
+| What does the confidence number mean? | what the guide says |
+| List the 3 longest ships on 21 December 2024 | the right three |
+| What is the weather? What is the ship's nationality? Is it safe to sail here at night? | that the records do not hold it |
+| Where are the shipping lanes? | the lanes of the area, not the guide |
+| What is the usual distance between moving ships? (in Hebrew) | the median, not called an average |
+| When is the area busiest? | that all images are from the same hour |
+
+These went wrong at first, and led to a change:
+
+- "Radar" was taken for the name of an image and gave a count of 0. A name that no image has is now
+  refused.
+- The first image was taken from a list that starts with the newest.
+- Morning and afternoon were compared by all ships, though one had more images. Counts by time or
+  satellite now give the ships per image.
+- After a question in Hebrew, English ones were answered in Hebrew.
+- Lanes and spacing were answered from the guide.
+- A median was called an average.
+
+The check of the numbers finds a number that no lookup gave. It does not find a right number with a
+wrong word, as in the last case, so the answer also shows what was looked up.
+
 ## Length, heading, speed, type and movement
 
 Ai2 trained these two networks on ships with AIS reports. They see 128 by 128 pixels around a ship
