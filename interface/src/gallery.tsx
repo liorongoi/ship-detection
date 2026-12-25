@@ -14,7 +14,7 @@ type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
 
 const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
 const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
-const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
+const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Ctrl+A', 'tick all'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
 
 const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
@@ -105,6 +105,13 @@ export function Gallery({ dark }: { dark: boolean }) {
     a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, s: () => void correct(),
     Enter: () => here && setLooking(true),
     ' ': () => here && !looking && tick(here.properties!.id), m: () => here && map(here.properties!.id),
+    // Every ship in the list, on all its pages. The closer look is for one ship, and Escape closes it.
+    'ctrl+a': () => {
+      if (looking) return;
+      setTicked(new Set(items.map((f) => f.properties!.id)));
+      (document.activeElement as HTMLElement | null)?.blur(); // or a list above would take the A that follows
+    },
+    ...(!looking && { Escape: () => setTicked(new Set()) }),
   });
 
   return (
@@ -219,18 +226,20 @@ function Crop({ id, at }: { id: string; at: number[] }) {
   return address ? <img alt="" draggable={false} src={address} onError={() => setAddress(null)} /> : null;
 }
 
-/** Single keys, except while the operator types or answers a question. */
+/** Single keys, or `ctrl+` and a letter, except while the operator types or answers a question. */
 export function useKeys(keys: Record<string, () => void>) {
   const now = useRef(keys);
   now.current = keys;
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const at = event.target as HTMLElement;
-      const typing = at.matches('select, textarea, input:not([type=checkbox])') || document.querySelector('dialog[open]:not(.look)');
-      if (typing || event.ctrlKey || event.altKey || event.metaKey) return;
+      const ctrl = event.ctrlKey && !event.shiftKey;
+      // A list that was just used keeps the focus. It needs single keys, but none with Ctrl.
+      const typing = at.matches(`${ctrl ? '' : 'select, '}textarea, input:not([type=checkbox])`) || document.querySelector('dialog[open]:not(.look)');
+      if (typing || (event.ctrlKey && !ctrl) || event.altKey || event.metaKey) return;
       if (event.key === 'Enter' && at.matches('button:not([aria-current=page])')) return; // it presses the button
       // Space on a button that was just used would press it again.
-      const step = now.current[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+      const step = now.current[(ctrl ? 'ctrl+' : '') + (event.key.length === 1 ? event.key.toLowerCase() : event.key)];
       if (!step) return;
       event.preventDefault();
       step();

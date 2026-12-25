@@ -380,6 +380,40 @@ test('a ship is looked at closer, with its box while Ctrl is held', async ({ pag
   await expect(page.locator('.crop').first()).toBeVisible();
 });
 
+test('Ctrl+A ticks every ship in the list, on all pages', async ({ page }) => {
+  await service.close();
+  service = await serve(records(80));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(service.address);
+  await page.click('text=Review 30 ships');
+  await expect(page.locator('.pages')).toContainText('Page 1 of');
+  const accept = page.locator('.gallery > .row .main');
+  await page.keyboard.press('Control+a');
+  await expect(accept).toHaveText('Accept 20'); // ten were removed by a filter
+  expect(await page.locator('.crop input:not(:checked)').count()).toBe(0);
+  expect(await page.evaluate(misfits)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(accept).toHaveText('Accept');
+
+  await page.selectOption('[aria-label=Notes]', 'moving');
+  await page.locator('[aria-label=Notes]').focus(); // where a click leaves it
+  await page.keyboard.press('Control+a');
+  await expect(accept).toHaveText('Accept 10');
+  await page.keyboard.press('a');
+  const moving = service.data.ships.map((s) => s.properties.id).filter((id) => id.endsWith('-1'));
+  await expect.poll(() => service.asked).toHaveLength(1);
+  expect(JSON.parse(service.asked[0].replace('PATCH ships ', '')).ids.sort()).toEqual(moving.sort());
+  await expect(page.locator('.crop')).toHaveCount(0);
+  await page.keyboard.press('u');
+  await expect(page.locator('.gallery > .row').first()).toContainText('10 ships');
+
+  await page.locator('.crop > button').first().click();
+  await page.keyboard.press('Control+a'); // the closer look is for one ship
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.closer')).toHaveCount(0);
+  await expect(accept).toHaveText('Accept');
+});
+
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
   await page.goto(service.address);
   await page.click('text=Review 9 ships');
