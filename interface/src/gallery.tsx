@@ -14,7 +14,7 @@ type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
 
 const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
 const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
-const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Ctrl+A', 'tick all'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
+const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['PgUp PgDn', 'page'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Ctrl+A', 'tick all'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
 
 const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
@@ -234,8 +234,8 @@ export function useKeys(keys: Record<string, () => void>) {
     const press = (event: KeyboardEvent) => {
       const at = event.target as HTMLElement;
       const ctrl = event.ctrlKey && !event.shiftKey;
-      // A list that was just used keeps the focus. It needs single keys, but none with Ctrl.
-      const typing = at.matches(`${ctrl ? '' : 'select, '}textarea, input:not([type=checkbox])`) || document.querySelector('dialog[open]:not(.look)');
+      // A list that was just used keeps the focus. It needs single keys, but none with Ctrl, and the pages are turned more often than its choices.
+      const typing = at.matches(`${ctrl || event.key.startsWith('Page') ? '' : 'select, '}textarea, input:not([type=checkbox])`) || document.querySelector('dialog[open]:not(.look)');
       if (typing || (event.ctrlKey && !ctrl) || event.altKey || event.metaKey) return;
       if (event.key === 'Enter' && at.matches('button:not([aria-current=page])')) return; // it presses the button
       // Space on a button that was just used would press it again.

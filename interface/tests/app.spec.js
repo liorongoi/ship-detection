@@ -414,6 +414,29 @@ test('Ctrl+A ticks every ship in the list, on all pages', async ({ page }) => {
   await expect(accept).toHaveText('Accept');
 });
 
+test('PgUp and PgDn turn the pages of the review', async ({ page }) => {
+  await service.close();
+  service = await serve(records(80));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(service.address);
+  await page.click('text=Review 30 ships');
+  const pages = page.locator('.pages');
+  await page.keyboard.press('PageDown');
+  await expect(pages).toContainText('Page 2 of');
+  await page.keyboard.press('PageUp');
+  await expect(pages).toContainText('Page 1 of');
+  await page.keyboard.press('PageUp');
+  await expect(pages).toContainText('Page 1 of');
+
+  const order = page.locator('[aria-label=Order]');
+  await order.selectOption('long');
+  await order.focus(); // where a click leaves it
+  await page.keyboard.press('PageDown');
+  await expect(pages).toContainText('Page 2 of');
+  await expect(order).toHaveValue('long');
+  expect(await page.evaluate(misfits)).toEqual([]);
+});
+
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
   await page.goto(service.address);
   await page.click('text=Review 9 ships');
