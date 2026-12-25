@@ -2,8 +2,8 @@
 #
 #   powershell -File installer\build.ps1 -Models D:\models -Area D:\area -Output D:\build
 #
-# -Gpu adds PyTorch for NVIDIA cards, about 3 GB more. Without it the app uses the
-# processor and Intel graphics.
+# -Gpu adds PyTorch for NVIDIA cards, about 3 GB more, and the program for the chat assistant.
+# Without it the app uses the processor and Intel graphics.
 param(
     [Parameter(Mandatory)][string]$Models,
     [Parameter(Mandatory)][string]$Area,
@@ -57,6 +57,20 @@ Copy-Item "$repository\interface\public\guide" $app -Recurse
 Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\models" "$app\area"
 Copy-Item "$repository\NOTICE", "$repository\installer\ship-finder.ico" $app
 
+if ($Gpu) {
+    # The program that runs the language model. It uses the NVIDIA libraries that PyTorch brings,
+    # so its own copies are left out. The model itself lies beside the installer (chat.json).
+    $chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json
+    $archive = "$Output\llama.zip"
+    Invoke-WebRequest $chat.program.url -OutFile $archive
+    $found = (Get-FileHash $archive).Hash.ToLower()
+    if ($found -ne $chat.program.sha256) { throw "The program of the chat assistant has changed: $found" }
+    Expand-Archive $archive "$app\chat\llama"
+    Remove-Item $archive
+    Copy-Item "$PSScriptRoot\llama-licence.txt" "$app\chat\llama"
+    Invoke-Checked $python -I "$PSScriptRoot\trim_chat.py" "$app\chat\llama"
+}
+
 Invoke-Checked $python -I "$PSScriptRoot\components.py" "$app\components.txt"
 
 # Proves that the pieces fit together before they are packed.
@@ -64,10 +78,11 @@ Invoke-Checked $python -I -c "import openvino, torch, torchvision, shipdet_servi
 
 $version = & $python -I -c "from importlib.metadata import version; print(version('ship-detection'))"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/O$Output" "$PSScriptRoot\ship-finder.iss"
+Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/DChatModel=$($chat.model.name)" "/O$Output" "$PSScriptRoot\ship-finder.iss"
 
 # So that the copy can be checked after it was carried to another computer (INS-5).
 Get-ChildItem $Output -File -Filter "ship-finder-*" | ForEach-Object {
     "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)"
 } | Set-Content "$Output\checksums.txt" -Encoding ascii
+if ($Gpu) { "$($chat.model.sha256)  $($chat.model.name)" | Add-Content "$Output\checksums.txt" -Encoding ascii }
 Write-Output "The installer is ready in $Output"

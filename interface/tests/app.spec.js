@@ -70,6 +70,12 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('.closer canvas')).toBeVisible();
     await fits('closer look');
     await page.click('.closer >> text=Close');
+    await go(page, 'Ask');
+    await fits('chat');
+    await page.click('.ideas button');
+    await expect(page.locator('.talk button')).toHaveCount(3);
+    await fits('answer');
+    await page.click('[aria-label="Close the chat"]');
     await go(page, 'Settings');
     await fits('settings');
     await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
@@ -134,6 +140,12 @@ for (const theme of ['light', 'dark']) {
     await page.click('text=Adjust');
     await expect(page.getByLabel('Contrast')).toBeVisible();
     await clear('adjust');
+    await go(page, 'Ask');
+    await clear('chat');
+    await page.click('.ideas button');
+    await expect(page.locator('.talk button')).toHaveCount(3);
+    await clear('answer');
+    await page.click('[aria-label="Close the chat"]');
     await go(page, 'Review');
     await page.selectOption('[aria-label=Show]', 'all');
     await clear('gallery');

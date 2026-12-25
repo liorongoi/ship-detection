@@ -1,5 +1,5 @@
 // Every word the operator reads, so that another language needs only another file (UI-10).
-import type { Image, Ship } from './api';
+import type { ChatAnswer, ChatStep, Image, Ship } from './api';
 
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
 export const many = (count: number, one: string, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`;
@@ -53,6 +53,26 @@ export const BASIS: Record<Ship['motion_by'], string> = {
   wake: 'From its wake', no_wake: 'No wake was found', no_search: 'It could not be checked, so it counts as standing', bands: 'Measured between the colours of the image',
   model: 'Estimated from the ship and its wake', ais: 'From AIS', operator: 'Set by you',
 };
+
+export const CHAT_IDEAS = ['How many ships were found in each image?', 'Which are the 5 longest ships?', 'What is usual in this area?', 'How do I compare with AIS?'];
+export const CHAT_STEP: Record<ChatStep['step'], string> = {
+  starting: 'Starting. The first question takes longer.', thinking: 'Thinking…', looking: 'Looking it up…', done: '', failed: '',
+};
+export const BASIS_OF_ANSWER: Record<ChatAnswer['basis'], string> = {
+  data: 'Looked up: ', no_data: 'Not from your data. ', withheld: 'Its numbers did not match the records, so the answer is not shown. ',
+};
+const LOOKUP: Record<ChatAnswer['lookups'][number]['name'], string> = {
+  overview: 'the whole library', count_ships: 'number of ships', list_ships: 'list of ships', ship_details: 'one ship', list_images: 'list of images', area_insights: 'the insights of the area', guide: 'the guide', not_in_data: '',
+};
+const ORDERING = ['limit', 'largest_first', 'ship'];
+/** What an answer rests on, such as "number of ships (motion moving): 14". */
+export function lookupWords(lookups: ChatAnswer['lookups']): string {
+  const words = lookups.filter((l) => l.name !== 'not_in_data').map(({ name, choices, found }) => {
+    const chosen = Object.entries(choices).filter(([key]) => !ORDERING.includes(key)).map(([key, value]) => `${key.replaceAll('_', ' ')} ${String(value).replaceAll('_', ' ')}`);
+    return `${LOOKUP[name]}${chosen.length ? ` (${chosen.join(', ')})` : ''}${found == null ? '' : `: ${found.toLocaleString('en')}`}`;
+  });
+  return words.length ? `${[...new Set(words)].join('; ')}.` : '';
+}
 
 export const time = (utc: string) => `${utc.slice(0, 10)} ${utc.slice(11, 16)}`;
 export function duration(seconds: number): string {

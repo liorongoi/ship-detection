@@ -11,6 +11,7 @@ and `docs/security.md` the protections.
 | `interface` | The browser | Shows and asks. It knows only the web API |
 | `service` | One, on 127.0.0.1 | Owns the database, the queue and the shapefiles. It never opens an image and never loads a model |
 | `worker` | One for each job, picture or check | Reads images, runs the networks, writes a result file. It never opens the database |
+| `llama-server` | One, on 127.0.0.1, while questions are asked | Runs the language model. Only in the NVIDIA version, if chosen in the installer |
 | `contracts` | None | What the others share: the API records, `schema.sql`, the detector description |
 
 A crash of a worker costs one group of tiles. A crash of the service leaves a complete database,
@@ -34,6 +35,19 @@ worker how the images fit (`align.py`). `study.py` works out what they tell, wit
 withheld everywhere. `report.py` writes the page and its layers.
 
 The database counts changes that a shapefile does not have yet (`shapefile_due`), so none is lost.
+
+## The chat assistant
+
+`chat.py` starts llama.cpp, gives the question to the model, and lets it ask for lookups until it
+answers. `facts.py` holds the lookups. The model has to begin with a lookup, never calculates, and
+an answer with a number that no lookup returned goes back once and is then withheld. To try it
+without a graphics card, put `llama-server` in `D:\chat\llama`, the model in `D:\chat`, and add
+`--chat D:\chat --chat-on-processor`. An answer then takes minutes.
+
+- **A new lookup:** add its choices and its function to `facts.py`, its name to `ChatLookup` in
+  `api.py`, and its words to `text.ts`. Return finished counts with notes, not raw rows.
+- **Another model or a newer llama.cpp:** change `installer/chat.json`, and `MODEL` in `chat.py`.
+  Then ask the questions in `docs/models.md` again.
 
 ## Usual changes
 

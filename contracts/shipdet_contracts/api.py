@@ -70,6 +70,10 @@ class Coverage(Record):
 ProcessorShare = Literal["all", "half", "quarter"]
 
 
+# none: not installed. no_card: installed, but there is no NVIDIA card that it can use.
+ChatState = Literal["none", "no_card", "ready"]
+
+
 class Status(Record):
     version: str
     air_gapped: bool
@@ -81,6 +85,7 @@ class Status(Record):
     extra_shapefiles: bool = Field(description="Whether outlines and wakes get files too")
     self_test: Literal["none", "running", "passed", "failed"]
     packages: Coverage
+    chat: ChatState = Field(description="Whether questions can be asked (NVIDIA version only)")
 
 
 class Hidden(Record):
@@ -399,6 +404,61 @@ class Ship(Record):
     filter_reason: str | None
     zone: str
     note: str | None
+
+
+class ChatTurn(Record):
+    """One question or answer that was already on the page."""
+
+    by: Literal["operator", "assistant"]
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ChatQuestion(Record):
+    text: str = Field(min_length=1, max_length=2000)
+    before: list[ChatTurn] = Field(default_factory=list, max_length=20)
+    image_id: str | None = Field(None, description="The image that is open, for “this image”")
+
+
+class ChatLookup(Record):
+    """Something that the assistant looked up in the app's records."""
+
+    name: Literal[
+        "overview",
+        "count_ships",
+        "list_ships",
+        "ship_details",
+        "list_images",
+        "area_insights",
+        "guide",
+        "not_in_data",
+    ]
+    choices: dict[str, Any] = Field(description="What it asked for, only what it chose itself")
+    found: int | None = Field(None, description="How many ships or images fit")
+
+
+class ChatShip(Record):
+    """A ship in an answer, to show it on the map."""
+
+    id: str
+    image_id: str
+
+
+class ChatAnswer(Record):
+    text: str
+    basis: Literal["data", "no_data", "withheld"] = Field(
+        description="no_data: nothing in the records was used. withheld: the assistant wrote "
+        "numbers that are not in what it looked up, so its answer is not shown"
+    )
+    lookups: list[ChatLookup]
+    ships: list[ChatShip]
+
+
+class ChatStep(Record):
+    """Sent while a question is answered, one line of JSON each. The last one ends it."""
+
+    step: Literal["starting", "thinking", "looking", "done", "failed"]
+    answer: ChatAnswer | None = None
+    problem: str | None = None
 
 
 class InsightsRequest(Record):

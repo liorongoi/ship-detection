@@ -815,6 +815,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description Tells each step, and at last the answer: one `ChatStep` on each line.
+         */
+        post: operations["ask_api_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/insights": {
         parameters: {
             query?: never;
@@ -1185,6 +1205,93 @@ export interface components {
             name: string;
             /** Value */
             value: number;
+        };
+        /** ChatAnswer */
+        ChatAnswer: {
+            /** Text */
+            text: string;
+            /**
+             * Basis
+             * @description no_data: nothing in the records was used. withheld: the assistant wrote numbers that are not in what it looked up, so its answer is not shown
+             * @enum {string}
+             */
+            basis: "data" | "no_data" | "withheld";
+            /** Lookups */
+            lookups: components["schemas"]["ChatLookup"][];
+            /** Ships */
+            ships: components["schemas"]["ChatShip"][];
+        };
+        /**
+         * ChatLookup
+         * @description Something that the assistant looked up in the app's records.
+         */
+        ChatLookup: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "overview" | "count_ships" | "list_ships" | "ship_details" | "list_images" | "area_insights" | "guide" | "not_in_data";
+            /**
+             * Choices
+             * @description What it asked for, only what it chose itself
+             */
+            choices: {
+                [key: string]: unknown;
+            };
+            /**
+             * Found
+             * @description How many ships or images fit
+             */
+            found?: number | null;
+        };
+        /** ChatQuestion */
+        ChatQuestion: {
+            /** Text */
+            text: string;
+            /** Before */
+            before?: components["schemas"]["ChatTurn"][];
+            /**
+             * Image Id
+             * @description The image that is open, for “this image”
+             */
+            image_id?: string | null;
+        };
+        /**
+         * ChatShip
+         * @description A ship in an answer, to show it on the map.
+         */
+        ChatShip: {
+            /** Id */
+            id: string;
+            /** Image Id */
+            image_id: string;
+        };
+        /**
+         * ChatStep
+         * @description Sent while a question is answered, one line of JSON each. The last one ends it.
+         */
+        ChatStep: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "starting" | "thinking" | "looking" | "done" | "failed";
+            answer?: components["schemas"]["ChatAnswer"] | null;
+            /** Problem */
+            problem?: string | null;
+        };
+        /**
+         * ChatTurn
+         * @description One question or answer that was already on the page.
+         */
+        ChatTurn: {
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "operator" | "assistant";
+            /** Text */
+            text: string;
         };
         /** Choice */
         Choice: {
@@ -2144,6 +2251,12 @@ export interface components {
              */
             self_test: "none" | "running" | "passed" | "failed";
             packages: components["schemas"]["Coverage"];
+            /**
+             * Chat
+             * @description Whether questions can be asked (NVIDIA version only)
+             * @enum {string}
+             */
+            chat: "none" | "no_card" | "ready";
         };
         /** SupportRequest */
         SupportRequest: {
@@ -5413,6 +5526,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_api_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatStep"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Internal Server Error */

@@ -1,0 +1,365 @@
+"""The chat assistant: what it can look up, and that it never shows a number it did not find."""
+
+import json
+import subprocess
+import sys
+import threading
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import psutil
+import pytest
+from fastapi.testclient import TestClient
+from shipdet_contracts.api import ChatQuestion, Image
+from shipdet_service.app import Service, create_app
+from shipdet_service.chat import MODEL, PROGRAM, WITHHELD, Assistant, unknown_numbers
+from shipdet_service.facts import COUNTED, Facts, NoSuchLookup, distance_km
+from shipdet_service.jobs import JobProblem
+from shipdet_service.store import Store
+
+from .test_insights import Sea, busy
+
+GUIDE = Path(__file__).parents[1] / "interface" / "public" / "guide" / "index.html"
+IMAGES = [
+    ("a" * 32, "S1A_IW_GRDH_1SDV_20241220T145100_X", "S1", "2024-12-20T14:51:00Z"),
+    ("b" * 32, "S2B_MSIL1C_20241221T070219_Y", "S2", "2024-12-21T07:02:19Z"),
+    ("c" * 32, "LC09_L1TP_164050_20241229_Z", "L9", "2024-12-29T07:08:09Z"),
+]
+# image, lon, lat, length, speed, motion, review, removed by, AIS, type, area
+SHIPS = [
+    (0, 56.50, 25.00, 183.0, 12.4, "moving", "accepted", None, "matched", "tanker"),
+    (0, 56.60, 25.10, 240.5, 14.1, "moving", "unreviewed", None, "no_match", "cargo"),
+    (0, 56.70, 25.20, 61.0, None, "standing", "unreviewed", None, "no_match", None),
+    (0, 56.80, 25.30, 90.0, None, "standing", "declined", None, "no_match", None),
+    (0, 56.90, 25.40, 70.0, None, "standing", "unreviewed", "land", None, None),
+    (1, 56.51, 25.01, 185.0, 11.9, "moving", "accepted", None, None, "tanker"),
+    (1, 57.50, 25.00, 332.0, None, "standing", "edited", None, None, "tanker"),
+    (1, 57.60, 24.90, None, None, "standing", "accepted", None, None, None),
+    (1, 57.70, 24.80, 20.0, None, "standing", "unreviewed", "score", None, None),
+]
+
+
+def fill(store: Store) -> None:
+    with store.transaction() as db:
+        for number, name, satellite, time_utc in IMAGES:
+            db.execute(
+                """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc,
+                       footprint, path, in_library, added_utc)
+                   VALUES (?, ?, ?, ?, 'p', ?, '{}', 'p', 0, 't')""",
+                (number, number, name, satellite, time_utc),
+            )
+        for n, (image, _, _, _) in enumerate(IMAGES):
+            db.execute(
+                """INSERT INTO job (id, image_id, state, position, settings, detector,
+                       detector_version, created_utc)
+                   VALUES (?, ?, 'done', ?, '{}', 'd', '1', 't')""",
+                (f"job{n}", image, n),
+            )
+        for n, ship in enumerate(SHIPS):
+            image, *values = ship
+            db.execute(
+                """INSERT INTO detection (id, image_id, job_id, source, score, confidence,
+                       lon, lat, length_m, speed_kn, motion, review, filter_reason, ais_status,
+                       ship_type, motion_by, zone)
+                   VALUES (?, ?, ?, 'auto', 0.9, 0.8, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'model',
+                       'Hormuz and Oman Gulf')""",
+                (f"{n:08x}-0000", IMAGES[image][0], f"job{image}", *values),
+            )
+
+
+def shown_images(store: Store) -> list[Image]:
+    with store.transaction() as db:
+        rows = db.execute(
+            f"""SELECT i.*, (SELECT count(*) FROM detection d WHERE d.image_id = i.id
+                               AND {COUNTED}) AS ships,
+                      (SELECT count(*) FROM detection d WHERE d.image_id = i.id AND {COUNTED}
+                               AND d.review = 'unreviewed') AS to_review FROM image i"""
+        ).fetchall()
+    return [
+        Image(
+            id=r["id"],
+            name=r["name"],
+            satellite=r["satellite"],
+            product_type="p",
+            time_utc=r["time_utc"],
+            footprint={},
+            state="needs_review" if r["to_review"] else "reviewed" if r["ships"] else "new",
+            ships=r["ships"],
+            to_review=r["to_review"],
+            removed=0,
+            in_library=False,
+            views=[],
+        )
+        for r in rows
+    ]
+
+
+@pytest.fixture
+def facts(tmp_path):
+    store = Store(tmp_path / "project.db")
+    fill(store)
+    return Facts(store, lambda: shown_images(store), GUIDE)
+
+
+def test_counting_leaves_out_what_does_not_count(facts):
+    all_ships, _ = facts.look_up("count_ships", {})
+    assert (all_ships["ships"], all_ships["moving"], all_ships["standing"]) == (6, 3, 3)
+    assert all_ships["not_reviewed_yet"] == 2
+    assert all_ships["length_m"] == {
+        "known_for_ships": 5, "smallest": 61, "median": 185, "average": 200.3, "largest": 332,
+    }  # fmt: skip
+    assert any("counts in each" in note for note in all_ships["notes"])
+    assert any("2 of these are not reviewed" in note for note in all_ships["notes"])
+
+
+@pytest.mark.parametrize(
+    ("choices", "ships"),
+    [
+        ({"satellite": "S1"}, 3),
+        ({"satellite": "L9"}, 0),
+        ({"image": "msil1c_20241221"}, 3),
+        ({"first_day": "2024-12-21"}, 3),
+        ({"last_day": "2024-12-20"}, 3),
+        ({"motion": "moving", "min_speed_kn": 12}, 2),
+        ({"review": "declined"}, 1),
+        ({"review": "accepted"}, 3),
+        ({"removed_by_filter": True}, 1),
+        ({"ais": "no_match"}, 2),
+        ({"ship_type": "Tanker"}, 3),
+        ({"sea_area": "hormuz"}, 6),
+        ({"min_length_m": 100, "max_length_m": 200}, 2),
+        ({"near_lon": 56.5, "near_lat": 25.0, "within_km": 5}, 2),
+        ({"drawn_by_operator": True}, 0),
+        ({"satellite": "optical"}, 3),
+    ],
+)
+def test_each_choice_narrows_the_count(facts, choices, ships):
+    answer, understood = facts.look_up("count_ships", choices)
+    assert answer["ships"] == ships and understood.keys() == choices.keys()
+
+
+def test_groups_add_up(facts):
+    for group in ("image", "satellite", "radar_or_optical", "day",
+                  "month", "hour_utc", "motion", "review", "ais",
+                  "ship_type", "sea_area"):  # fmt: skip
+        answer, _ = facts.look_up("count_ships", {"group_by": group})
+        assert sum(g["ships"] for g in answer["groups"]) == answer["ships"] == 6, group
+    types, _ = facts.look_up("count_ships", {"group_by": "ship_type"})
+    assert types["groups"][0]["ship_type"] == "tanker"
+    assert types["groups"][0]["percent_of_ships"] == 50
+    # More ships in more images is not a busier hour. An image without ships counts too.
+    hours, _ = facts.look_up("count_ships", {"group_by": "hour_utc", "motion": "moving"})
+    assert [(g["ships"], g["images_searched"], g["ships_per_image"]) for g in hours["groups"]] == [
+        (1, 2, 0.5),
+        (2, 1, 2),
+    ]
+    empty, _ = facts.look_up("count_ships", {"group_by": "satellite", "satellite": "L9"})
+    assert empty["groups"][0]["ships"] == 0 and empty["groups"][0]["images_searched"] == 1
+
+
+def test_lists_are_in_order_and_say_what_is_unknown(facts):
+    longest, _ = facts.look_up("list_ships", {"sort_by": "length", "limit": 2})
+    assert [s["length_m"] for s in longest["shown"]] == [332, 240.5]
+    assert longest["ships_that_fit"] == 6
+    assert any("length is unknown" in note for note in longest["notes"])
+    nearest, _ = facts.look_up(
+        "list_ships",
+        {"sort_by": "distance", "largest_first": False, "near_lon": 57.5, "near_lat": 25,
+         "within_km": 50},
+    )  # fmt: skip
+    assert [s["km_away"] for s in nearest["shown"]] == [0, 15]
+    code = longest["shown"][0]["ship"]
+    one, _ = facts.look_up("ship_details", {"ship": code})
+    assert one["length_m"] == 332 and one["motion_known_by"] == "estimated from the picture"
+    assert facts.whole([code]) == [("00000006-0000", "b" * 32)]
+
+
+def test_images_overview_and_guide(facts):
+    newest, _ = facts.look_up("list_images", {"limit": 1})
+    assert newest["order"] == "newest first"
+    assert newest["earliest_that_fits"]["image"] == IMAGES[0][1]
+    assert newest["images_that_fit"] == 3 and newest["shown"][0]["satellite"] == "Landsat 9"
+    library, _ = facts.look_up("overview", {})
+    assert library["images"] == 3 and library["ships"]["ships"] == 6
+    topic, _ = facts.look_up("guide", {"topic": "Compare with AIS"})
+    assert "Settings, AIS, Add" in topic["guide"]
+    json.dumps(facts.described())
+
+
+@pytest.mark.parametrize(
+    ("name", "choices"),
+    [
+        ("drop_ships", {}),
+        ("count_ships", {"colour": "red"}),
+        ("count_ships", {"satellite": "S9"}),
+        ("count_ships", {"near_lon": 5}),
+        ("list_ships", {"sort_by": "distance"}),
+        ("list_ships", {"limit": 5000}),
+        ("ship_details", {"ship": "00000000' OR 1"}),
+        ("guide", {"topic": "Cooking"}),
+        # Not 0 ships, because nothing in the records has such a name.
+        ("count_ships", {"image": "radar"}),
+        ("count_ships", {"image": "'; DROP TABLE detection; --"}),
+        ("count_ships", {"ship_type": "submarine"}),
+        ("list_images", {"name": "radar"}),
+    ],
+)
+def test_a_wrong_lookup_is_refused(facts, name, choices):
+    with pytest.raises(NoSuchLookup):
+        facts.look_up(name, choices)
+
+
+def test_distances():
+    assert distance_km(0, 0, 0, 1) == pytest.approx(111.19, abs=0.01)
+    assert distance_km(179.5, 0, -179.5, 0) == pytest.approx(111.19, abs=0.01)
+
+
+FOUND = json.dumps({"ships": 14, "length_m": 183.4, "time_utc": "2024-12-21 07:02", "all": 1234,
+                    "image": "S2B_MSIL1C_20241221T070219_N0511", "lat": 25.0123})  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("answer", "wrong"),
+    [
+        ("There are 14 ships, and the longest is 183.4 m.", []),
+        ("The longest is 183m, at 25.01.", []),
+        ("In all 1,234 on 21 December 2024 at 07:02.", []),
+        ("יש 14 ספינות.", []),
+        ("1. The first\n2. The second", []),
+        ("In S2B_MSIL1C_20241221T070219_N0511 there are 14.", []),
+        ("Sentinel-2 found 14, and Landsat 8 and 9 found 14.", []),
+        ("There are 15 ships.", ["15"]),
+        ("There are 14 ships, 9 of them tankers.", ["9"]),
+        ("The longest is 184 m.", ["184"]),
+        ("In S2B_MSIL1C_20250101T000000_N0999.", ["S2B_MSIL1C_20250101T000000_N0999."]),
+        ("About 14.5 knots", ["14.5"]),
+        ("ב-15 תמונות", ["15"]),
+    ],
+)
+def test_numbers_that_nobody_looked_up_are_found(answer, wrong):
+    assert unknown_numbers(answer, [FOUND]) == wrong
+
+
+class Scripted(Assistant):
+    """Says what a test tells it to, in place of the language model."""
+
+    def __init__(self, facts, folder, *said):
+        super().__init__(folder, folder, facts)
+        self.state, self.said, self.heard = "ready", list(said), []
+
+    def _wake(self, stopped):
+        pass
+
+    def _generate(self, messages, lookups, stopped):
+        self.heard.append((lookups, json.loads(json.dumps(messages))))
+        said = self.said.pop(0)
+        return said if isinstance(said, dict) else {"content": said}
+
+
+def look(name, **choices):
+    call = {"id": "1", "type": "function"}
+    return {"tool_calls": [call | {"function": {"name": name, "arguments": json.dumps(choices)}}]}
+
+
+def ask(assistant, text="How many?", **more):
+    return assistant.ask(ChatQuestion(text=text, **more), None, lambda _: None, threading.Event())
+
+
+def test_an_answer_rests_on_a_lookup(facts, tmp_path):
+    assistant = Scripted(facts, tmp_path, look("list_ships", motion="moving"), "**3** ships move.")
+    answer = ask(assistant)
+    assert (answer.text, answer.basis) == ("3 ships move.", "data")
+    assert answer.lookups[0].choices == {"motion": "moving"} and answer.lookups[0].found == 3
+    assert len(answer.ships) == 3 and answer.ships[0].image_id in ("a" * 32, "b" * 32)
+    # The first thing that the model does is always a lookup.
+    assert [lookups for lookups, _ in assistant.heard] == ["required", "auto"]
+
+
+def test_an_invented_number_is_corrected_or_not_shown(facts, tmp_path):
+    corrected = Scripted(facts, tmp_path, look("count_ships"), "There are 99.", "There are 6.")
+    assert ask(corrected).text == "There are 6."
+    assert "99" in corrected.heard[-1][1][-1]["content"]
+    stubborn = Scripted(facts, tmp_path, look("count_ships"), "There are 99.", "Still 99.")
+    answer = ask(stubborn)
+    assert (answer.text, answer.basis) == (WITHHELD, "withheld")
+
+
+def test_a_wrong_or_endless_lookup_ends(facts, tmp_path):
+    wrong = Scripted(facts, tmp_path, look("count_ships", colour="red"), look("count_ships"), "6")
+    assert ask(wrong).basis == "data"
+    endless = Scripted(facts, tmp_path, *[look("overview")] * 5, "I found 3 images.")
+    assert ask(endless).text == "I found 3 images."
+    assert endless.heard[-1][0] == "none"
+    unknown = Scripted(facts, tmp_path, look("not_in_data", missing="weather"), "Not in here.")
+    assert ask(unknown).basis == "no_data"
+
+
+def test_one_question_at_a_time(facts, tmp_path):
+    assistant = Scripted(facts, tmp_path)
+    with assistant._asking, pytest.raises(JobProblem, match="busy"):
+        ask(assistant)
+    assistant.state = "no_card"
+    with pytest.raises(JobProblem, match="graphics card"):
+        ask(assistant)
+
+
+def test_a_wrong_model_file_is_refused(facts, tmp_path):
+    (tmp_path / MODEL).write_bytes(b"another model")
+    assistant = Assistant(tmp_path, tmp_path, facts, on_processor=True)
+    assistant.state = "ready"
+    with pytest.raises(JobProblem, match="not the approved one"):
+        ask(assistant)
+
+
+def test_the_page_gets_each_step(tmp_path):
+    service = Service(tmp_path / "library", tmp_path, tmp_path)
+    app = create_app(service, "secret", 8123)
+    page = TestClient(
+        app, base_url="http://127.0.0.1:8123", headers={"x-shipdet-session": "secret"}
+    )
+    assert page.get("/api/status").json()["chat"] == "none"
+    [refused] = page.post("/api/chat", json={"text": "Hello"}).text.splitlines()
+    assert json.loads(refused)["step"] == "failed"
+    fill(service.store)
+    service.chat = Scripted(
+        service.chat.facts, tmp_path, look("count_ships", satellite="S1"), "There are 3."
+    )
+    answer = page.post("/api/chat", json={"text": "How many?", "image_id": "a" * 32})
+    steps = [json.loads(line) for line in answer.text.splitlines()]
+    assert [s["step"] for s in steps] == ["starting", "thinking", "looking", "thinking", "done"]
+    assert steps[-1]["answer"]["text"] == "There are 3."
+    question = service.chat.heard[0][1][-1]["content"]
+    assert "Answer in English." in question
+    assert IMAGES[0][1] in question and f"{datetime.now(UTC):%Y-%m-%d}" in question
+
+
+def test_the_program_ends_with_the_app():
+    command = [sys.executable, "-m", "shipdet_service.leash"]
+    program = [sys.executable, "-c", "import time; time.sleep(60)"]
+    leash = subprocess.Popen([*command, *program], stdin=subprocess.PIPE)
+    end = time.monotonic() + 20
+    while not (children := psutil.Process(leash.pid).children()) and time.monotonic() < end:
+        time.sleep(0.05)
+    leash.stdin.close()  # as when the app crashes
+    leash.wait(timeout=10)
+    assert children and not psutil.wait_procs(children, timeout=10)[1]
+    assert PROGRAM.startswith("llama-server")
+
+
+def test_the_insights_are_quoted_with_what_they_rest_on(tmp_path, monkeypatch):
+    sea = Sea(tmp_path)
+    images = busy(sea)
+    facts = Facts(sea.store, lambda: shown_images(sea.store), None, sea.maker)
+    found, _ = facts.look_up("area_insights", {})
+    assert found["images"] == 6 and found["ships"] == 108 and len(found["lanes"]) == 2
+    assert all(f["based_on"] and f["strength"] in ("clear", "possible") for f in found["findings"])
+    assert "line" not in found["lanes"][0]
+    assert len(json.dumps(found)) < 20_000  # must fit in what the model keeps in mind
+    # An image that is not reviewed does not count, and its name says which one it is.
+    sea.ship(images[0], 56.5, 25, review="unreviewed")
+    found, _ = facts.look_up("area_insights", {"image": images[1]})
+    assert found["left_out"] == [images[0]] and found["images"] == 5
+    monkeypatch.setattr(sea.maker, "facts", lambda _: (_ for _ in ()).throw(JobProblem("Review.")))
+    assert facts.look_up("area_insights", {})[0]["nothing"] == "Review."
+    assert "area_insights" not in str(Facts(sea.store, list).described())

@@ -26,17 +26,32 @@ CloseApplications=yes
 [Files]
 ; The model files do not get smaller by packing them.
 Source: "{#App}\models\*"; DestDir: "{app}\models"; Flags: ignoreversion nocompression
-Source: "{#App}\*"; Excludes: "\models\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#App}\*"; Excludes: "\models\*,\chat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+#if Kind == "nvidia"
+Source: "{#App}\chat\*"; DestDir: "{app}\chat"; Tasks: chat; Flags: ignoreversion recursesubdirs
+; The language model is one large file that seldom changes. It lies beside the installer, so that
+; an update does not carry it again.
+Source: "{src}\{#ChatModel}"; DestDir: "{app}\chat"; Tasks: chat; Flags: external ignoreversion skipifsourcedoesntexist
+#endif
 
 [InstallDelete]
 ; Files that an older version had and this one does not must not stay behind.
 Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\chat\llama"
+#if Kind == "nvidia"
+Type: filesandordirs; Name: "{app}\chat"; Tasks: not chat
+#else
+Type: filesandordirs; Name: "{app}\chat"
+#endif
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 
 [Tasks]
 Name: "airgapped"; Description: "This computer must never use the internet: leave out all internet functions"; Flags: unchecked
+#if Kind == "nvidia"
+Name: "chat"; Description: "Install the chat assistant, which answers questions about your ships and images (7.5 GB more)"; Flags: unchecked
+#endif
 
 [Icons]
 Name: "{autoprograms}\Ship Finder"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\ship-finder.ico"
@@ -56,4 +71,25 @@ begin
   Result := ExpandConstant('-I -m shipdet_service.main --models "{app}\models" --area "{app}\area"');
   if WizardIsTaskSelected('airgapped') then
     Result := Result + ' --air-gapped';
+#if Kind == "nvidia"
+  if WizardIsTaskSelected('chat') then
+    Result := Result + ExpandConstant(' --chat "{app}\chat"');
+#endif
 end;
+
+#if Kind == "nvidia"
+function NextButtonClick(Page: Integer): Boolean;
+begin
+  Result := True;
+  if (Page = wpSelectTasks) and WizardIsTaskSelected('chat')
+    and not FileExists(ExpandConstant('{src}\{#ChatModel}'))
+    and not FileExists(ExpandConstant('{app}\chat\{#ChatModel}')) then
+  begin
+    SuppressibleMsgBox('The chat assistant needs its language model. Put the file' + #13#10
+      + '{#ChatModel}' + #13#10
+      + 'in the folder of this installer and press Next again, or go on without the assistant.',
+      mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+#endif
