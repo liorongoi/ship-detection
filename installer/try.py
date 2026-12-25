@@ -89,6 +89,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
             print(f"{last} in {time.monotonic() - started:.0f} s")
             count = str(picture["ships"])
             assert last["answer"]["basis"] == "data" and count in last["answer"]["text"], last
+            assert "ship" in last["answer"]["text"], last  # it once answered in French
         call("POST", "api/close")
         assert service.wait(30) == 0
         print("The installed app passed")

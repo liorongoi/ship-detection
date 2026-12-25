@@ -275,8 +275,8 @@ class Assistant:
         asked = f"Today is {datetime.now(UTC):%Y-%m-%d}."
         if image:
             asked += f" The image that is open now: {image}."
-        # Else it goes on in the language of the question before.
-        language = "Hebrew" if HEBREW.search(question.text) else "the language of this question"
+        # By name: asked for "the language of this question", it answered English ones in others.
+        language = "Hebrew" if HEBREW.search(question.text) else "English"
         asked += f" Answer in {language}."
         messages = [
             {"role": "system", "content": RULES},

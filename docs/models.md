@@ -241,7 +241,8 @@ These went wrong at first, and led to a change:
 - The first image was taken from a list that starts with the newest.
 - Morning and afternoon were compared by all ships, though one had more images. Counts by time or
   satellite now give the ships per image.
-- After a question in Hebrew, English ones were answered in Hebrew.
+- After a question in Hebrew, English ones were answered in Hebrew, and once one was answered in French.
+  The app now asks for Hebrew or English by name.
 - Lanes and spacing were answered from the guide.
 - A median was called an average.
 

@@ -330,7 +330,7 @@ def test_the_page_gets_each_step(tmp_path):
     assert [s["step"] for s in steps] == ["starting", "thinking", "looking", "thinking", "done"]
     assert steps[-1]["answer"]["text"] == "There are 3."
     question = service.chat.heard[0][1][-1]["content"]
-    assert "Answer in the language of this question." in question
+    assert "Answer in English." in question
     assert IMAGES[0][1] in question and f"{datetime.now(UTC):%Y-%m-%d}" in question
 
 
