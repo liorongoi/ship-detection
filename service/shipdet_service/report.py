@@ -514,7 +514,7 @@ def _map(found: Insights, area: Path, layer: str, title: str) -> str:
     def path(points: Sequence[Sequence[float]]) -> str:
         return " ".join(at(p) for p in points)
 
-    marks = []
+    marks, labels = [], 0
     for feature in found.shapes["features"]:
         about, where = feature["properties"], feature["geometry"]["coordinates"]
         if about["kind"] == "area":
@@ -546,7 +546,9 @@ def _map(found: Insights, area: Path, layer: str, title: str) -> str:
                 f"<polyline points='{path(where)}' fill='none' stroke='#0b6463' stroke-width='4'{dash} marker-end='url(#tip)'/>"
             )
             x, y = at(where[len(where) // 2]).split(",")
-            marks.append(_label(float(x) + 10, float(y) - 10, about["name"]))
+            lower = 28 if labels % 2 else -10  # two lanes often run side by side
+            labels += 1
+            marks.append(_label(float(x) + 10, float(y) + lower, about["name"]))
     scale = next(
         k
         for k in (100, 50, 20, 10, 5, 2, 1, 0.5)
