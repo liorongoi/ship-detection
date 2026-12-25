@@ -47,7 +47,7 @@ def fill(store: Store) -> None:
                    VALUES (?, ?, ?, ?, 'p', ?, '{}', 'p', 0, 't')""",
                 (number, number, name, satellite, time_utc),
             )
-        for n, (image, _, _, _) in enumerate(IMAGES[:2]):
+        for n, (image, _, _, _) in enumerate(IMAGES):
             db.execute(
                 """INSERT INTO job (id, image_id, state, position, settings, detector,
                        detector_version, created_utc)
@@ -166,6 +166,7 @@ def test_lists_are_in_order_and_say_what_is_unknown(facts):
 
 def test_images_overview_and_guide(facts):
     newest, _ = facts.look_up("list_images", {"limit": 1})
+    assert newest["order"] == "newest first"
     assert newest["images_that_fit"] == 3 and newest["shown"][0]["satellite"] == "Landsat 9"
     library, _ = facts.look_up("overview", {})
     assert library["images"] == 3 and library["ships"]["ships"] == 6

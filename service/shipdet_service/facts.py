@@ -366,6 +366,7 @@ class Facts:
             notes.append(f"{len(rows) - len(known)} more fit, but their {asked.sort_by} is unknown")
         return {
             "ships_that_fit": len(rows),
+            "order": _order(asked),
             "shown": [_line(row) for row in known[: asked.limit]],
             "notes": notes,
         }
@@ -413,6 +414,7 @@ class Facts:
         found.sort(key=order.get(asked.sort_by, lambda i: i.to_review), reverse=asked.largest_first)
         return {
             "images_that_fit": len(found),
+            "order": _order(asked),
             "shown": [
                 {
                     "image": image.name,
@@ -435,6 +437,13 @@ class Facts:
 
 def _satellites(chosen: str) -> tuple[str, ...]:
     return OPTICAL if chosen == "optical" else (chosen,)
+
+
+def _order(asked: ListShips | ListImages) -> str:
+    """In words, because the first one in the list is easily taken for the earliest one."""
+    if asked.sort_by == "time":
+        return "newest first" if asked.largest_first else "earliest first"
+    return f"{'largest' if asked.largest_first else 'smallest'} {asked.sort_by} first"
 
 
 def _time(image: Image) -> str:
@@ -477,6 +486,9 @@ def _notes(rows: list[dict], asked: ShipFilter) -> list[str]:
     images = len({row["image_id"] for row in rows})
     if images > 1:
         notes.append(f"From {images} images. A ship that is in several images counts in each.")
+    if asked.within_km is not None:
+        place = f"latitude {asked.near_lat}, longitude {asked.near_lon}"
+        notes.append(f"Searched within {_round(asked.within_km)} km of {place}. Say so.")
     if asked.removed_by_filter:
         notes.append("A filter took these out. They are probably not ships.")
     waiting = sum(row["review"] == "unreviewed" for row in rows)
