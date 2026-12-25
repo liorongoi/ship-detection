@@ -27,8 +27,8 @@ for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
     await expect(page.locator('.item').first()).toBeVisible();
-    // Lists count their rows again a moment after the space changed.
-    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
+    // Lists count their rows again a moment after the space changed. At 4K one look takes seconds.
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 20_000 }).toEqual([]);
 
     await fits('home');
     await go(page, 'Map');
@@ -99,7 +99,7 @@ for (const [width, height] of SIZES) {
     test.slow(); // the map is drawn without a graphics card here
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
-    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 20_000 }).toEqual([]);
     await go(page, 'Insights');
     await expect(page.locator('text=Review first')).toBeVisible();
     await fits('insights before the review');
