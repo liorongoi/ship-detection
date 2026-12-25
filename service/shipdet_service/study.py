@@ -494,7 +494,12 @@ class Study:
 
     def _places(self) -> None:
         s = self.standing
-        self.groups = patterns.places(s.x, s.y, s.look)
+        # One ship at a time at one spot is told as a spot, not as a place where ships gather.
+        self.groups = [
+            members
+            for members in patterns.places(s.x, s.y, s.look)
+            if np.bincount(s.look[members]).max() >= 2
+        ]
         gap, _ = patterns.nearest(s.x, s.y, s.look)
         self.places, self.outlines = [], []
         for number, members in enumerate(self.groups):
@@ -567,6 +572,8 @@ class Study:
         fits = np.zeros(len(m), bool)
         for lane in self.found:
             fits[lane.members] = True
+            # Two lanes can share water. A ship that goes the way of one is not against the other.
+            fits |= lane.holds(m.x, m.y) & (patterns.apart(m.course, lane.course) <= 45)
         for lane, record in zip(self.found, self.lanes, strict=True):
             against = lane.holds(m.x, m.y) & (patterns.apart(m.course, lane.course) >= 135) & ~fits
             for i in np.nonzero(against)[0]:
@@ -898,7 +905,7 @@ class Study:
         if not self.lanes and len(m):
             tell(
                 "traffic",
-                "No traffic lane can be recognised.",
+                "No traffic lane can be recognised in these images.",
                 f"{many(len(m), 'moving ship')} with a known course. A lane needs at least {self.least} "
                 "in one stream, in two images, which is more than chance would make here",
             )

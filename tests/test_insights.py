@@ -130,6 +130,29 @@ def test_chance_makes_no_pattern(sea):
     assert lanes <= 5
 
 
+@pytest.mark.parametrize("days", [6, 24])
+def test_a_lane_through_a_busy_place_stays_found_with_more_images(days):
+    dice = np.random.default_rng(3)
+    rows = []
+    for day in range(days):
+        for east, north, course in dice.uniform((-27, -17, 0), (27, 17, 360), (36, 3)):
+            rows.append((east, north, course, day))
+        for course in (70, 250):
+            for along, aside, turn in zip(
+                dice.uniform(-6, 6, 4), dice.normal(0, 0.6, 4), dice.normal(0, 10, 4), strict=True
+            ):
+                sin, cos = math.sin(math.radians(70)), math.cos(math.radians(70))
+                east, north = along * sin + aside * cos - 20, along * cos - aside * sin
+                rows.append((east, north, (course + turn) % 360, day))
+    x, y, course, look = np.array(rows).T
+    x, y, look = x * 1000, y * 1000, look.astype(int)
+    found = patterns.lanes(x, y, course, look, patterns.least_by_chance(x, y))
+    assert sorted(round(lane.course / 20) for lane in found) in ([3, 12], [4, 12], [3, 13], [4, 13])
+    # The same places with courses drawn by lot hold no lane.
+    course = dice.uniform(0, 360, len(x))
+    assert not patterns.lanes(x, y, course, look, patterns.least_by_chance(x, y))
+
+
 def test_counts_only_where_both_kinds_looked_and_inside_the_area(sea):
     radar = sea.image("S1", 1, (56.0, 24.5, 56.6, 25.5))
     optical = sea.image("S2", 2, (56.3, 24.5, 57.0, 25.5))
@@ -285,6 +308,24 @@ def test_something_at_the_same_spot_is_named(sea):
         sea.ship(image, 56.5 + sea.dice.uniform(-20, 20) / 1000 * KM_EAST, 25.0)
     found = sea.maker.make()
     assert [odd.why for odd in found.odd].count("same_spot") == 1
+
+
+def test_one_thing_at_one_spot_is_no_place_where_ships_gather(sea):
+    for image in busy(sea):
+        sea.ship(image, 56.8, 25.3)
+    found = sea.maker.make()
+    assert len(found.places) == 1 and "same_spot" in {ship.why for ship in found.odd}
+
+
+def test_a_ship_in_one_of_two_crossing_ways_is_not_against_the_other(sea):
+    for image in [sea.image("S2" if n % 2 else "S1", n + 1) for n in range(6)]:
+        for along in np.linspace(-20, 20, 6) + sea.dice.uniform(-2, 2, 6):
+            for course in (90, 270):  # both on the same line
+                aside = sea.dice.normal(0, 0.4)
+                sea.ship(image, 56.5 + along * KM_EAST, 25 + aside * KM_NORTH, course, 12.0)
+    found = sea.maker.make()
+    assert len(found.lanes) == 2
+    assert not [ship for ship in found.odd if ship.why == "against_lane"]
 
 
 def test_facts_are_small_and_plain(sea):

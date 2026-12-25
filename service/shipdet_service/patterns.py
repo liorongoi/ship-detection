@@ -20,6 +20,7 @@ Whole = NDArray[np.int64]
 # of the other.
 SAME_WAY = 20.0  # degrees
 AHEAD_M, ASIDE_M = 12_000.0, 1_500.0
+RARE = 0.01  # so seldom would so many of the ships around one head its way by chance
 LEAST_IN_LANE = 5
 LEAST_LANE_M, SLENDER = 8_000.0, 3.0  # a lane is at least so long, and so much longer than wide
 DRAWS = 200  # of random headings, to see what chance would make
@@ -156,15 +157,69 @@ def _links(
     return same & (along <= AHEAD_M) & (aside <= ASIDE_M)
 
 
+def _seldom(most: int) -> Whole:
+    """For each number of ships around, how many must head the same way to be more than chance."""
+    share = 2 * SAME_WAY / 360
+    needed = []
+    for around in range(most + 1):
+        chance, left = (1 - share) ** around, 1.0  # that none does, and that at least k do
+        k = 0
+        while left >= RARE and k <= around:
+            left -= chance
+            chance *= (around - k) / (k + 1) * share / (1 - share)
+            k += 1
+        needed.append(max(2, k))
+    return np.array(needed)
+
+
+def _streams(
+    course: Numbers, first: Whole, second: Whole, dx: Numbers, dy: Numbers, needed: Whole
+) -> Whole:
+    """Numbers the streams, or -1 for a ship in none.
+
+    A ship is in the core of a stream if more of the ships ahead of it and behind it share its
+    course than chance would make. Only the cores tie a stream together. Else the streams of a
+    busy place would all grow into one, and the more so the more images there are.
+    """
+    count = len(course)
+    linked = _links(course, first, second, dx, dy)
+    around = np.zeros(count, np.int64)
+    for me, other_x, other_y in ((first, dx, dy), (second, dx, dy)):
+        sin, cos = np.sin(np.radians(course[me])), np.cos(np.radians(course[me]))
+        there = np.abs(other_x * sin + other_y * cos) <= AHEAD_M
+        there &= np.abs(other_x * cos - other_y * sin) <= ASIDE_M
+        around += np.bincount(me[there], minlength=count)
+    alike = np.bincount(first[linked], minlength=count) + np.bincount(
+        second[linked], minlength=count
+    )
+    # The two boxes differ a little, because a link uses the middle of both courses.
+    around = np.maximum(around, alike)
+    core = alike >= needed[around]
+    first, second = first[linked], second[linked]
+    both = core[first] & core[second]
+    group = join(count, first[both], second[both])
+    result = np.where(core, group, -1)
+    for a, b in ((first, second), (second, first)):
+        edge = core[a] & ~core[b]
+        result[b[edge]] = group[a[edge]]
+    return result
+
+
+def _around(x: Numbers, y: Numbers) -> tuple[Whole, Whole, Numbers, Numbers, Whole]:
+    first, second = _near_pairs(x, y, math.hypot(AHEAD_M, ASIDE_M))
+    ends = np.concatenate([first, second])
+    needed = _seldom(int(np.bincount(ends).max(initial=0)) if len(ends) else 0)
+    return first, second, x[first] - x[second], y[first] - y[second], needed
+
+
 def least_by_chance(x: Numbers, y: Numbers, draws: int = DRAWS) -> int:
     """The size that a stream must have, so that random headings make one in 5 % of cases."""
-    first, second = _near_pairs(x, y, math.hypot(AHEAD_M, ASIDE_M))
-    dx, dy = x[first] - x[second], y[first] - y[second]
+    pairs = _around(x, y)
     dice = np.random.default_rng(1)  # the same answer every time
     largest = []
     for _ in range(draws):
-        linked = _links(dice.uniform(0, 360, len(x)), first, second, dx, dy)
-        largest.append(np.bincount(join(len(x), first[linked], second[linked])).max(initial=0))
+        group = _streams(dice.uniform(0, 360, len(x)), *pairs)
+        largest.append(np.bincount(group[group >= 0]).max(initial=0))
     return max(LEAST_IN_LANE, int(np.percentile(largest, 95)) + 1) if largest else LEAST_IN_LANE
 
 
@@ -172,13 +227,15 @@ def lanes(x: Numbers, y: Numbers, course: Numbers, look: Whole, least: float) ->
     """Long, narrow streams of ships with the same course, seen in at least two images."""
     if len(x) < least:
         return []
-    first, second = _near_pairs(x, y, math.hypot(AHEAD_M, ASIDE_M))
-    linked = _links(course, first, second, x[first] - x[second], y[first] - y[second])
-    group = join(len(x), first[linked], second[linked])
+    group = _streams(course, *_around(x, y))
     found = []
-    for number in range(group.max() + 1):
+    for number in range(group.max(initial=-1) + 1):
         members = np.nonzero(group == number)[0]
         if len(members) >= least and len(np.unique(look[members])) >= 2:
+            # Few ships far ahead or behind would make the lane look longer than it is.
+            along, _ = _turned(x[members], y[members], mean_course(course[members]))
+            low, high = np.percentile(along, [5, 95])
+            members = members[(along >= low) & (along <= high)]
             lane = _shape(x, y, course, members)
             if lane.length_m >= max(LEAST_LANE_M, SLENDER * lane.width_m):
                 found.append(lane)
