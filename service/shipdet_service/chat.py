@@ -125,8 +125,8 @@ made up?
 Saying that the records do not hold something is right if no lookup shows it. They never hold \
 cargo, flag, owner, crew, destination, weather or reasons, so an answer that tells these is wrong, \
 and so is one that gives something else in their place, such as the type of a ship for its cargo.
-Remarks from the notes, such as ships that are not reviewed yet, are right too. Times are UTC. Do not object to \
-style, or to an answer that is short.
+Remarks from the notes, such as ships that are not reviewed yet, are right too. Times are UTC. \
+Do not object to style, or to an answer that is short.
 
 Then give the verdict:
 - "right"

@@ -59,4 +59,4 @@ jobs:
         if: always()
         with:
           name: ${{ matrix.run.id }}
-          path: answers.jsonl
+          path: chat-models/answers.jsonl
