@@ -12,10 +12,10 @@ type Finding = Insights['findings'][number];
 type Bars = { name: string; value: number }[];
 
 const TOPIC: Record<Topic, string> = {
-  short: 'In short', crowding: 'Crowding', traffic: 'Lanes', standing: 'Standing', spacing: 'Distances', time: 'Days', ships: 'Ships', odd: 'Unusual', accuracy: 'Accuracy', checks: 'Checks',
+  short: 'In short', crowding: 'Crowding', traffic: 'Lanes', standing: 'Standing', spacing: 'Spacing', time: 'Days', ships: 'Ships', odd: 'Unusual', accuracy: 'Accuracy', checks: 'Checks',
 };
 /** What the map shows first for each topic. */
-const SURFACE: Partial<Record<Topic, Surface>> = { traffic: 'moving', standing: 'standing', spacing: 'moving', time: 'seen' };
+const SURFACE: Partial<Record<Topic, Surface>> = { traffic: 'moving', standing: 'standing', spacing: 'moving' };
 const SURFACES: Record<Surface, { name: string; unit: string }> = {
   all: { name: 'All ships', unit: 'ships in 100 km²' },
   moving: { name: 'Moving ships', unit: 'moving ships in 100 km²' },
@@ -268,9 +268,9 @@ function Graphs({ found, topic }: { found: Insights; topic: Topic }) {
     if (some(found.courses)) charts.push({ name: 'Directions', about: <Rose bars={found.courses} /> });
     bars('Speed', found.speeds);
   }
-  if (topic === 'spacing') {
-    bars('Between moving ships', found.moving_gaps?.bars ?? []);
-    bars('Between standing ships', found.standing_gaps?.bars ?? []);
+  if (topic === 'spacing') { // to the nearest other ship
+    bars('Moving ships', found.moving_gaps?.bars ?? []);
+    bars('Standing ships', found.standing_gaps?.bars ?? []);
   }
   if (topic === 'time') charts.push({ name: 'Ships on 1,000 km²', about: <Days images={found.images} /> });
   if (topic === 'ships') {

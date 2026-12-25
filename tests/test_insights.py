@@ -247,6 +247,18 @@ def test_a_failed_check_hides_what_rests_on_it(sea, monkeypatch):
     assert "These parts are left out: " in report.page(found, sea.maker.area, datetime.now())
 
 
+def test_only_the_lane_that_failed_is_left_out(sea, monkeypatch):
+    busy(sea)
+    right = study._bearing
+    south_east = lambda line: 0.0 if line[0][0] < line[-1][0] else right(line)  # noqa: E731
+    monkeypatch.setattr(study, "_bearing", south_east)
+    found = sea.maker.make()
+    assert [round(lane.course_deg / 45) for lane in found.lanes] == [7]
+    assert not found.withheld and not all(check.passed for check in found.checks)
+    [kept] = [s for s in found.shapes["features"] if s["properties"]["kind"] == "lane"]
+    assert kept["properties"]["name"] == found.lanes[0].name
+
+
 def test_the_report_holds_the_findings_and_layers(sea):
     images = busy(sea)
     made = sea.maker.report(images)

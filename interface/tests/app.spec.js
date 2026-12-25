@@ -4,7 +4,7 @@ import { misfits } from './misfits.js';
 import { records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
-const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Distances', 'Days', 'Ships', 'Unusual', 'Accuracy', 'Checks'];
+const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Ships', 'Unusual', 'Accuracy', 'Checks'];
 let service;
 let errors;
 
@@ -70,20 +70,6 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('.closer canvas')).toBeVisible();
     await fits('closer look');
     await page.click('.closer >> text=Close');
-    await go(page, 'Insights');
-    await expect(page.locator('text=Review first')).toBeVisible();
-    await fits('insights before the review');
-    await page.click('text=/^Go on without/');
-    for (const topic of TOPICS) {
-      await page.locator(`.topics >> text="${topic}"`).click();
-      await fits(`insights, ${topic}`);
-    }
-    await page.click('text=/^Images: /');
-    await fits('images of the insights');
-    await page.click('button:text-is("Done")');
-    await page.click('text=Write the report');
-    await expect(page.locator('text=Open the report')).toBeVisible();
-    await fits('report');
     await go(page, 'Settings');
     await fits('settings');
     await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
@@ -99,6 +85,29 @@ for (const [width, height] of SIZES) {
     await page.keyboard.press('Escape');
     await page.locator('.item button:has-text("Delete"):enabled').first().click({ force: width < 820 }).catch(() => {});
     await fits('question');
+  });
+}
+
+for (const [width, height] of SIZES) {
+  test(`the insights fit ${width} x ${height}`, async ({ page }) => {
+    test.slow(); // the map is drawn without a graphics card here
+    await page.setViewportSize({ width, height });
+    await page.goto(service.address);
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
+    await go(page, 'Insights');
+    await expect(page.locator('text=Review first')).toBeVisible();
+    await fits('insights before the review');
+    await page.click('text=/^Go on without/');
+    for (const topic of TOPICS) {
+      await page.locator(`.topics >> text="${topic}"`).click();
+      await fits(`insights, ${topic}`);
+    }
+    await page.click('text=/^Images: /');
+    await fits('images of the insights');
+    await page.click('button:text-is("Done")');
+    await page.click('text=Write the report');
+    await expect(page.locator('text=Open the report')).toBeVisible();
+    await fits('report');
   });
 }
 

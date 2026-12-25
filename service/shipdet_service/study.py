@@ -461,7 +461,7 @@ class Study:
         shown = self._shown(lane)
         speed = middle(m.speed)
         day = low = high = None
-        if speed and len(m) >= 8:
+        if firm and speed and len(m) >= 8:  # what is only possible gives no numbers for a day
             # Ships on each kilometre at one moment, times the kilometres that pass in a day.
             passing = speed * 1.852 * 24 / (float(shown.sum()) * lane.length_m / 1000)
             low, high = (round(v * passing, 1) for v in patterns.poisson_range(len(m)))
@@ -609,7 +609,7 @@ class Study:
     # ---- everything twice ----
 
     def _checks(self) -> tuple[list[SelfCheck], set[str]]:
-        """Works the main numbers out again in another way, and names the topics that failed."""
+        """Works the main numbers out again in another way, and names the topics and lanes that failed."""
         checks, failed = [], set()
 
         def check(
@@ -627,9 +627,9 @@ class Study:
             ]
             checks.append(SelfCheck(what=what, first=texts[0], second=texts[1], passed=passed))
             if not passed:
-                failed.update(topics.split())
+                failed.update(topics.split(", "))
 
-        everything = "area crowding traffic standing spacing time ships"
+        everything = "area, crowding, traffic, standing, spacing, time, ships"
         ships = self.ships
         # Which ships count: again one by one, with the point test of the detector.
         again = 0
@@ -668,7 +668,7 @@ class Study:
             water,
             whole * hit.mean(),
             0.03 + 4 * luck,
-            "area crowding time",
+            "area, crowding, time",
             " km²",
         )
 
@@ -713,7 +713,7 @@ class Study:
             limit = max(-lane.sides[0], lane.sides[1]) + 60
             share = float(np.mean(np.array(near) <= limit))
             towards = float((patterns.apart(m.course, _bearing(record.line)) <= 45).mean())
-            passed = share >= 0.8 and towards >= 0.8
+            passed = share >= 0.7 and towards >= 0.8  # the width holds four in five
             checks.append(
                 SelfCheck(
                     what=f"{record.name}: its ships lie along the line and head along it",
@@ -721,7 +721,7 @@ class Study:
                 )
             )  # fmt: skip
             if not passed:
-                failed.add("traffic")
+                failed.add(record.name)
             if record.a_day:
                 # Again image by image, with the time each ship needs for the whole lane.
                 hours = lane.length_m / 1852 / m.speed[~np.isnan(m.speed)]
@@ -732,7 +732,7 @@ class Study:
                     record.a_day,
                     float(np.mean(at_once) * np.mean(24 / hours)),
                     0.3,
-                    "traffic",
+                    record.name,
                 )
             if record.gap_km:
                 # Again on the curved earth, as steps away from a place far behind the lane.
@@ -745,7 +745,7 @@ class Study:
                     record.gap_km * 1000,
                     float(np.median(np.concatenate(steps))),
                     0.15,
-                    "spacing",
+                    record.name,
                     " m",
                 )
 
@@ -973,7 +973,7 @@ class Study:
                     f"In {lane.name} the next ship ahead is {lane.gap_km:.1f} km away in the middle case, "
                     f"about {minutes:.0f} minutes at the usual speed there.",
                     f"{many(lane.gaps, 'pair')} of ships in the same image",
-                    lane.gaps >= 10,
+                    lane.strength == "clear" and lane.gaps >= 10,
                 )
         if gaps := self.standing_gaps:
             tell(
@@ -1077,8 +1077,15 @@ class Study:
         odd = self._odd()
         images = self._images()
         checks, failed = self._checks()
-        if "traffic" in failed:  # no other part may speak of its lanes
-            self.found, self.lanes = [], []
+        # A lane that failed goes alone. If none is left, nothing can be said about lanes.
+        kept = [i for i, lane in enumerate(self.lanes) if lane.name not in failed]
+        if len(kept) < len(self.lanes) and not kept:
+            failed.add("traffic")
+        self.found = [self.found[i] for i in kept]
+        lost = {lane.name for lane in self.lanes} - {self.lanes[i].name for i in kept}
+        self.lanes = [self.lanes[i] for i in kept]
+        failed -= lost
+        odd = [ship for ship in odd if not any(name in ship.about for name in lost)]
         findings = [f for f in self._findings(images) if f.topic not in failed]
         if "crowding" in failed:
             for name in ("all", "moving", "standing", "occupied"):

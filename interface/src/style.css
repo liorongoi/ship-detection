@@ -175,7 +175,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
 .insights .side { grid-template-rows: auto minmax(0, 1fr) auto }
 .insights .begin { align-content: start; gap: .7rem }
 .told { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .5rem; overflow: hidden } .told:not(:has(.topics)) { grid-template-rows: minmax(0, 1fr) auto }
-.topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem } .topics button { padding: .2rem .1rem; min-height: 2rem; font-size: .93rem }
+.topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem } .topics button { padding: .2rem 0; min-height: 2rem; font-size: .88rem }
 .finding { overflow: hidden; border-top: 1px solid var(--line); padding-top: .5rem; display: grid; align-content: start; gap: .25rem }
 .finding p { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden } .finding small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3 }
 .maybe { color: light-dark(#8a4b00, #ffc98a) }
