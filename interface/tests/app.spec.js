@@ -380,6 +380,102 @@ test('a ship is looked at closer, with its box while Ctrl is held', async ({ pag
   await expect(page.locator('.crop').first()).toBeVisible();
 });
 
+test('Ctrl+A ticks every ship in the list, on all pages', async ({ page }) => {
+  await service.close();
+  service = await serve(records(80));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(service.address);
+  await page.click('text=Review 30 ships');
+  await expect(page.locator('.pages')).toContainText('Page 1 of');
+  const accept = page.locator('.gallery > .row .main');
+  await page.keyboard.press('Control+a');
+  await expect(accept).toHaveText('Accept 20'); // ten were removed by a filter
+  expect(await page.locator('.crop input:not(:checked)').count()).toBe(0);
+  expect(await page.evaluate(misfits)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(accept).toHaveText('Accept');
+
+  await page.selectOption('[aria-label=Notes]', 'moving');
+  await page.locator('[aria-label=Notes]').focus(); // where a click leaves it
+  await page.keyboard.press('Control+a');
+  await expect(accept).toHaveText('Accept 10');
+  await page.keyboard.press('a');
+  const moving = service.data.ships.map((s) => s.properties.id).filter((id) => id.endsWith('-1'));
+  await expect.poll(() => service.asked).toHaveLength(1);
+  expect(JSON.parse(service.asked[0].replace('PATCH ships ', '')).ids.sort()).toEqual(moving.sort());
+  await expect(page.locator('.crop')).toHaveCount(0);
+  await page.keyboard.press('u');
+  await expect(page.locator('.gallery > .row').first()).toContainText('10 ships');
+
+  await page.locator('.crop > button').first().click();
+  await page.keyboard.press('Control+a'); // the closer look is for one ship
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.closer')).toHaveCount(0);
+  await expect(accept).toHaveText('Accept');
+});
+
+test('PgUp and PgDn turn the pages of the review', async ({ page }) => {
+  await service.close();
+  service = await serve(records(80));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(service.address);
+  await page.click('text=Review 30 ships');
+  const pages = page.locator('.pages');
+  await page.keyboard.press('PageDown');
+  await expect(pages).toContainText('Page 2 of');
+  await page.keyboard.press('PageUp');
+  await expect(pages).toContainText('Page 1 of');
+  await page.keyboard.press('PageUp');
+  await expect(pages).toContainText('Page 1 of');
+
+  const order = page.locator('[aria-label=Order]');
+  await order.selectOption('long');
+  await order.focus(); // where a click leaves it
+  await page.keyboard.press('PageDown');
+  await expect(pages).toContainText('Page 2 of');
+  await expect(order).toHaveValue('long');
+  expect(await page.evaluate(misfits)).toEqual([]);
+});
+
+test('M goes to the map and back to the same place in the review', async ({ page }) => {
+  await service.close();
+  service = await serve(records(80));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(service.address);
+  await page.click('text=Review 30 ships');
+  await page.selectOption('[aria-label=Order]', 'long');
+  await page.locator('.gallery h2').click();
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press(' ');
+  await page.keyboard.press('ArrowRight');
+  const accept = page.locator('.gallery > .row .main');
+  const chosen = () => page.locator('.crop').evaluateAll((all) => all.findIndex((c) => c.ariaSelected === 'true'));
+  const back = async () => {
+    await page.keyboard.press('m');
+    await expect(page.locator('.gallery')).toBeVisible();
+    await expect(page.locator('.pages')).toContainText('Page 2 of');
+    await expect(page.locator('[aria-label=Order]')).toHaveValue('long');
+    await expect(accept).toHaveText('Accept 1');
+    expect(await chosen()).toBe(1);
+  };
+  const away = async () => { await page.keyboard.press('m'); await expect(page.locator('.card dl')).toBeVisible(); };
+  await away();
+  await back();
+
+  await away();
+  await page.keyboard.press('a'); // it leaves the list, and the next one takes its place
+  await expect.poll(() => service.asked).toHaveLength(1);
+  await back();
+
+  await page.locator('.crop > button').nth(1).click();
+  await expect(page.locator('.closer')).toBeVisible();
+  await away();
+  await page.keyboard.press('m');
+  await expect(page.locator('.closer')).toBeVisible(); // it was left from the closer look
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pages')).toContainText('Page 2 of');
+});
+
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
   await page.goto(service.address);
   await page.click('text=Review 9 ships');
@@ -551,45 +647,45 @@ test('ships that only AIS knows can be looked at, and matches changed by hand', 
   await expect.poll(() => service.asked.at(-1)).toMatch(/^PUT ships\/.*\/ais .*"mmsi":"470000001"/);
 });
 
+/** Counts the dots of one colour in what the map draws. */
+async function dots(page, colour) {
+  const picture = (await page.locator('canvas').screenshot()).toString('base64');
+  return page.evaluate(async ([picture, colour]) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
+    const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    c.drawImage(image, 0, 0);
+    const { data } = c.getImageData(0, 0, image.width, image.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (colour.every((part, n) => Math.abs(data[i + n] - part) < 12)) count += 1;
+    return count;
+  }, [picture, colour]);
+}
+
 test('the map shows the outlines of all images, or only of the chosen one', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Map');
-  const map = page.locator('canvas');
-  const box = await map.boundingBox();
-  const only = page.getByLabel('Only the outline of the chosen image');
+  const box = await page.locator('canvas').boundingBox();
+  const only = page.getByLabel('Only the chosen image');
   const row = (n) => page.locator('.side .item').nth(n);
-  /** Counts the dots of one colour in what the map draws. */
-  const dots = async (colour) => {
-    const picture = (await map.screenshot()).toString('base64');
-    return page.evaluate(async ([picture, colour]) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
-      const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
-      c.drawImage(image, 0, 0);
-      const { data } = c.getImageData(0, 0, image.width, image.height);
-      let count = 0;
-      for (let i = 0; i < data.length; i += 4) if (colour.every((part, n) => Math.abs(data[i + n] - part) < 12)) count += 1;
-      return count;
-    }, [picture, colour]);
-  };
   const blue = [86, 199, 255]; // a running image, and all found ones
   const yellow = [255, 224, 122]; // a paused image
 
   // The first image runs and the third is paused. The second lies between them.
   await row(1).locator('.name').click();
-  await expect.poll(() => dots(blue)).toBeGreaterThan(50);
-  await expect.poll(() => dots(yellow)).toBeGreaterThan(50);
+  await expect.poll(() => dots(page, blue)).toBeGreaterThan(50);
+  await expect.poll(() => dots(page, yellow)).toBeGreaterThan(50);
   await only.click();
   await expect(only).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => dots(blue)).toBe(0);
-  await expect.poll(() => dots(yellow)).toBe(0);
+  await expect.poll(() => dots(page, blue)).toBe(0);
+  await expect.poll(() => dots(page, yellow)).toBe(0);
   await page.mouse.click(box.x + 12, box.y + box.height / 2); // the first image is there, but not shown
   await expect(row(1)).toHaveAttribute('aria-selected', 'true');
   await row(2).locator('.name').click();
   await expect(row(2)).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(() => dots(blue)).toBe(0);
+  await expect.poll(() => dots(page, blue)).toBe(0);
   await row(1).locator('.name').click();
   await only.click();
-  await expect.poll(() => dots(yellow)).toBeGreaterThan(50);
+  await expect.poll(() => dots(page, yellow)).toBeGreaterThan(50);
 
   service.data.online = true;
   service.change();
@@ -600,9 +696,39 @@ test('the map shows the outlines of all images, or only of the chosen one', asyn
   await expect(row(0)).toBeVisible();
   await row(0).locator('.name').click();
   await only.click();
-  await expect.poll(() => dots(yellow)).toBe(0); // the library makes room too
-  await expect.poll(() => dots(blue)).toBeGreaterThan(50);
+  await expect.poll(() => dots(page, yellow)).toBe(0); // the library makes room too
+  await expect.poll(() => dots(page, blue)).toBeGreaterThan(50);
   await page.reload();
   await go(page, 'Map');
   await expect(only).toHaveAttribute('aria-pressed', 'true'); // it is remembered
+});
+
+test('the map shows the ships and wakes of all images, or only of the chosen one', async ({ page }) => {
+  // Another image has an accepted ship with a wake in the middle of this one.
+  const green = [143, 240, 207];
+  const its = service.data.ships.find((s) => s.properties.image === 'image13');
+  its.geometry.coordinates = [58.3, 25.5];
+  its.properties.review = 'accepted';
+  service.data.wakes = [{ type: 'Feature', properties: { image: 'image13' }, geometry: { type: 'LineString', coordinates: [[58.05, 25.55], [58.25, 25.55]] } }];
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const only = page.getByLabel('Only the chosen image');
+  await page.locator('.side .item .name').nth(5).click();
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(0); // the map is ready, so the zoom is not lost
+  await page.click('[aria-label="Zoom in"]');
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(100); // more than the ship alone
+  await only.click();
+  await expect.poll(() => dots(page, green)).toBe(0); // and the map stays at this zoom, where wakes are drawn
+  await page.locator('canvas').click(); // its own ship is still there
+  await expect(page.locator('.card dt:text-is("Confidence")')).toBeVisible();
+  await only.click();
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(100);
+
+  // A ship that is chosen elsewhere brings its image along.
+  await only.click();
+  await page.locator('.side .item .name').nth(0).click();
+  await go(page, 'Review');
+  await page.locator('.crop > button').first().click();
+  await page.keyboard.press('m');
+  await expect(page.locator('.side .item').nth(5)).toHaveAttribute('aria-selected', 'true');
 });
