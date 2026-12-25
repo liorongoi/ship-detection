@@ -550,3 +550,59 @@ test('ships that only AIS knows can be looked at, and matches changed by hand', 
   await page.selectOption('[aria-label="AIS ship"]', '470000001');
   await expect.poll(() => service.asked.at(-1)).toMatch(/^PUT ships\/.*\/ais .*"mmsi":"470000001"/);
 });
+
+test('the map shows the outlines of all images, or only of the chosen one', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const map = page.locator('canvas');
+  const box = await map.boundingBox();
+  const only = page.getByLabel('Only the outline of the chosen image');
+  const row = (n) => page.locator('.side .item').nth(n);
+  /** Counts the dots of one colour in what the map draws. */
+  const dots = async (colour) => {
+    const picture = (await map.screenshot()).toString('base64');
+    return page.evaluate(async ([picture, colour]) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
+      const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      c.drawImage(image, 0, 0);
+      const { data } = c.getImageData(0, 0, image.width, image.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) if (colour.every((part, n) => Math.abs(data[i + n] - part) < 12)) count += 1;
+      return count;
+    }, [picture, colour]);
+  };
+  const blue = [86, 199, 255]; // a running image, and all found ones
+  const yellow = [255, 224, 122]; // a paused image
+
+  // The first image runs and the third is paused. The second lies between them.
+  await row(1).locator('.name').click();
+  await expect.poll(() => dots(blue)).toBeGreaterThan(50);
+  await expect.poll(() => dots(yellow)).toBeGreaterThan(50);
+  await only.click();
+  await expect(only).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => dots(blue)).toBe(0);
+  await expect.poll(() => dots(yellow)).toBe(0);
+  await page.mouse.click(box.x + 12, box.y + box.height / 2); // the first image is there, but not shown
+  await expect(row(1)).toHaveAttribute('aria-selected', 'true');
+  await row(2).locator('.name').click();
+  await expect(row(2)).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => dots(blue)).toBe(0);
+  await row(1).locator('.name').click();
+  await only.click();
+  await expect.poll(() => dots(yellow)).toBeGreaterThan(50);
+
+  service.data.online = true;
+  service.change();
+  await page.click('text=Search online');
+  await expect(only).toHaveCount(0); // nothing was found yet
+  await page.click('text=From a file');
+  await page.click('button:text-is("Search")');
+  await expect(row(0)).toBeVisible();
+  await row(0).locator('.name').click();
+  await only.click();
+  await expect.poll(() => dots(yellow)).toBe(0); // the library makes room too
+  await expect.poll(() => dots(blue)).toBeGreaterThan(50);
+  await page.reload();
+  await go(page, 'Map');
+  await expect(only).toHaveAttribute('aria-pressed', 'true'); // it is remembered
+});
