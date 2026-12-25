@@ -22,7 +22,9 @@ for path in folder.iterdir():
 # file would only show at the operator's. The build computer has no driver, so names are compared.
 with (folder / "ggml-cuda.dll").open("rb") as file:
     with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as content:
-        needed = {name.decode() for name in re.findall(rb"\b((?:cu|nv)\w+\.dll)\0", content)}
+        needed = {
+            name.decode() for name in re.findall(rb"(?<![\w-])((?:cu|nv)\w+\.dll)\0", content)
+        }
 missing = [
     name
     for name in needed - {"nvcuda.dll"}
