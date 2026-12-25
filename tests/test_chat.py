@@ -165,7 +165,7 @@ def test_lists_are_in_order_and_say_what_is_unknown(facts):
     assert any("length is unknown" in note for note in longest["notes"])
     nearest, _ = facts.look_up(
         "list_ships",
-        {"sort_by": "distance", "largest_first": False, "near_lon": 57.5, "near_lat": 25,
+        {"sort_by": "distance", "near_lon": 57.5, "near_lat": 25,
          "within_km": 50},
     )  # fmt: skip
     assert [s["km_away"] for s in nearest["shown"]] == [0, 15]

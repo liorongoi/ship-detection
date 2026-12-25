@@ -115,7 +115,9 @@ class CountShips(ShipFilter):
 
 class ListShips(ShipFilter):
     sort_by: Literal["length", "speed", "confidence", "time", "distance"] = "time"
-    largest_first: bool = True
+    largest_first: bool | None = Field(
+        None, description="Without it: nearest first for distance, else largest or newest"
+    )
     limit: int = Field(10, ge=1, le=MOST_ROWS)
 
 
@@ -428,6 +430,8 @@ class Facts:
         if column == "km" and asked.within_km is None:
             raise NoSuchLookup("To sort by distance, give near_lon, near_lat and within_km.")
         known = [row for row in rows if row[column] is not None]
+        if asked.largest_first is None:
+            asked.largest_first = column != "km"
         known.sort(key=lambda row: row[column], reverse=asked.largest_first)
         notes = _notes(rows, asked) + self._unseen(asked)
         if len(known) < len(rows):
