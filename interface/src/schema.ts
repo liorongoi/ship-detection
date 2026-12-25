@@ -815,6 +815,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Insight Areas
+         * @description Which images can be looked at together.
+         */
+        get: operations["insight_areas_api_insights_get"];
+        put?: never;
+        /**
+         * Make Insights
+         * @description What the reviewed ships tell about an area. The first time it compares the images.
+         */
+        post: operations["make_insights_api_insights_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write Report */
+        post: operations["write_report_api_insights_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/report/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Report
+         * @description Opens a written report in the browser of this computer.
+         */
+        post: operations["open_report_api_insights_report__name__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/background": {
         parameters: {
             query?: never;
@@ -891,6 +952,75 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Accuracy */
+        Accuracy: {
+            /** Pairs */
+            pairs: components["schemas"]["AccuracyPair"][];
+            /**
+             * Typical M
+             * @description Median distance for each kind of pair
+             */
+            typical_m: {
+                [key: string]: number;
+            };
+            /**
+             * Corrected
+             * @description Radar image to the metres east and north that its ships were moved
+             */
+            corrected: {
+                [key: string]: [
+                    number,
+                    number
+                ];
+            };
+            /**
+             * Not Measured
+             * @description Radar images that stay where they are
+             */
+            not_measured: string[];
+            /**
+             * Disagreement M
+             * @description How much two optical images differ about the same radar image, at most
+             */
+            disagreement_m: number | null;
+        };
+        /**
+         * AccuracyPair
+         * @description How far the second image shows the coast from where the first one shows it.
+         */
+        AccuracyPair: {
+            /** First */
+            first: string;
+            /** Second */
+            second: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "optical-optical" | "radar-radar" | "optical-radar";
+            /**
+             * East M
+             * @description Empty: it could not be measured
+             */
+            east_m: number | null;
+            /** North M */
+            north_m: number | null;
+            /**
+             * Doubt M
+             * @description 95 % of repeated measurements are this near
+             */
+            doubt_m: number | null;
+            /**
+             * Squares
+             * @description Pieces of coast that were compared, of 2.6 km each
+             */
+            squares: number;
+            /**
+             * Good
+             * @description Clear enough to be believed
+             */
+            good: boolean;
+        };
         /**
          * AisCandidate
          * @description An AIS ship that a detection could be (AIS-11).
@@ -1015,6 +1145,25 @@ export interface components {
              */
             day_first: boolean;
         };
+        /**
+         * AreaImages
+         * @description Searched images that show the same water.
+         */
+        AreaImages: {
+            /** Image Ids */
+            image_ids: string[];
+            /**
+             * To Review
+             * @description Images with ships that wait for a decision
+             */
+            to_review: {
+                [key: string]: number;
+            };
+            /** Radar */
+            radar: number;
+            /** Optical */
+            optical: number;
+        };
         /** AreaRequest */
         AreaRequest: {
             /** Path */
@@ -1029,6 +1178,13 @@ export interface components {
              * @default false
              */
             with_images: boolean;
+        };
+        /** Bar */
+        Bar: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: number;
         };
         /** Choice */
         Choice: {
@@ -1096,6 +1252,26 @@ export interface components {
             /** Ids */
             ids: string[];
         };
+        /** Finding */
+        Finding: {
+            /**
+             * Topic
+             * @enum {string}
+             */
+            topic: "area" | "crowding" | "traffic" | "standing" | "spacing" | "time" | "ships";
+            /** Text */
+            text: string;
+            /**
+             * Based On
+             * @description The data behind it, in words
+             */
+            based_on: string;
+            /**
+             * Strength
+             * @enum {string}
+             */
+            strength: "clear" | "possible";
+        };
         /**
          * FixedChange
          * @description Whether something that is not a ship always stands where a detection is (FLT-2).
@@ -1133,6 +1309,30 @@ export interface components {
             covered: number;
             /** In Library */
             in_library: boolean;
+        };
+        /**
+         * Gaps
+         * @description Distances from ship to ship at the same moment, in metres.
+         */
+        Gaps: {
+            /** Count */
+            count: number;
+            /** Smallest */
+            smallest: number;
+            /**
+             * Low
+             * @description A tenth are nearer than this
+             */
+            low: number;
+            /** Middle */
+            middle: number;
+            /**
+             * High
+             * @description A tenth are farther than this
+             */
+            high: number;
+            /** Bars */
+            bars: components["schemas"]["Bar"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1259,6 +1459,304 @@ export interface components {
              * @description Why it was refused, and what to do
              */
             problem?: string | null;
+        };
+        /**
+         * Insights
+         * @description What the reviewed ships tell about an area.
+         */
+        Insights: {
+            /**
+             * Basis
+             * @description Where it looks: seen by radar and optical images, by two images, or by one
+             * @enum {string}
+             */
+            basis: "both" | "repeat" | "single";
+            /**
+             * Limited
+             * @description Whether a drawn area limits it
+             */
+            limited: boolean;
+            /**
+             * Coast Known
+             * @description If not, land was counted as water
+             */
+            coast_known: boolean;
+            /**
+             * Left Out
+             * @description Images with ships that still wait for a review
+             */
+            left_out: string[];
+            /**
+             * First Utc
+             * Format: date-time
+             */
+            first_utc: string;
+            /**
+             * Last Utc
+             * Format: date-time
+             */
+            last_utc: string;
+            /**
+             * Days
+             * @description Different days with an image
+             */
+            days: number;
+            /** Water Km2 */
+            water_km2: number;
+            /** Images */
+            images: components["schemas"]["InsightsImage"][];
+            /** Ships */
+            ships: number;
+            /** Moving */
+            moving: number;
+            /** Standing */
+            standing: number;
+            /**
+             * Not Corrected
+             * @description Moving radar ships whose shift is not known, for want of a speed or heading
+             */
+            not_corrected: number;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * Withheld
+             * @description Topics left out because a check failed
+             */
+            withheld: string[];
+            /** Checks */
+            checks: components["schemas"]["SelfCheck"][];
+            accuracy: components["schemas"]["Accuracy"];
+            /** Lanes */
+            lanes: components["schemas"]["InsightsLane"][];
+            /** Places */
+            places: components["schemas"]["InsightsPlace"][];
+            moving_gaps: components["schemas"]["Gaps"] | null;
+            standing_gaps: components["schemas"]["Gaps"] | null;
+            /**
+             * Courses
+             * @description Moving ships for each of 16 directions, from north
+             */
+            courses: components["schemas"]["Bar"][];
+            /** Speeds */
+            speeds: components["schemas"]["Bar"][];
+            /** Lengths */
+            lengths: components["schemas"]["Bar"][];
+            /** Types */
+            types: components["schemas"]["Bar"][];
+            /** Ais */
+            ais: components["schemas"]["Bar"][];
+            /** Odd */
+            odd: components["schemas"]["OddShip"][];
+            grid: components["schemas"]["InsightsGrid"];
+            /**
+             * Shapes
+             * @description GeoJSON: area, lanes, places, ships and gaps
+             */
+            shapes: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * InsightsGrid
+         * @description Values on the map's grid, row by row from the north-west. Empty: no water, or not seen.
+         */
+        InsightsGrid: {
+            /** West */
+            west: number;
+            /** South */
+            south: number;
+            /** East */
+            east: number;
+            /** North */
+            north: number;
+            /** Columns */
+            columns: number;
+            /** Rows */
+            rows: number;
+            /** Cell M */
+            cell_m: number;
+            /**
+             * All
+             * @description Ships in 100 km2 at any moment
+             */
+            all: (number | null)[];
+            /** Moving */
+            moving: (number | null)[];
+            /** Standing */
+            standing: (number | null)[];
+            /**
+             * Occupied
+             * @description Share of images with a ship within 1.5 km
+             */
+            occupied: (number | null)[];
+            /**
+             * Seen
+             * @description Images that show this place without clouds
+             */
+            seen: (number | null)[];
+        };
+        /**
+         * InsightsImage
+         * @description What one image adds.
+         */
+        InsightsImage: {
+            /** Id */
+            id: string;
+            /**
+             * Time Utc
+             * Format: date-time
+             */
+            time_utc: string;
+            /**
+             * Clock
+             * @description Time of day by the sun at this place
+             */
+            clock: string;
+            satellite: components["schemas"]["Satellite"];
+            /**
+             * Seen Km2
+             * @description Water that it shows inside the area
+             */
+            seen_km2: number;
+            /**
+             * Seen Share
+             * @description Of all water in the area, from 0 to 1
+             */
+            seen_share: number;
+            /** Ships */
+            ships: number;
+            /** Moving */
+            moving: number;
+            /** Standing */
+            standing: number;
+            /**
+             * Per 1000 Km2
+             * @description Ships; empty if it shows too little water
+             */
+            per_1000_km2: number | null;
+        };
+        /** InsightsLane */
+        InsightsLane: {
+            /** Name */
+            name: string;
+            /**
+             * Strength
+             * @enum {string}
+             */
+            strength: "clear" | "possible";
+            /** Course Deg */
+            course_deg: number;
+            /**
+             * Towards
+             * @description Such as north-west
+             */
+            towards: string;
+            /** Length Km */
+            length_km: number;
+            /**
+             * Width Km
+             * @description Holds 80 % of its ships
+             */
+            width_km: number;
+            /** Ships */
+            ships: number;
+            /**
+             * Images
+             * @description Images with a ship in it
+             */
+            images: number;
+            /**
+             * Images Seen
+             * @description Images that show most of it
+             */
+            images_seen: number;
+            /**
+             * Speed Kn
+             * @description Median; empty if fewer than 5 speeds are known
+             */
+            speed_kn: number | null;
+            /** Speeds Known */
+            speeds_known: number;
+            /**
+             * Length M
+             * @description Median length of its ships
+             */
+            length_m: number | null;
+            /**
+             * A Day
+             * @description Ships that pass in a day, an estimate
+             */
+            a_day: number | null;
+            /** A Day Low */
+            a_day_low: number | null;
+            /** A Day High */
+            a_day_high: number | null;
+            /**
+             * Gap Km
+             * @description Median distance from a ship to the one ahead
+             */
+            gap_km: number | null;
+            /** Gaps */
+            gaps: number;
+            /** Line */
+            line: [
+                number,
+                number
+            ][];
+        };
+        /**
+         * InsightsPlace
+         * @description Where ships lie still together.
+         */
+        InsightsPlace: {
+            /** Name */
+            name: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /**
+             * Near Shore
+             * @description Most lie less than 1 km from shore
+             */
+            near_shore: boolean;
+            /**
+             * Ships
+             * @description Counted again in each image
+             */
+            ships: number;
+            /** Images */
+            images: number;
+            /** Images Seen */
+            images_seen: number;
+            /**
+             * At Once
+             * @description Mean number in an image that shows it
+             */
+            at_once: number;
+            /** Least */
+            least: number;
+            /** Most */
+            most: number;
+            /** Length M */
+            length_m: number | null;
+            /**
+             * Gap M
+             * @description Median distance to the next standing ship
+             */
+            gap_m: number | null;
+        };
+        /** InsightsRequest */
+        InsightsRequest: {
+            /** Image Ids */
+            image_ids: string[];
+            /**
+             * Area
+             * @description GeoJSON polygon, besides the area of each job; empty: no other limit
+             */
+            area?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** Job */
         Job: {
@@ -1415,6 +1913,24 @@ export interface components {
              */
             locked_shapefiles: string[];
         };
+        /** OddShip */
+        OddShip: {
+            /** Ship Id */
+            ship_id: string;
+            /** Image Id */
+            image_id: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "against_lane" | "alone" | "side_by_side" | "same_spot";
+            /** About */
+            about: string;
+        };
         /**
          * Orthophoto
          * @description A picture of the operator's own, under everything else on the map (MAP-3).
@@ -1452,6 +1968,13 @@ export interface components {
              * @enum {string}
              */
             share: "all" | "half" | "quarter";
+        };
+        /** Report */
+        Report: {
+            /** Folder */
+            folder: string;
+            /** Files */
+            files: string[];
         };
         /** RestoreRequest */
         RestoreRequest: {
@@ -1498,6 +2021,20 @@ export interface components {
              * @default 100
              */
             most_cloud: number;
+        };
+        /**
+         * SelfCheck
+         * @description A number that was worked out twice, in two ways.
+         */
+        SelfCheck: {
+            /** What */
+            what: string;
+            /** First */
+            first: string;
+            /** Second */
+            second: string;
+            /** Passed */
+            passed: boolean;
         };
         /** Ship */
         Ship: {
@@ -4876,6 +5413,265 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    insight_areas_api_insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaImages"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    make_insights_api_insights_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    write_report_api_insights_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    open_report_api_insights_report__name__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Internal Server Error */

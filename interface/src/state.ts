@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, follow, type AisLayer, type FoundImage, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
 
-export type Screen = 'home' | 'map' | 'gallery' | 'settings';
+export type Screen = 'home' | 'map' | 'gallery' | 'insights' | 'settings';
 export type Ships = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_SHIPS: Ships = { type: 'FeatureCollection', features: [] };
 

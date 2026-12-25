@@ -15,6 +15,8 @@ export type SearchRequest = Schemas['SearchRequest'];
 export type AisColumns = Schemas['AisColumns'];
 export type AisFile = Schemas['AisFile'];
 export type AisLayer = Schemas['AisLayer'];
+export type Insights = Schemas['Insights'];
+export type AreaImages = Schemas['AreaImages'];
 export type Line = Schemas['Line'];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 
@@ -107,6 +109,10 @@ export const api = {
   changeShip: (id: string, change: { line?: Line; note?: string; motion?: Ship['motion'] }) => call<Ship>('PATCH', `ships/${id}`, change),
   drawShip: (image_id: string, line: Line) => call<Ship>('POST', 'ships', { image_id, line }),
   decide: (ids: string[], review: Ship['review']) => call<void>('PATCH', 'ships', { ids, review }),
+  insightAreas: () => call<AreaImages[]>('GET', 'insights'),
+  insights: (image_ids: string[], area: Polygon | null) => call<Insights>('POST', 'insights', { image_ids, area }),
+  writeReport: (image_ids: string[], area: Polygon | null) => call<Schemas['Report']>('POST', 'insights/report', { image_ids, area }),
+  openReport: (name: string) => call<void>('POST', `insights/report/${encodeURIComponent(name)}`),
   setCutoff: (id: string, cutoff: number) => call<void>('PUT', `images/${id}/cutoff`, { cutoff }),
 };
 

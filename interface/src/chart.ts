@@ -51,7 +51,7 @@ export interface Heard {
 }
 
 export class Chart {
-  private map: maplibregl.Map;
+  protected map: maplibregl.Map;
   private tool: Tool = 'move';
   private ready = false;
   private waiting: (() => void)[] = [];
@@ -175,12 +175,12 @@ export class Chart {
     this.map.remove();
   }
 
-  private when(step: () => void) {
+  protected when(step: () => void) {
     if (this.ready) step();
     else this.waiting.push(step);
   }
 
-  private source(name: string) {
+  protected source(name: string) {
     return this.map.getSource(name) as maplibregl.GeoJSONSource;
   }
 
