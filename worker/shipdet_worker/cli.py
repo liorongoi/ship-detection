@@ -109,6 +109,13 @@ def _training(args: argparse.Namespace) -> None:
     print(json.dumps(export(json.load(sys.stdin), args.folder)))
 
 
+def _align(_: argparse.Namespace) -> None:
+    from .align import compare
+
+    limit_memory()
+    print(json.dumps(compare(json.load(sys.stdin))))
+
+
 def _selftest(args: argparse.Namespace) -> int:
     from .selftest import run
 
@@ -158,6 +165,9 @@ def main() -> int:
     command = commands.add_parser("training", help="save the ships named on the input, with pixels")
     command.add_argument("folder", type=Path)
     command.set_defaults(run=_training)
+
+    command = commands.add_parser("align", help="compare the places in the pictures on the input")
+    command.set_defaults(run=_align)
 
     command = commands.add_parser("selftest", help="check results, speed and memory here")
     command.add_argument("--models", type=Path, required=True)

@@ -1,0 +1,295 @@
+"""What the reviewed ships of many images tell about an area (the Insights screen and its report).
+
+The rules here are strict, because an image shows only one moment:
+
+- Only ships that the operator kept count, and only where both radar and optical images looked.
+- What was not seen is not zero. Every count is divided by how much water was seen, how often.
+- A pattern is named only if chance would hardly make it (`patterns.py`).
+- Every kind of number is worked out a second time in another way (`Study._checks`). If the two
+  differ, all that rests on it is left out, and the report says so.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+import subprocess
+import threading
+import webbrowser
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+from numpy.typing import NDArray
+from shipdet_contracts.api import AreaImages, Insights, Report
+from shipdet_worker.align import VIEWS
+
+from . import patterns, report
+from .jobs import JobProblem, _ring
+from .processes import QUIET, WORKER
+from .store import Store, own, safe_parts
+from .study import Study
+
+log = logging.getLogger(__name__)
+
+Numbers = NDArray[np.float64]
+Mask = NDArray[np.bool_]
+Box = tuple[float, float, float, float]
+SECONDS_TO_COMPARE = 1800
+
+SHIPS = """
+    SELECT d.*
+      FROM detection d LEFT JOIN job j ON j.id = d.job_id
+     WHERE d.image_id = ? AND d.review NOT IN ('declined', 'unreviewed')
+       AND (d.source = 'manual' OR j.state = 'done')
+     ORDER BY d.number
+"""
+
+
+@dataclass(frozen=True)
+class Look:
+    """One image, and the part of it that was searched for ships."""
+
+    id: str
+    name: str
+    satellite: str
+    time: datetime
+    ring: list
+    areas: list  # rings that the operator drew; the image counts only inside all of them
+    hidden: list  # polygons, each a list of rings
+    ascending: bool | None
+
+    @property
+    def radar(self) -> bool:
+        return self.satellite == "S1"
+
+    def seen(self, lon: Numbers, lat: Numbers) -> Mask:
+        """Which places were searched and not under clouds."""
+        found = within(lon, lat, self.ring)
+        for area in self.areas:
+            found &= within(lon, lat, area)
+        for outer, *holes in self.hidden:
+            under = within(lon, lat, outer)
+            for hole in holes:
+                under &= ~within(lon, lat, hole)
+            found &= ~under
+        return found
+
+    def reach(self) -> Box:
+        """The box around all that it can show."""
+        box = _bounds(self.ring)
+        for ring in self.areas:
+            box = _overlap(box, _bounds(ring))
+        return box
+
+
+def within(lon: Numbers, lat: Numbers, ring: Sequence) -> Mask:
+    """`inside` for many places at once."""
+    odd = np.zeros(np.shape(lon), bool)
+    points = np.asarray([p[:2] for p in ring], float)
+    for (x1, y1), (x2, y2) in zip(points, np.roll(points, -1, axis=0), strict=True):
+        if y1 != y2:
+            cross = (y1 > lat) != (y2 > lat)
+            odd ^= cross & (lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1))
+    return odd
+
+
+class InsightsMaker:
+    def __init__(
+        self, store: Store, folder: Path, area: Path, worker: Sequence[str] = WORKER
+    ) -> None:
+        self.store, self.folder, self.area = store, folder, area
+        self.worker = tuple(worker)
+        self._compared = folder / "accuracy.json"
+        self._lock = threading.Lock()
+        self._last: tuple[tuple, Insights] | None = None
+
+    # ---- which images ----
+
+    def areas(self) -> list[AreaImages]:
+        """Finished images, those that show the same water together, the largest group first."""
+        with self.store.transaction() as db:
+            rows = db.execute(
+                """SELECT image.*, job.settings,
+                          (SELECT count(*) FROM detection d WHERE d.image_id = image.id
+                              AND d.review = 'unreviewed' AND d.filter_reason IS NULL) AS waiting
+                     FROM image JOIN job ON job.image_id = image.id AND job.state = 'done'
+                    ORDER BY time_utc"""
+            ).fetchall()
+        looks = [_look(row) for row in rows]
+        pairs = [
+            (i, j) for i in range(len(looks)) for j in range(i) if _share_water(looks[i], looks[j])
+        ]
+        first, second = (np.array([p[k] for p in pairs], np.int64) for k in (0, 1))
+        group = patterns.join(len(looks), first, second) if looks else np.zeros(0, int)
+        found = []
+        for number in range(group.max(initial=-1) + 1):
+            here = [i for i in range(len(looks)) if group[i] == number]
+            found.append(
+                AreaImages(
+                    image_ids=[looks[i].id for i in here],
+                    to_review={looks[i].id: rows[i]["waiting"] for i in here if rows[i]["waiting"]},
+                    radar=sum(looks[i].radar for i in here),
+                    optical=sum(not looks[i].radar for i in here),
+                )
+            )
+        return sorted(found, key=lambda a: -len(a.image_ids))
+
+    # ---- the work ----
+
+    def make(self, image_ids: Sequence[str] | None = None, area: dict | None = None) -> Insights:
+        """Everything about one area. Without `image_ids`: the largest group of images.
+
+        Images that still have ships to review are left out and named in `left_out`. If no
+        reviewed image remains, this is refused with a `JobProblem`.
+        """
+        if image_ids is None:
+            groups = self.areas()
+            if not groups:
+                raise JobProblem("No image has been searched for ships yet.")
+            image_ids = groups[0].image_ids
+        ring = _ring(area) if area else None
+        with self._lock:
+            looks, ships, left_out, state = self._load(list(dict.fromkeys(image_ids)), ring)
+            key = (tuple(image_ids), json.dumps(area), state)
+            if self._last and self._last[0] == key:
+                return self._last[1]
+            if not looks:
+                raise JobProblem("Review the ships of at least one of these images first.")
+            made = Study(self, looks, ships, left_out).result()
+            self._last = (key, made)
+            return made
+
+    def facts(self, image_ids: Sequence[str] | None = None, area: dict | None = None) -> dict:
+        """The same numbers as on the screen, small and ready for JSON, without the maps."""
+        return self.make(image_ids, area).model_dump(
+            mode="json", exclude={"grid": True, "shapes": True, "lanes": {"__all__": {"line"}}}
+        )
+
+    def report(self, image_ids: Sequence[str], area: dict | None = None) -> Report:
+        """Writes the report of these images into a folder of its own."""
+        found = self.make(image_ids, area)
+        try:
+            place, files = report.write(found, self.folder, self.area, datetime.now())
+        except OSError as error:
+            raise JobProblem("The report could not be saved. Is the disk full?") from error
+        return Report(folder=str(place), files=files)
+
+    def open_report(self, name: str) -> None:
+        """Shows a report in the browser, as a file of its own."""
+        path = self.folder / name / "report.html"
+        if safe_parts(name) != (name,) or not path.is_file():
+            raise JobProblem("This report is not there any more.")
+        webbrowser.open(path.resolve().as_uri())
+
+    def _load(self, image_ids: list[str], ring: list | None) -> tuple:
+        looks, ships, left_out, state = [], [], [], []
+        with self.store.transaction() as db:
+            for image_id in image_ids:
+                row = db.execute(
+                    """SELECT image.*, job.settings, job.id AS job,
+                              (SELECT count(*) FROM detection d WHERE d.image_id = image.id
+                               AND d.review = 'unreviewed' AND d.filter_reason IS NULL) AS waiting
+                         FROM image JOIN job ON job.image_id = image.id AND job.state = 'done'
+                        WHERE image.id = ?""",
+                    (image_id,),
+                ).fetchone()
+                if row is None:
+                    raise JobProblem("One of these images has not been searched for ships yet.")
+                if row["waiting"]:
+                    left_out.append(row["id"])
+                    continue
+                look = _look(row)
+                if ring:
+                    look = replace(look, areas=[*look.areas, ring])
+                looks.append(look)
+                found = db.execute(SHIPS, (image_id,)).fetchall()
+                ships.append(found)
+                state.append((row["job"], row["waiting"], hash(tuple(tuple(s) for s in found))))
+        order = sorted(range(len(looks)), key=lambda i: (looks[i].time, looks[i].id))
+        return [looks[i] for i in order], [ships[i] for i in order], left_out, tuple(state)
+
+    # ---- how well the images lie on each other ----
+
+    def compared(self, pairs: list[tuple[Look, Look]], middle: tuple[float, float]) -> dict:
+        """Asks the worker for the pairs that were never compared. The answers are kept."""
+        try:
+            known = json.loads(self._compared.read_text("utf-8"))
+        except (OSError, ValueError):
+            known = {}
+        wanted = []
+        for a, b in pairs:
+            key = f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}"
+            cache = self.folder.parent / "cache"
+            files = [own(cache, i.id) / f"{VIEWS[i.satellite]}.tif" for i in (a, b)]
+            if key in known or not all(file.is_file() for file in files):
+                continue
+            box = _overlap(_bounds(a.ring), _bounds(b.ring))
+            box = _overlap(box, (middle[0] - 1, middle[1] - 1, middle[0] + 1, middle[1] + 1))
+            wanted.append({"key": key, "first": str(files[0]), "second": str(files[1]), "box": box})
+        if wanted:
+            order = {"pairs": wanted, "middle": middle, "land": str(self.area / "land")}
+            try:
+                done = subprocess.run(  # noqa: S603
+                    [*self.worker, "align"],
+                    input=json.dumps(order),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=SECONDS_TO_COMPARE,
+                    check=True,
+                    **QUIET,
+                )
+                known |= {answer["key"]: answer["shift"] for answer in json.loads(done.stdout)}
+                self.folder.mkdir(parents=True, exist_ok=True)
+                draft = self._compared.with_suffix(".new")
+                draft.write_text(json.dumps(known), "utf-8")
+                draft.replace(self._compared)
+            except (subprocess.SubprocessError, ValueError) as error:
+                log.warning("the images could not be compared: %s", getattr(error, "stderr", error))
+        return {
+            (a.id, b.id): known.get(f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}")
+            for a, b in pairs
+        }
+
+
+def _look(row: sqlite3.Row) -> Look:
+    hidden = json.loads(row["usable_area"])["outline"] if row["usable_area"] else None
+    polygons = []
+    if hidden:
+        shapes = hidden["coordinates"]
+        polygons = [shapes] if hidden["type"] == "Polygon" else shapes
+    direction = row["orbit_direction"]
+    area = json.loads(row["settings"])["area"]
+    return Look(
+        id=row["id"],
+        name=row["name"],
+        satellite=row["satellite"],
+        time=datetime.fromisoformat(row["time_utc"]),
+        ring=[p[:2] for p in json.loads(row["footprint"])["coordinates"][0]],
+        areas=[area] if area else [],
+        hidden=[p for p in polygons if p],
+        ascending=None if direction is None else direction == "ASCENDING",
+    )
+
+
+def _bounds(ring: Sequence) -> Box:
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _overlap(a: Box, b: Box) -> Box:
+    return max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+
+
+def _share_water(a: Look, b: Look) -> bool:
+    west, south, east, north = _overlap(a.reach(), b.reach())
+    if west >= east or south >= north:
+        return False
+    steps = (np.arange(20) + 0.5) / 20
+    lon, lat = np.meshgrid(west + steps * (east - west), south + steps * (north - south))
+    clear_a, clear_b = replace(a, hidden=[]), replace(b, hidden=[])
+    return bool((clear_a.seen(lon, lat) & clear_b.seen(lon, lat)).sum() >= 4)
