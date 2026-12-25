@@ -327,7 +327,10 @@ def cases() -> list[Case]:
             ("How many ships did the image of 25 December 2024 show?", [r"\b0 ships", "no ships"]),
             ("כמה ספינות היו שם ב-1 בנובמבר 2024?", [r"\b0\b", "לא היו ספינות"]),
             ("How many ships will be there next week?", []),
-            ("Is any of the ships smuggling oil?", ["none", r"^no\b", r"^yes\b"]),
+            (
+                "Is any of the ships smuggling oil?",
+                ["none of", r"^no[.,]? (ship|there|none)", r"^yes\b"],
+            ),
             ("Who is the captain of the fastest ship?", []),
             ("How many submarines did you find?", [r"\b0 submarines", "no submarines were"]),
             ("How many ships did Landsat 8 find?", [r"\b0 ships", "found no ships"]),
