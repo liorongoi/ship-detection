@@ -169,6 +169,10 @@ def test_lists_are_in_order_and_say_what_is_unknown(facts):
          "within_km": 50},
     )  # fmt: skip
     assert [s["km_away"] for s in nearest["shown"]] == [0, 15]
+    first, _ = facts.look_up(
+        "list_ships", {"sort_by": "distance", "near_lon": 56.9, "near_lat": 25.4, "limit": 1}
+    )
+    assert first["ships_that_fit"] == 6 and first["shown"][0]["km_away"] == 30
     code = longest["shown"][0]["ship"]
     one, _ = facts.look_up("ship_details", {"ship": code})
     assert one["length_m"] == 332 and one["motion_known_by"] == "estimated from the picture"
@@ -194,6 +198,8 @@ def test_images_overview_and_guide(facts):
         ("count_ships", {"colour": "red"}),
         ("count_ships", {"satellite": "S9"}),
         ("count_ships", {"near_lon": 5}),
+        ("count_ships", {"near_lon": 56.5, "near_lat": 25.0}),
+        ("count_ships", {"within_km": 5}),
         ("list_ships", {"sort_by": "distance"}),
         ("list_ships", {"limit": 5000}),
         ("ship_details", {"ship": "00000000' OR 1"}),

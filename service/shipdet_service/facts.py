@@ -89,9 +89,9 @@ class ShipFilter(Question):
     max_length_m: float | None = None
     min_speed_kn: float | None = None
     max_speed_kn: float | None = None
-    near_lon: Longitude | None = Field(None, description="With near_lat and within_km")
+    near_lon: Longitude | None = Field(None, description="With near_lat")
     near_lat: Latitude | None = None
-    within_km: float | None = Field(None, gt=0)
+    within_km: float | None = Field(None, gt=0, description="Not needed for the nearest ship")
 
 
 GROUPS: dict[str, Callable[[Any], str]] = {
@@ -329,15 +329,16 @@ class Facts:
                 add(condition, value)
         if asked.drawn_by_operator is not None:
             add("(d.source = 'manual') = ?", asked.drawn_by_operator)
-        near = (asked.near_lon, asked.near_lat, asked.within_km)
-        if any(v is not None for v in near) and None in near:
-            raise NoSuchLookup("Give near_lon, near_lat and within_km together, or none of them.")
+        near = (asked.near_lon, asked.near_lat)
+        if (near != (None, None) or asked.within_km is not None) and None in near:
+            raise NoSuchLookup("Give near_lon and near_lat together, and within_km only with them.")
         with self.store.transaction() as db:
             condition = f" WHERE {' AND '.join(where)}"  # only words from this file
             rows = [dict(row) for row in db.execute(SHIPS + condition, values)]
-        if asked.within_km is not None:
+        if None not in near:
             for row in rows:
-                row["km"] = distance_km(asked.near_lon, asked.near_lat, row["lon"], row["lat"])
+                row["km"] = distance_km(*near, row["lon"], row["lat"])
+        if asked.within_km is not None:
             rows = [row for row in rows if row["km"] <= asked.within_km]
         return rows
 
@@ -360,6 +361,8 @@ class Facts:
                 )
 
     def _count(self, asked: CountShips) -> dict:
+        if asked.near_lon is not None and asked.within_km is None:
+            raise NoSuchLookup("To count near a place, give within_km. The operator must name it.")
         rows = self._found(asked)
         answer = _summary(rows) | {"notes": _notes(rows, asked) + self._unseen(asked)}
         if asked.group_by:
@@ -439,8 +442,8 @@ class Facts:
             "time": "time_utc",
             "distance": "km",
         }[asked.sort_by]
-        if column == "km" and asked.within_km is None:
-            raise NoSuchLookup("To sort by distance, give near_lon, near_lat and within_km.")
+        if column == "km" and asked.near_lon is None:
+            raise NoSuchLookup("To sort by distance, give near_lon and near_lat.")
         known = [row for row in rows if row[column] is not None]
         if asked.largest_first is None:
             asked.largest_first = column != "km"

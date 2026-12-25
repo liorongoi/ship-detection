@@ -725,7 +725,8 @@ def _split_times(text: str) -> str:
 
 
 def _tidy(text: str) -> str:
-    """The page shows plain words."""
+    """The page shows plain words, and no thoughts, which some models let slip."""
+    text = text.rpartition("</think>")[2]
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     text = re.sub(r"^\s*[*•]\s+", "- ", text, flags=re.MULTILINE)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
