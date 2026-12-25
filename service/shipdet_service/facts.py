@@ -37,6 +37,8 @@ MOTION_BY = {
     "ais": "from AIS",
     "operator": "set by the operator",
 }
+# Groups of whole images, so that the ships in an image can be told.
+PER_IMAGE = ("satellite", "radar_or_optical", "day", "month", "hour_utc")
 # As in the list of images: neither declined nor taken out by a filter.
 COUNTED = "d.review <> 'declined' AND (d.filter_reason IS NULL OR d.review <> 'unreviewed')"
 SHIPS = """
@@ -95,6 +97,7 @@ class ShipFilter(Question):
 GROUPS: dict[str, Callable[[Any], str]] = {
     "image": lambda row: row["image_name"],
     "satellite": lambda row: SATELLITES[row["satellite"]],
+    "radar_or_optical": lambda row: "radar" if row["satellite"] == "S1" else "optical",
     "day": lambda row: row["time_utc"][:10],
     "month": lambda row: row["time_utc"][:7],
     "hour_utc": lambda row: f"{row['time_utc'][11:13]}:00",
@@ -194,8 +197,9 @@ class Facts:
         if insights:
             self._insights = insights
             self._lookups["area_insights"] = (
-                "What is usual in an area, from all its reviewed images together: traffic lanes, "
-                "crowded and empty places, distances between ships, times of day, routine.",
+                "What this app found in an area, from all its reviewed images together: where the "
+                "shipping lanes are, crowded and empty places, distances between ships, busy times "
+                "of day, routine.",
                 AreaInsights,
                 self._area,
             )
@@ -204,7 +208,8 @@ class Facts:
                 "Guide", __base__=Question, topic=(Literal[tuple(self._topics)], ...)
             )
             self._lookups["guide"] = (
-                "The operator's guide: how to use the app, and what its words and limits mean.",
+                "The operator's guide: how to use the app, and what its words and limits mean. It "
+                "holds nothing about ships, lanes or areas that were found.",
                 topic,
                 lambda asked: {"guide": self._topics[asked.topic]},
             )
@@ -291,20 +296,16 @@ class Facts:
         }.items():
             if value is not None:
                 add(f"{column} = ?", value)
-        if asked.satellite:
-            kinds = _satellites(asked.satellite)
-            add(f"i.satellite IN ({', '.join('?' * len(kinds))})", *kinds)
         self._must_exist(asked)
+        condition, chosen = _of_images(asked)
+        add(condition, *chosen)
         for column, value in {
-            "i.name": asked.image,
             "d.ship_type": asked.ship_type,
             "d.zone": asked.sea_area,
         }.items():
             if value:
                 add(f"instr(lower({column}), lower(?)) > 0", value.strip())
         for condition, value in {
-            "substr(i.time_utc, 1, 10) >= ?": asked.first_day and asked.first_day.isoformat(),
-            "substr(i.time_utc, 1, 10) <= ?": asked.last_day and asked.last_day.isoformat(),
             "d.length_m >= ?": asked.min_length_m,
             "d.length_m <= ?": asked.max_length_m,
             "d.speed_kn >= ?": asked.min_speed_kn,
@@ -318,7 +319,7 @@ class Facts:
         if any(v is not None for v in near) and None in near:
             raise NoSuchLookup("Give near_lon, near_lat and within_km together, or none of them.")
         with self.store.transaction() as db:
-            condition = f" WHERE {' AND '.join(where)}" if where else ""  # only from this file
+            condition = f" WHERE {' AND '.join(where)}"  # only words from this file
             rows = [dict(row) for row in db.execute(SHIPS + condition, values)]
         if asked.within_km is not None:
             for row in rows:
@@ -351,20 +352,48 @@ class Facts:
             groups = defaultdict(list)
             for row in rows:
                 groups[GROUPS[asked.group_by](row)].append(row)
+            whole = asked.group_by in PER_IMAGE and not asked.sea_area and not asked.within_km
+            searched = self._searched(asked) if whole else Counter()
+            for name in searched:
+                groups[name] += []  # searched, but without a ship
             in_time = asked.group_by in ("day", "month", "hour_utc")
             names = sorted(groups) if in_time else sorted(groups, key=lambda n: -len(groups[n]))
             answer["number_of_groups"] = len(names)
             answer["groups"] = [
                 {
                     asked.group_by: name,
-                    "percent_of_ships": _round(100 * len(groups[name]) / len(rows)),
+                    "percent_of_ships": _round(100 * len(groups[name]) / len(rows)) if rows else 0,
                 }
+                | (
+                    {
+                        "images_searched": searched[name],
+                        "ships_per_image": _round(len(groups[name]) / searched[name]),
+                    }
+                    if searched[name]
+                    else {}
+                )
                 | _summary(groups[name])
                 for name in names[:MOST_GROUPS]
             ]
+            if len(searched) > 1:
+                answer["notes"].append(
+                    "To tell which group is busier, compare ships_per_image, not ships. Images "
+                    "differ in place and satellite, so this alone does not prove a difference."
+                )
             if len(names) > MOST_GROUPS:
                 answer["notes"].append(f"Only {MOST_GROUPS} groups are shown.")
         return answer
+
+    def _searched(self, asked: ShipFilter) -> Counter:
+        """In how many finished images of each group the ships were looked for."""
+        condition, values = _of_images(asked)
+        with self.store.transaction() as db:
+            rows = db.execute(
+                f"""SELECT i.satellite, i.time_utc FROM image i WHERE {condition}
+                       AND EXISTS (SELECT 1 FROM job WHERE image_id = i.id AND state = 'done')""",  # noqa: S608
+                values,
+            ).fetchall()
+        return Counter(GROUPS[asked.group_by](row) for row in rows)
 
     def _list(self, asked: ListShips) -> dict:
         rows = self._found(asked)
@@ -473,10 +502,13 @@ class Facts:
             and (asked.first_day is None or image.time_utc.date() >= asked.first_day)
             and (asked.last_day is None or image.time_utc.date() <= asked.last_day)
         ]
+        by_time = sorted(found, key=lambda i: i.time_utc)
         order = {"time": lambda i: i.time_utc, "ships": lambda i: i.ships}
         found.sort(key=order.get(asked.sort_by, lambda i: i.to_review), reverse=asked.largest_first)
         return {
             "images_that_fit": len(found),
+            "earliest_that_fits": _brief(by_time[0]) if found else None,
+            "newest_that_fits": _brief(by_time[-1]) if found else None,
             "order": _order(asked),
             "shown": [
                 {
@@ -500,6 +532,29 @@ class Facts:
 
 def _satellites(chosen: str) -> tuple[str, ...]:
     return OPTICAL if chosen == "optical" else (chosen,)
+
+
+def _brief(image: Image) -> dict:
+    return {"image": image.name, "time_utc": _time(image), "ships": image.ships}
+
+
+def _of_images(asked: ShipFilter) -> tuple[str, list]:
+    """The choices that are about the image, as a condition with its values."""
+    where, values = ["1"], []
+    if asked.satellite:
+        kinds = _satellites(asked.satellite)
+        where.append(f"i.satellite IN ({', '.join('?' * len(kinds))})")
+        values += kinds
+    if asked.image:
+        where.append("instr(lower(i.name), lower(?)) > 0")
+        values.append(asked.image.strip())
+    if asked.first_day:
+        where.append("substr(i.time_utc, 1, 10) >= ?")
+        values.append(asked.first_day.isoformat())
+    if asked.last_day:
+        where.append("substr(i.time_utc, 1, 10) <= ?")
+        values.append(asked.last_day.isoformat())
+    return " AND ".join(where), values
 
 
 def _order(asked: ListShips | ListImages) -> str:

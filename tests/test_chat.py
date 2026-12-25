@@ -140,13 +140,22 @@ def test_each_choice_narrows_the_count(facts, choices, ships):
 
 
 def test_groups_add_up(facts):
-    for group in ("image", "satellite", "day", "month", "hour_utc", "motion", "review", "ais",
+    for group in ("image", "satellite", "radar_or_optical", "day",
+                  "month", "hour_utc", "motion", "review", "ais",
                   "ship_type", "sea_area"):  # fmt: skip
         answer, _ = facts.look_up("count_ships", {"group_by": group})
         assert sum(g["ships"] for g in answer["groups"]) == answer["ships"] == 6, group
     types, _ = facts.look_up("count_ships", {"group_by": "ship_type"})
     assert types["groups"][0]["ship_type"] == "tanker"
     assert types["groups"][0]["percent_of_ships"] == 50
+    # More ships in more images is not a busier hour. An image without ships counts too.
+    hours, _ = facts.look_up("count_ships", {"group_by": "hour_utc", "motion": "moving"})
+    assert [(g["ships"], g["images_searched"], g["ships_per_image"]) for g in hours["groups"]] == [
+        (1, 2, 0.5),
+        (2, 1, 2),
+    ]
+    empty, _ = facts.look_up("count_ships", {"group_by": "satellite", "satellite": "L9"})
+    assert empty["groups"][0]["ships"] == 0 and empty["groups"][0]["images_searched"] == 1
 
 
 def test_lists_are_in_order_and_say_what_is_unknown(facts):
@@ -169,6 +178,7 @@ def test_lists_are_in_order_and_say_what_is_unknown(facts):
 def test_images_overview_and_guide(facts):
     newest, _ = facts.look_up("list_images", {"limit": 1})
     assert newest["order"] == "newest first"
+    assert newest["earliest_that_fits"]["image"] == IMAGES[0][1]
     assert newest["images_that_fit"] == 3 and newest["shown"][0]["satellite"] == "Landsat 9"
     library, _ = facts.look_up("overview", {})
     assert library["images"] == 3 and library["ships"]["ships"] == 6
@@ -320,6 +330,7 @@ def test_the_page_gets_each_step(tmp_path):
     assert [s["step"] for s in steps] == ["starting", "thinking", "looking", "thinking", "done"]
     assert steps[-1]["answer"]["text"] == "There are 3."
     question = service.chat.heard[0][1][-1]["content"]
+    assert "Answer in the language of this question." in question
     assert IMAGES[0][1] in question and f"{datetime.now(UTC):%Y-%m-%d}" in question
 
 
