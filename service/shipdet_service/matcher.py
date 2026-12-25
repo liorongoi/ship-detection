@@ -308,7 +308,9 @@ def _put_back(db: sqlite3.Connection, image_id: str) -> None:
             (
                 row["motion"] if kept else old["motion"],
                 row["motion_by"] if kept else old["motion_by"],
-                old.get("speed_kn", row["speed_kn"]),
+                None
+                if kept and row["motion"] == "standing"
+                else old.get("speed_kn", row["speed_kn"]),
                 old["filter_reason"],
                 row["id"],
             ),

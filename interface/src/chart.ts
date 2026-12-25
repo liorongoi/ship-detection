@@ -2,7 +2,7 @@
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { api, SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon } from './api';
-import { boxOnMap, isKept } from './boxes';
+import { boxOnMap, isKept, sails } from './boxes';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
@@ -148,7 +148,7 @@ export class Chart {
           { id: 'ais-name', type: 'symbol', source: 'ais', minzoom: 12, layout: { 'text-field': ['get', 'mmsi'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.3], 'text-optional': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 1.5 } },
           { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': '#f4c59d', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
           { id: 'group-count', type: 'symbol', source: 'ships', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#10213a' } },
-          { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true } },
+          { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true, 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map' } },
           { id: 'chosen', type: 'symbol', source: 'chosen', layout: { 'icon-image': 'chosen', 'icon-allow-overlap': true } },
           { id: 'boxes-edge', type: 'line', source: 'boxes', paint: { 'line-color': '#0c1b2e', 'line-width': 4 } },
           { id: 'boxes', type: 'line', source: 'boxes', filter: ['get', 'sure'], paint: { 'line-color': ['get', 'colour'], 'line-width': 2 } },
@@ -475,7 +475,12 @@ export class Chart {
       const left = ships.features.filter((ship) => !isKept(ship));
       this.source('ships').setData({
         type: 'FeatureCollection',
-        features: kept.map((ship) => ({ ...ship, properties: { ...ship.properties, sign: ship.properties!.source === 'manual' ? 'manual' : ship.properties!.review === 'unreviewed' ? 'waiting' : 'accepted' } })),
+        features: kept.map((ship) => {
+          const p = ship.properties!;
+          const state = p.review === 'unreviewed' ? 'waiting' : 'accepted';
+          const sign = sails(p) ? `${state}-sails` : p.source === 'manual' ? 'manual' : state;
+          return { ...ship, properties: { ...p, sign, turn: sails(p) ? p.heading : 0 } };
+        }),
       });
       this.source('removed').setData({ type: 'FeatureCollection', features: left });
       this.source('chosen').setData({ type: 'FeatureCollection', features: ships.features.filter((ship) => ship.properties!.id === chosen) });
@@ -579,6 +584,10 @@ function signs(): Record<string, ImageData> {
     stripes: s.getImageData(0, 0, 24, 24),
     waiting: make(24, '#ffffff', (c, r) => c.rect(-r, -r, 2 * r, 2 * r)),
     accepted: make(24, '#8ff0cf', (c, r) => c.arc(0, 0, r, 0, 7)),
+    // An open arrow around the ship, that points where it sails.
+    ...Object.fromEntries(Object.entries({ waiting: '#ffffff', accepted: '#8ff0cf' }).map(([state, colour]) => [
+      `${state}-sails`, make(34, colour, (c, r) => { c.moveTo(0, -r); c.lineTo(r * 0.6, -r * 0.3); c.lineTo(r * 0.6, r * 0.75); c.lineTo(-r * 0.6, r * 0.75); c.lineTo(-r * 0.6, -r * 0.3); c.closePath(); }),
+    ])),
     manual: make(26, '#8ff0cf', (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); }),
     removed: make(18, '#ffab9c', (c, r) => { c.moveTo(-r, -r); c.lineTo(r, r); c.moveTo(r, -r); c.lineTo(-r, r); }),
     fixed: make(18, '#ffe07a', (c, r) => { c.moveTo(0, -r); c.lineTo(r, r); c.lineTo(-r, r); c.closePath(); }),

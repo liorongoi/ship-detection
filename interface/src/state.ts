@@ -33,6 +33,8 @@ export interface App {
   show: (imageId: string, shipId?: string) => void;
   /** Saves a decision for ships at once, and remembers how to undo it. */
   decide: (ids: string[], review: Ship['review']) => void;
+  /** Corrects whether these ships move, which also counts as a review. */
+  correct: (ids: string[], motion: Ship['motion']) => Promise<boolean>;
   undo: () => void;
   canUndo: boolean;
   setShip: (id: string | null) => void;
@@ -100,7 +102,7 @@ export function useLive(say: (message: string) => void) {
 
   const latest = useRef(ships);
   latest.current = ships;
-  const undone = useRef<Map<string, Ship['review']>[]>([]);
+  const undone = useRef<{ ids: string[]; step: () => void }[]>([]);
   const [canUndo, setCanUndo] = useState(false);
   const line = useRef(Promise.resolve()); // quick decisions reach the service in their order
   /** Shows the decision at once. The service's answer replaces it a moment later. */
@@ -128,24 +130,46 @@ export function useLive(say: (message: string) => void) {
     return before;
   }, [refresh, say]);
   const decide = useCallback((ids: string[], review: Ship['review']) => {
-    undone.current.push(save(new Map(ids.map((id) => [id, review]))));
+    const before = save(new Map(ids.map((id) => [id, review])));
+    undone.current.push({ ids: [...before.keys()], step: () => save(before) });
     setCanUndo(true);
   }, [save]);
+  const correct = useCallback(async (ids: string[], motion: Ship['motion']): Promise<boolean> => {
+    const before = latest.current.features.filter((f) => ids.includes(f.properties!.id)).map((f) => f.properties!);
+    const run = (step: () => Promise<void>) => {
+      const done = line.current.then(step).then(() => true, (error) => { say((error as Error).message); return false; });
+      line.current = done.then(refresh);
+      return done;
+    };
+    if (!(await run(async () => { for (const id of ids) await api.changeShip(id, { motion }); }))) return false;
+    undone.current.push({
+      ids,
+      step: () => void run(async () => {
+        for (const p of before) {
+          await api.changeShip(p.id, { motion: p.motion });
+          await api.decide([p.id], p.review);
+        }
+      }),
+    });
+    setCanUndo(true);
+    say(`Marked as ${motion}, and accepted${ids.length > 1 ? ` (${ids.length} ships)` : ''}.`);
+    return true;
+  }, [refresh, say]);
   /** Returns the ship to go back to. */
   const undo = useCallback((): string | null => {
-    const before = undone.current.pop();
+    const last = undone.current.pop();
     setCanUndo(undone.current.length > 0);
-    if (!before) return null;
-    save(before);
-    say(`Undone for ${before.size === 1 ? 'one ship' : `${before.size} ships`}.`);
-    return [...before.keys()][0] ?? null;
-  }, [save, say]);
+    if (!last) return null;
+    last.step();
+    say(`Undone for ${last.ids.length === 1 ? 'one ship' : `${last.ids.length} ships`}.`);
+    return last.ids[0] ?? null;
+  }, [say]);
 
   useEffect(() => follow(setNow, setLost), []);
   useEffect(() => {
     if (now.library >= 0) void refresh();
   }, [now.library, now.making_pictures, refresh]);
-  return { now, images, ships, orthophotos, aisLayers, ais, status, lost, decide, undo, canUndo };
+  return { now, images, ships, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
 }
 
 /** A choice that this browser remembers. */

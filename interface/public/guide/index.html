@@ -68,6 +68,7 @@
 <table>
 <tr><td>White square</td><td>A ship that waits for your decision</td></tr>
 <tr><td>Green circle</td><td>A ship that you accepted or changed</td></tr>
+<tr><td>Arrow around a ship</td><td>A ship that moves. It points along the heading, and is white or green like the other marks</td></tr>
 <tr><td>Green diamond</td><td>A ship that you drew</td></tr>
 <tr><td>Red cross</td><td>A removed detection, for example on land. Switch these on under Layers</td></tr>
 <tr><td>Yellow triangle</td><td>A platform, turbine or other fixed object. Also under Layers</td></tr>
@@ -85,9 +86,11 @@
 <tr><td><kbd>A</kbd></td><td>Accept</td><td><kbd>D</kbd></td><td>Decline. The ship leaves the shapefile</td></tr>
 <tr><td><kbd>U</kbd></td><td>Undo</td><td><kbd>M</kbd></td><td>Show on the map</td></tr>
 <tr><td><kbd>Enter</kbd></td><td>Look closer</td><td><kbd>Ctrl</kbd></td><td>Hold it to see the boxes</td></tr>
+<tr><td><kbd>S</kbd></td><td>Correct to standing, or to moving</td><td></td><td></td></tr>
 <tr><td><kbd>Space</kbd></td><td>Tick, to decide for several at once</td><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Move</td></tr>
 </table>
 <p><b>Look closer:</b> click a ship, and a window shows the image around it. The mouse wheel zooms and dragging moves. The keys above work there too.</p>
+<p><b>Moving or standing:</b> a yellow arrow on a small picture means that the ship moves, and points along its heading. If that is wrong, press Mark as standing. It also accepts the ship, and Undo takes both back.</p>
 <p><b>Boxes:</b> while you hold <kbd>Ctrl</kbd>, here or on the map, each ship has a box turned to its heading, with its length and width and a little room. A dashed box means that one of these is not known.</p>
 <p>On the map, <kbd>A</kbd>, <kbd>D</kbd> and <kbd>U</kbd> do the same, <kbd>N</kbd> goes to the next ship and <kbd>G</kbd> back to the gallery.</p>
 <p>Ships that you have not reviewed yet are in the shapefile too, with <code>unreviewed</code> in the column REVIEW.</p>
@@ -98,7 +101,7 @@
 <table>
 <tr><td>Confidence</td><td>Of 100 ships with this number in the test images, about so many were real. Above 60% it is right to within about 10 points. Below that, read it as doubtful.</td></tr>
 <tr><td>Length, width, type</td><td>Estimates. Landsat gives a length only for standing ships, and no width or type.</td></tr>
-<tr><td>Motion</td><td>Moving or standing. A wake proves that a ship moves. Without a visible wake, the app uses the movement between the colours of a Sentinel-2 image, or an estimate from the picture. If nothing shows movement, the ship counts as standing. Rest the pointer on the word to see the reason. The speed is an estimate. In Sentinel-2 images it is left out if no second sign confirms it.</td></tr>
+<tr><td>Motion</td><td>Moving or standing. A wake proves that a ship moves. Without a visible wake, the app uses the movement between the colours of a Sentinel-2 image, or an estimate from the picture. If nothing shows movement, the ship counts as standing. Rest the pointer on the word to see the reason. The speed is an estimate. In Sentinel-2 images it is left out if no second sign confirms it, and in Sentinel-1 images if the distance between the ship and its wake shows another speed.</td></tr>
 <tr><td>Heading</td><td>For a standing ship the bow may be at the other end.</td></tr>
 <tr><td>Note</td><td>Warnings, such as near shore, in sun glint, or smaller than the ships in the tests. You can type your own words below.</td></tr>
 </table>
