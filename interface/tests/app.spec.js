@@ -437,6 +437,45 @@ test('PgUp and PgDn turn the pages of the review', async ({ page }) => {
   expect(await page.evaluate(misfits)).toEqual([]);
 });
 
+test('M goes to the map and back to the same place in the review', async ({ page }) => {
+  await service.close();
+  service = await serve(records(80));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(service.address);
+  await page.click('text=Review 30 ships');
+  await page.selectOption('[aria-label=Order]', 'long');
+  await page.locator('.gallery h2').click();
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press(' ');
+  await page.keyboard.press('ArrowRight');
+  const accept = page.locator('.gallery > .row .main');
+  const chosen = () => page.locator('.crop').evaluateAll((all) => all.findIndex((c) => c.ariaSelected === 'true'));
+  const back = async () => {
+    await page.keyboard.press('m');
+    await expect(page.locator('.gallery')).toBeVisible();
+    await expect(page.locator('.pages')).toContainText('Page 2 of');
+    await expect(page.locator('[aria-label=Order]')).toHaveValue('long');
+    await expect(accept).toHaveText('Accept 1');
+    expect(await chosen()).toBe(1);
+  };
+  const away = async () => { await page.keyboard.press('m'); await expect(page.locator('.card dl')).toBeVisible(); };
+  await away();
+  await back();
+
+  await away();
+  await page.keyboard.press('a'); // it leaves the list, and the next one takes its place
+  await expect.poll(() => service.asked).toHaveLength(1);
+  await back();
+
+  await page.locator('.crop > button').nth(1).click();
+  await expect(page.locator('.closer')).toBeVisible();
+  await away();
+  await page.keyboard.press('m');
+  await expect(page.locator('.closer')).toBeVisible(); // it was left from the closer look
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pages')).toContainText('Page 2 of');
+});
+
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
   await page.goto(service.address);
   await page.click('text=Review 9 ships');
