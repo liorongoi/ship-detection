@@ -1,7 +1,7 @@
 {
   "program": {
     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13636/llama-b13636-bin-win-cuda-12.4-x64.zip",
-    "sha256": "not known yet",
+    "sha256": "4fe46c186de34e3cbaa6388fa358d7e5dfb065726079c7313e07e6f11b176509",
     "licence": "MIT"
   },
   "model": {

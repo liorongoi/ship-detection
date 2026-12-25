@@ -15,7 +15,8 @@ os.environ["PATH"] = os.pathsep.join([str(folder), str(torch), os.environ["PATH"
 
 for path in folder.iterdir():
     # The package holds one program for each purpose. Only the server and its libraries are used.
-    if path.suffix == ".exe" and path.name != "llama-server.exe":
+    # ggml-rpc would let it use the cards of other computers, which this app must never do.
+    if (path.suffix == ".exe" and path.name != "llama-server.exe") or path.stem == "ggml-rpc":
         path.unlink()
 
 # On a computer without a card the program leaves the library for NVIDIA cards out without a word,
