@@ -23,7 +23,7 @@ const go = (page, name) => page.click(`nav button:has-text("${name}")`);
 
 for (const [width, height] of SIZES) {
   test(`every screen fits ${width} x ${height}`, async ({ page }) => {
-    test.slow(); // the map is drawn without a graphics card here
+    test.setTimeout(240_000); // the map is drawn without a graphics card here, up to 4K
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
     await expect(page.locator('.item').first()).toBeVisible();
