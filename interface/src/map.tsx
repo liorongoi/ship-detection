@@ -47,9 +47,16 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [base, setBase] = useKept<Base>('base', 'plain');
   const online = app.status?.air_gapped === false;
   const searching = online && app.search.open;
+  const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'all');
   const [place, setPlace] = useState({ lat: 0, lng: 0, metres: 1 });
   const image = app.images.find((i) => i.id === app.imageId);
   const shown = image && (view && image.views.includes(view) ? view : image.views[0]);
+
+  const alone = outlines === 'one';
+  const pointed = searching ? app.search.found?.find((f) => f.id === app.search.pointed) : undefined;
+  // Until an image is chosen, all outlines stay, so that the map is not empty.
+  const outlined = useMemo(() => (alone && pointed ? [] : alone && image ? [image] : app.images), [alone, pointed, image, app.images]);
+  const foundOutlined = useMemo(() => (!searching ? [] : alone && pointed ? [pointed] : app.search.found ?? []), [searching, alone, pointed, app.search.found]);
 
   const draw = async (line: Line) => {
     setTool('move');
@@ -89,12 +96,12 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const ships = app.ships;
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
   useEffect(() => chart?.setOnlineMaps(online && base !== 'plain' ? base : null, online && layers.seamarks.on), [chart, online, base, layers.seamarks.on, app.orthophotos]);
-  useEffect(() => chart?.setFound(searching ? app.search.found ?? [] : [], app.search.ticked, app.search.pointed), [chart, searching, app.search.found, app.search.ticked, app.search.pointed]);
+  useEffect(() => chart?.setFound(foundOutlined, app.search.ticked, app.search.pointed), [chart, foundOutlined, app.search.ticked, app.search.pointed]);
   useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id, app.orthophotos, online, base]);
-  useEffect(() => chart?.setImages(app.images, app.imageId, (id) => {
+  useEffect(() => chart?.setImages(outlined, app.imageId, (id) => {
     const job = app.jobOf(id);
     return job && ['running', 'paused'].includes(job.state) ? ` ${Math.floor(job.progress * 100)}%` : '';
-  }), [chart, app.images, app.imageId, app.now.jobs]);
+  }), [chart, outlined, app.imageId, app.now.jobs]);
   useEffect(() => chart?.setAuto(auto === 'on'), [chart, auto]);
   useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
   useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
@@ -105,6 +112,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.loadWakes(), [chart, ships]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);
   useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
+  useEffect(() => { if (alone && pointed) chart?.revealOutline(pointed); }, [chart, alone, pointed?.id]);
   useEffect(() => {
     if (image) chart?.showImage(image);
     const ship = ships.features.find((f) => f.properties!.id === app.shipId);
@@ -142,6 +150,17 @@ export function MapScreen({ dark }: { dark: boolean }) {
     }
   };
   const credit = [CREDIT, online && base !== 'plain' && BASE[base].credit, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
+  const switchOutlines = () => {
+    setOutlines(alone ? 'all' : 'one');
+    setLayers((l) => ({ ...l, footprints: { ...l.footprints, on: true } }));
+    if (!alone && !searching && image) chart?.revealOutline(image);
+  };
+  const outlineSwitch = (
+    <button className="outlines push" aria-label="Only the outline of the chosen image" aria-pressed={alone} onClick={switchOutlines}
+      title={alone ? 'The map shows only the outline of the chosen image. Press to show all' : 'The map shows the outlines of all images. Press to show only the chosen one'}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">{!alone && <path d="M8 8V3h13v13h-5" />}<path d={alone ? 'M5 5h14v14H5z' : 'M3 8h13v13H3z'} /></svg>
+    </button>
+  );
   const free = app.images.filter(canStart).map((i) => i.id);
   const all = free.length > 0 && free.every((id) => app.ticked.has(id));
 
@@ -154,12 +173,12 @@ export function MapScreen({ dark }: { dark: boolean }) {
             <button aria-pressed={searching} onClick={() => app.setSearch({ open: true })}>Search online{app.now.downloads.length ? ` (${app.now.downloads.length})` : ''}</button>
           </div>
         )}
-        {searching ? <SearchPanel draw={() => { setTool('area'); app.say(HELP.area!); }} show={(area) => chart?.showArea(area)} /> : <>
+        {searching ? <SearchPanel draw={() => { setTool('area'); app.say(HELP.area!); }} show={(area) => chart?.showArea(area)} extra={outlineSwitch} /> : <>
         <div className="row">
           {free.length > 0 && <input type="checkbox" aria-label="Choose all images that can start" checked={all} onChange={() => app.tick(free, !all)} />}
           <h2>Images</h2><span className="push" /><button onClick={app.add}>Add</button>
         </div>
-        <Pages items={app.images} height={3.6} at={app.images.findIndex((i) => i.id === app.imageId)} empty="No images yet. Press Add, or drop them in the window.">
+        <Pages items={app.images} height={3.6} at={app.images.findIndex((i) => i.id === app.imageId)} empty="No images yet. Press Add, or drop them in the window." extra={app.images.length > 1 && outlineSwitch}>
           {(i) => <Row key={i.id} image={i} />}
         </Pages>
         <div className="begin">
