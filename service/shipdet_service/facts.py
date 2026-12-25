@@ -201,7 +201,8 @@ class Facts:
             self._lookups["area_insights"] = (
                 "What this app found in an area, from all its reviewed images together: where the "
                 "shipping lanes are, crowded and empty places, distances between ships, busy times "
-                "of day, routine.",
+                "of day, routine. Without an image it takes the largest area and says so, so the "
+                "operator need not be asked for the area.",
                 AreaInsights,
                 self._area,
             )
@@ -229,6 +230,17 @@ class Facts:
             }
             for name, (about, asked, _) in self._lookups.items()
         ]
+
+    def in_short(self) -> str:
+        """What there is, so that a question is read in the light of it."""
+        with self.store.transaction() as db:
+            images, first, last = db.execute(
+                """SELECT count(*), min(time_utc), max(time_utc) FROM image i
+                    WHERE EXISTS (SELECT 1 FROM job WHERE image_id = i.id AND state = 'done')"""
+            ).fetchone()
+        if not images:
+            return "No image has been searched for ships yet."
+        return f"The {images} searched images are from {first[:10]} to {last[:10]}."
 
     def look_up(self, name: str, choices: dict) -> tuple[dict, dict]:
         """The answer, and the choices as they were understood."""

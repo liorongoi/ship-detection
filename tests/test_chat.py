@@ -401,6 +401,7 @@ def test_the_page_gets_each_step(tmp_path):
     assert steps[-1]["answer"]["text"] == "There are 3."
     question = service.chat.heard[0][1][-1]["content"]
     assert "Answer in English." in question
+    assert "3 searched images are from 2024-12-20 to 2024-12-29" in question
     assert IMAGES[0][1] in question and f"{datetime.now(UTC):%Y-%m-%d}" in question
 
 
