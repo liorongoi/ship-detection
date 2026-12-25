@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from shipdet_contracts.api import Decisions, Line, NewShip, Review, Ship, ShipChange
+from shipdet_contracts.api import Decisions, Line, Motion, NewShip, Review, Ship, ShipChange
 
 from .jobs import JobProblem, now
 from .places import bearing, box, distance_m, fixed_objects_at, zone
@@ -99,6 +99,7 @@ class Ships:
             old = self._row(db, ship_id)
             if "motion" in new:
                 new["motion_by"] = "operator"
+                new["speed_kn"] = _speed(db, old, new["motion"])
             if new.keys() - {"note", "review"} and "review" not in new:
                 new["review"] = Review.EDITED.value
             self._write(db, old, new)
@@ -270,3 +271,17 @@ def _measure(line: Line) -> dict[str, float]:
         "length_m": round(length, 1),
         "heading_deg": round(bearing(*ends), 1) % 360,
     }
+
+
+def _speed(db: sqlite3.Connection, ship: sqlite3.Row, motion: str) -> float | None:
+    """A ship that stands has no speed. One that sails after all gets back the one it had."""
+    if motion != Motion.MOVING.value:
+        return None
+    if ship["speed_kn"] is not None or ship["motion"] == motion:
+        return ship["speed_kn"]
+    last = db.execute(
+        """SELECT old_value FROM decision WHERE detection_id = ? AND field = 'speed_kn'
+            ORDER BY rowid DESC LIMIT 1""",
+        (ship["id"],),
+    ).fetchone()
+    return float(last["old_value"]) if last and last["old_value"] else None

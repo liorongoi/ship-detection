@@ -30,7 +30,7 @@ export function records(count = 24) {
   const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
-    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, width: n === 1 ? null : 30, heading: 40, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
+    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: n === 1 ? 'moving' : 'standing', source: 'auto', length: 183, width: n === 1 ? null : 30, heading: 40, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
   })));
   const found = Array.from({ length: count }, (_, i) => ({
     id: i % 2 ? `S2C_MSIL2A_202612${10 + i}T065311_R020_T40RDN_20261223T101010` : `S1C_IW_GRDH_1SDV_202612${10 + i}T142350_20261223T142419_010903_015D${i}`,
@@ -101,11 +101,12 @@ export async function serve(data = records()) {
     if (call === 'POST /api/ships') return json({ ...data.ships[0].properties, id: 'image5-0' });
     if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/') || call.endsWith('/fixed')) {
       const ship = data.ships.find((s) => path.replace('/fixed', '').endsWith(s.properties.id));
-      if (body && !path.endsWith('/fixed')) Object.assign(ship.properties, JSON.parse(body));
+      if (body && !path.endsWith('/fixed')) Object.assign(ship.properties, JSON.parse(body), JSON.parse(body).motion && { review: 'edited' });
+      if (body) change();
       const p = ship.properties;
       return json({
         id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: 0.75, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
-        ship_type: null, motion: 'standing', motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
+        ship_type: null, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
     if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] } });
