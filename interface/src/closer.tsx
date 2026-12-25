@@ -48,7 +48,8 @@ export function Closer({ ship, image, dark, close, step, decide, other, correct,
   // Other images show the same water on another day.
   const ships = useMemo(() => ({ ...app.ships, features: app.ships.features.filter((f) => f.properties!.image === p.image) }), [app.ships, p.image]);
   useEffect(() => chart?.setShips(ships, p.id), [chart, ships, p.id]);
-  useEffect(() => chart?.loadWakes(p.image), [chart, app.ships, p.image]);
+  useEffect(() => chart?.loadWakes(), [chart, app.ships]);
+  useEffect(() => chart?.onlyWakesOf(p.image), [chart, p.image]);
   useEffect(() => chart?.showBoxes(boxes), [chart, boxes]);
 
   const scale = [5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5].find((m) => m / metres > 60) ?? 1e6;
