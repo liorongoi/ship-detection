@@ -45,6 +45,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [adjusting, setAdjusting] = useState(false);
   const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<Base>('base', 'plain');
+  const back = (event: KeyboardEvent) => { if (!event.repeat) app.go('gallery'); };
+  useKeys({ m: back, g: back });
   const online = app.status?.air_gapped === false;
   const searching = online && app.search.open;
   const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'all');
@@ -385,7 +387,7 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
   const waiting = useMemo(() => app.ships.features.filter((s) => s.properties!.review === 'unreviewed' && !s.properties!.removed), [app.ships]);
   const decide = (review: Ship['review']) => app.decide([id], review);
   const following = () => { if (waiting.length) { const f = next(waiting, id); app.show(f.properties!.image, f.properties!.id); } };
-  useKeys({ a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, n: following, g: () => app.go('gallery') });
+  useKeys({ a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, n: following });
   if (!ship || ship.id !== id) return null;
   const isFixed = ship.filter_reason === 'fixed_object';
   const setFixed = (fixed: boolean) => app.attempt(async () => {
@@ -425,7 +427,7 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
           </button>
         )}
         <button title="Draw it again, to correct its place, length and heading" onClick={redraw}>Redraw</button>
-        <button onClick={() => app.go('gallery')}>Gallery</button>
+        <button title="Back to the review, with M" onClick={() => app.go('gallery')}>Gallery</button>
         <button className="push" disabled={!waiting.length} onClick={following}>Next ship</button>
       </div>
     </div>

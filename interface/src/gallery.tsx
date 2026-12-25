@@ -14,7 +14,7 @@ type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
 
 const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
 const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
-const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['PgUp PgDn', 'page'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Ctrl+A', 'tick all'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
+const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['PgUp PgDn', 'page'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Ctrl+A', 'tick all'], ['Enter', 'look closer'], ['M', 'map and back'], ['Ctrl', 'boxes']];
 
 const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
@@ -29,15 +29,17 @@ const ORDER: Record<Sort, (a: Feature, b: Feature) => number> = {
 
 // Kept when the operator goes to the map and comes back.
 let last = { show: 'waiting' as Show, where: '', flag: '', sort: 'doubtful' as Sort };
+/** What else the operator left to look at the map. `order` has all ships of the list, from the one that was chosen on. */
+let left: { ticked: Set<string>; looking: boolean; order: string[] } | null = null;
 
 const CROP_M = 800; // the service cuts out this much around a ship
 
 export function Gallery({ dark }: { dark: boolean }) {
   const app = useApp();
-  const [looking, setLooking] = useState(false);
+  const [looking, setLooking] = useState(left?.looking ?? false);
   const boxes = useCtrl();
   const [view, setView] = useState(last);
-  const [ticked, setTicked] = useState(new Set<string>());
+  const [ticked, setTicked] = useState(left?.ticked ?? new Set<string>());
   const change = (part: Partial<typeof last>) => { last = { ...view, ...part }; setView(last); setTicked(new Set()); };
   const images = useMemo(() => new Map(app.images.map((i) => [i.id, i])), [app.images]);
   const items = useMemo(() => app.ships.features
@@ -49,6 +51,17 @@ export function Gallery({ dark }: { dark: boolean }) {
     })
     .sort(ORDER[view.sort]), [app.ships, view, images]);
   const flags = useMemo(() => [...new Set(app.ships.features.flatMap((f) => (f.properties!.flags as string).split(';')))].filter(Boolean), [app.ships]);
+
+  // Ships may have left the list on the map. Then the next one takes the place of the one that was chosen.
+  useLayoutEffect(() => {
+    if (!left) return;
+    const { order } = left;
+    left = null;
+    const listed = new Set(items.map((f) => f.properties!.id as string));
+    setTicked((old) => new Set([...old].filter((id) => listed.has(id))));
+    if (!app.shipId || !listed.has(app.shipId)) app.setShip(order.find((id) => listed.has(id)) ?? null);
+    if (!listed.size) setLooking(false);
+  }, []);
 
   const host = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ columns: 1, rows: 1 });
@@ -96,7 +109,12 @@ export function Gallery({ dark }: { dark: boolean }) {
     else setTicked(new Set());
   };
   const tick = (id: string) => setTicked((old) => { const now = new Set(old); if (!now.delete(id)) now.add(id); return now; });
-  const map = (id: string) => { const ship = items.find((f) => f.properties!.id === id)!; app.show(ship.properties!.image, id); };
+  const map = (id: string) => {
+    const ids = items.map((f) => f.properties!.id as string);
+    left = { ticked, looking, order: [...ids.slice(at), ...ids.slice(0, at).reverse()] };
+    const ship = items.find((f) => f.properties!.id === id)!;
+    app.show(ship.properties!.image, id);
+  };
 
   useKeys({
     ArrowRight: () => choose(at + 1), ArrowLeft: () => choose(at - 1),
@@ -104,7 +122,7 @@ export function Gallery({ dark }: { dark: boolean }) {
     PageDown: () => choose((page + 1) * size), PageUp: () => choose((page - 1) * size),
     a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, s: () => void correct(),
     Enter: () => here && setLooking(true),
-    ' ': () => here && !looking && tick(here.properties!.id), m: () => here && map(here.properties!.id),
+    ' ': () => here && !looking && tick(here.properties!.id), m: (event) => here && !event.repeat && map(here.properties!.id),
     // Every ship in the list, on all its pages. The closer look is for one ship, and Escape closes it.
     'ctrl+a': () => {
       if (looking) return;
@@ -227,7 +245,7 @@ function Crop({ id, at }: { id: string; at: number[] }) {
 }
 
 /** Single keys, or `ctrl+` and a letter, except while the operator types or answers a question. */
-export function useKeys(keys: Record<string, () => void>) {
+export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
   const now = useRef(keys);
   now.current = keys;
   useEffect(() => {
@@ -242,7 +260,7 @@ export function useKeys(keys: Record<string, () => void>) {
       const step = now.current[(ctrl ? 'ctrl+' : '') + (event.key.length === 1 ? event.key.toLowerCase() : event.key)];
       if (!step) return;
       event.preventDefault();
-      step();
+      step(event);
     };
     addEventListener('keydown', press);
     return () => removeEventListener('keydown', press);
