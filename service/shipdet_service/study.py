@@ -56,6 +56,10 @@ WINDS = (
     "south-east", "south-south-east", "south", "south-south-west", "south-west",
     "west-south-west", "west", "west-north-west", "north-west", "north-north-west",
 )  # fmt: skip
+# What an unusual ship is judged by.
+RESTS_ON = {
+    "against_lane": "traffic", "same_spot": "standing", "alone": "spacing", "side_by_side": "spacing",
+}  # fmt: skip
 EARTH = pyproj.Geod(ellps="WGS84")
 
 
@@ -454,11 +458,7 @@ class Study:
 
     def _lane(self, number: int, lane: patterns.Lane, firm: bool) -> InsightsLane:
         m = self.moving.only(lane.members)
-        steps = np.linspace(0, lane.length_m, 50)
-        ends, _ = lane.position(lane.line[:, 0], lane.line[:, 1])
-        points = np.stack([np.interp(steps, ends, lane.line[:, k]) for k in (0, 1)], axis=1)
-        lon, lat = self.flat.transform(points[:, 0], points[:, 1], direction="INVERSE")
-        shown = np.array([look.seen(lon, lat).mean() for look in self.looks])
+        shown = self._shown(lane)
         speed = middle(m.speed)
         day = low = high = None
         if speed and len(m) >= 8:
@@ -515,7 +515,7 @@ class Study:
             near = gap[members]
             self.places.append(
                 InsightsPlace(
-                    name=f"Area {number + 1}",
+                    name=f"Place {number + 1}",
                     lon=round(lon, 5),
                     lat=round(lat, 5),
                     near_shore=bool(here.shore.mean() > 0.5),
@@ -722,7 +722,57 @@ class Study:
             )  # fmt: skip
             if not passed:
                 failed.add("traffic")
+            if record.a_day:
+                # Again image by image, with the time each ship needs for the whole lane.
+                hours = lane.length_m / 1852 / m.speed[~np.isnan(m.speed)]
+                shown = self._shown(lane)
+                at_once = [(m.look == i).sum() / part for i, part in enumerate(shown) if part > 0.5]
+                check(
+                    f"{record.name}: ships a day, from all ships together and image by image",
+                    record.a_day,
+                    float(np.mean(at_once) * np.mean(24 / hours)),
+                    0.3,
+                    "traffic",
+                )
+            if record.gap_km:
+                # Again on the curved earth, as steps away from a place far behind the lane.
+                back = _bearing(record.line) + 180
+                far = EARTH.fwd(*record.line[0], back, 200_000)[:2]
+                away = EARTH.inv(*(np.full(len(m), v) for v in far), m.lon, m.lat)[2]
+                steps = [np.diff(np.sort(away[m.look == i])) for i in np.unique(m.look)]
+                check(
+                    f"{record.name}: distance to the next ship, along the lane and on the curved earth",
+                    record.gap_km * 1000,
+                    float(np.median(np.concatenate(steps))),
+                    0.15,
+                    "spacing",
+                    " m",
+                )
+
+        # Places where ships lie: again with the point test, inside the outline on the map.
+        if self.places:
+            within = sum(
+                inside(lon, lat, outline)
+                for members, outline in zip(self.groups, self.outlines, strict=True)
+                for here in [self.standing.only(members)]
+                for lon, lat in zip(here.lon.tolist(), here.lat.tolist(), strict=True)
+            )
+            check(
+                "Ships in the places where ships lie still, by group and by outline",
+                sum(place.ships for place in self.places),
+                within,
+                0,
+                "standing",
+            )
         return checks, failed
+
+    def _shown(self, lane: patterns.Lane) -> Numbers:
+        """The share of a lane that each image shows."""
+        steps = np.linspace(0, lane.length_m, 50)
+        ends, _ = lane.position(lane.line[:, 0], lane.line[:, 1])
+        points = np.stack([np.interp(steps, ends, lane.line[:, k]) for k in (0, 1)], axis=1)
+        lon, lat = self.flat.transform(points[:, 0], points[:, 1], direction="INVERSE")
+        return np.array([look.seen(lon, lat).mean() for look in self.looks])
 
     def _on_land(self, lon: Numbers, lat: Numbers) -> Mask:
         """One place at a time, each at the full sharpness of the coastline package."""
@@ -763,9 +813,9 @@ class Study:
         low, high = (v / looked * 1000 for v in patterns.poisson_range(len(ships)))
         tell(
             "area",
-            f"At any moment there are about {rate * water / 1000:.0f} visible ships on the {water:,.0f} km² of water, "
-            f"or {rate:.0f} on every 1,000 km².",
-            f"{many(len(ships), 'sighting')} in {all_images}; by chance alone it could be {low:.0f} to {high:.0f} on every 1,000 km²",
+            f"On average {_number(rate * water / 1000)} ships are visible at once on the {water:,.0f} km² of water, "
+            f"or {_number(rate)} on every 1,000 km².",
+            f"{many(len(ships), 'sighting')} in {all_images}; by chance alone it could be {_range(low, high)} on every 1,000 km²",
             len(looks) >= 3,
         )
         moving, share = int(ships.moving.sum()), ships.moving.mean()
@@ -878,16 +928,16 @@ class Study:
             gap = f" Neighbours lie {km(place.gap_m)} apart." if place.gap_m else ""
             tell(
                 "standing",
-                f"{place.name}, around {place_name(place.lon, place.lat)}, is a place where ships lie still, {kind}. "
-                f"It holds {place.at_once:.0f} at a time, from {place.least} to {place.most}.{long}{gap}",
+                f"{place.name}, around {place_name(place.lon, place.lat)}, is where ships lie still, {kind}. "
+                f"It holds {_number(place.at_once)} at a time on average, {_range(place.least, place.most)} in one image.{long}{gap}",
                 f"{many(place.ships, 'sighting')} in {place.images} of {many(place.images_seen, 'image')} that show it",
                 place.images >= 3,
             )
         if self.places and len(self.standing) >= 20:
             tell(
                 "standing",
-                f"{inside_places / len(self.standing):.0%} of all standing ships lie in these "
-                f"{many(len(self.places), 'place')}.",
+                f"{inside_places / len(self.standing):.0%} of all standing ships lie in "
+                f"{'this place' if len(self.places) == 1 else f'these {len(self.places)} places'}.",
                 many(len(self.standing), "standing sighting"),
             )
         if self.spots:
@@ -949,12 +999,12 @@ class Study:
             rates = counts / seen * 1000
             chance = patterns.chance_of_spread(counts, seen)
             if len(fair) >= 2:
-                text = f"The {name} images, taken between {clocks[0]} and {clocks[-1]} by the sun, show {rates.min():.0f} to {rates.max():.0f} ships on 1,000 km²."
+                text = f"The {name} images, taken near {_hours(clocks)} by the sun, show {_range(rates.min(), rates.max())} ships on 1,000 km²."
                 if chance is not None:
                     text += (
                         " The number changes from day to day by more than chance would make."
                         if chance < 0.05
-                        else " The changes from day to day are no larger than chance makes, so it is steady."
+                        else " The changes from day to day are no larger than chance makes."
                     )
                 tell(
                     "time",
@@ -970,8 +1020,8 @@ class Study:
             differs = abs(z) > 1.96
             tell(
                 "time",
-                f"Of ships of at least {LONG_M:.0f} m, radar images show {rates['radar']:.0f} on 1,000 km² and optical images "
-                f"{rates['optical']:.0f}. "
+                f"Of ships of at least {LONG_M:.0f} m, radar images show {_number(rates['radar'])} on 1,000 km² and optical images "
+                f"{_number(rates['optical'])}. "
                 + (
                     "This may come from the hour or from what each kind of satellite sees. These images cannot tell which."
                     if differs
@@ -994,7 +1044,7 @@ class Study:
             low, half, high = np.percentile(length, [25, 50, 75])
             tell(
                 "ships",
-                f"The median ship is {half:.0f} m long, and half of them are between {low:.0f} and {high:.0f} m.",
+                f"The median ship is {half:.0f} m long, and half of them are {_range(low, high)} m.",
                 f"{many(len(length), 'length')}, estimated from the images",
             )
         speed = self.moving.speed[~np.isnan(self.moving.speed)]
@@ -1002,7 +1052,7 @@ class Study:
             low, half, high = np.percentile(speed, [25, 50, 75])
             tell(
                 "ships",
-                f"The median speed of moving ships is {half:.0f} knots, and half of them make {low:.0f} to {high:.0f}.",
+                f"The median speed of moving ships is {half:.0f} knots, and half of them make {_range(low, high)}.",
                 f"{many(len(speed), 'estimate')}, not checked against AIS" if not (self.ships.ais == "matched").any()
                 else many(len(speed), "estimate"),
             )  # fmt: skip
@@ -1027,7 +1077,12 @@ class Study:
         odd = self._odd()
         images = self._images()
         checks, failed = self._checks()
+        if "traffic" in failed:  # no other part may speak of its lanes
+            self.found, self.lanes = [], []
         findings = [f for f in self._findings(images) if f.topic not in failed]
+        if "crowding" in failed:
+            for name in ("all", "moving", "standing", "occupied"):
+                self.crowd[name][:] = np.nan
         days = {image.time_utc.date() for image in images}
         ships = self.ships
         return Insights(
@@ -1059,12 +1114,20 @@ class Study:
                 Bar(name=n, value=c) for n, c in Counter(k for k in ships.kind if k).most_common()
             ],
             ais=[Bar(name=n, value=c) for n, c in Counter(k for k in ships.ais if k).most_common()],
-            odd=odd,
+            odd=[ship for ship in odd if RESTS_ON[ship.why] not in failed],
             grid=self._grid(),
-            shapes=self._shapes(away, other),
+            shapes=self._shapes(away, other, failed),
         )
 
-    def _shapes(self, away: Numbers, other: NDArray[np.int64]) -> dict[str, Any]:
+    def _shapes(self, away: Numbers, other: NDArray[np.int64], failed: set[str]) -> dict[str, Any]:
+        """All that the map draws, without what rests on a failed check."""
+        hidden = {
+            kind
+            for kind, topic in (("lane", "traffic"), ("lane-line", "traffic"), ("place", "standing"),
+                                ("gap", "spacing"))
+            if topic in failed
+        }  # fmt: skip
+
         def shape(kind: str, form: str, at: Any, **about: Any) -> dict:
             return {
                 "type": "Feature",
@@ -1097,7 +1160,10 @@ class Study:
             if j >= 0 and (other[j] != i or i < j):
                 ends = [[round(float(m.lon[k]), 5), round(float(m.lat[k]), 5)] for k in (i, j)]
                 found.append(shape("gap", "LineString", ends, metres=round(float(away[i]))))
-        return {"type": "FeatureCollection", "features": found}
+        return {
+            "type": "FeatureCollection",
+            "features": [f for f in found if f["properties"]["kind"] not in hidden],
+        }
 
     def _edge(self) -> list[list]:
         """The outline of what counts, along the edges of the cells."""
@@ -1111,6 +1177,17 @@ class Study:
             for polygon in polygons
             for ring in polygon
         ]
+
+
+def _number(value: float) -> str:
+    """Small numbers keep one digit behind the point, or they would hide what they say."""
+    text = f"{value:,.1f}" if value < 10 else f"{value:,.0f}"
+    return text.removesuffix(".0")
+
+
+def _range(low: float, high: float) -> str:
+    one, other = _number(low), _number(high)
+    return one if one == other else f"{one} to {other}"
 
 
 def _hours(clocks: list[str]) -> str:

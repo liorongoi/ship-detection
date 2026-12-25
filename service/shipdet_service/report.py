@@ -69,7 +69,7 @@ p{margin:.4rem 0}.soft,.on{color:#4c5b70}.on{font-size:.88rem;display:block}
 ul{padding-left:1.1rem}li{margin:.55rem 0}.maybe::before{content:"Possible: ";font-weight:600;color:#8a4b00}
 table{border-collapse:collapse;width:100%;font-size:.9rem;margin:.6rem 0}th,td{text-align:left;padding:.3rem .5rem;border-bottom:1px solid #cfd7dc;vertical-align:top}
 th{font-weight:600;color:#4c5b70}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}thead{display:table-header-group}tr{break-inside:avoid}
-figure{margin:1rem 0;break-inside:avoid}figcaption{color:#4c5b70;font-size:.88rem}svg{width:100%;height:auto;display:block}
+figure{margin:1rem 0;break-inside:avoid}figcaption{color:#4c5b70;font-size:.88rem}svg{width:100%;height:auto;display:block}.two svg{max-width:29rem}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem 1.6rem}.two figure{margin:.4rem 0}
 .key{display:inline-block;width:9rem;height:.7rem;vertical-align:middle;margin:0 .4rem;border:1px solid #cfd7dc}
 .warn{border:2px solid #a92a1c;border-radius:.4rem;padding:.6rem .9rem}
@@ -208,7 +208,7 @@ def page(found: Insights, area: Path, now: datetime) -> str:
     parts += [
         "<h2>In short</h2>",
         _list([f for f in _short(found.findings)]),
-        _map(found, area, "all", "Ships in 100 km² at any moment"),
+        _map(found, area, "all", "Ships in 100 km² at once, on average"),
         f"<p>This report counts only places {where}{', inside the drawn area' if found.limited else ''}: "
         f"{found.water_km2:,.0f} km² of water. It counts only ships that were kept in the review. "
         "A sighting is one ship in one image, so a ship that stays for a week can be counted several times.</p>",
@@ -290,7 +290,7 @@ def _extra(found: Insights, topic: str, area: Path) -> str:
             [
                 [
                     p.name, _place(p.lon, p.lat) + (", near shore" if p.near_shore else ""), p.at_once,
-                    f"{p.least} to {p.most}", p.length_m and f"{p.length_m:.0f} m",
+                    f"{p.least} to {p.most}" if p.least < p.most else p.most, p.length_m and f"{p.length_m:.0f} m",
                     p.gap_m and f"{p.gap_m:.0f} m", f"{p.images} of {p.images_seen}",
                 ]
                 for p in found.places
@@ -314,7 +314,7 @@ def _extra(found: Insights, topic: str, area: Path) -> str:
                 [
                     f"{i.time_utc:%Y-%m-%d %H:%M}", i.clock, SATELLITE[i.satellite], f"{i.seen_share:.0%}",
                     i.ships, i.moving, i.standing,
-                    "too little seen" if i.per_1000_km2 is None else f"{i.per_1000_km2:.0f}",
+                    "too little seen" if i.per_1000_km2 is None else f"{i.per_1000_km2:.1f}",
                 ]
                 for i in found.images
             ],
@@ -492,7 +492,10 @@ def _map(found: Insights, area: Path, layer: str, title: str) -> str:
     width = 1000
     height = max(200, min(1400, round(width * grid.rows / grid.columns)))
     values = _values(found, layer, math.nan)
-    most = 1.0 if layer == "occupied" else float(np.nanpercentile(values, 99.5)) or 1.0
+    if np.isnan(values).all():
+        most = 1.0
+    else:
+        most = 1.0 if layer == "occupied" else float(np.nanpercentile(values, 99.5)) or 1.0
     rows = np.arange(height) * grid.rows // height
     columns = np.arange(width) * grid.columns // width
     share = (values / most)[np.ix_(rows, columns)]

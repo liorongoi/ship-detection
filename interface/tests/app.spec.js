@@ -4,6 +4,7 @@ import { misfits } from './misfits.js';
 import { records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
+const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Distances', 'Days', 'Ships', 'Unusual', 'Accuracy', 'Checks'];
 let service;
 let errors;
 
@@ -69,6 +70,20 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('.closer canvas')).toBeVisible();
     await fits('closer look');
     await page.click('.closer >> text=Close');
+    await go(page, 'Insights');
+    await expect(page.locator('text=Review first')).toBeVisible();
+    await fits('insights before the review');
+    await page.click('text=/^Go on without/');
+    for (const topic of TOPICS) {
+      await page.locator(`.topics >> text="${topic}"`).click();
+      await fits(`insights, ${topic}`);
+    }
+    await page.click('text=/^Images: /');
+    await fits('images of the insights');
+    await page.click('button:text-is("Done")');
+    await page.click('text=Write the report');
+    await expect(page.locator('text=Open the report')).toBeVisible();
+    await fits('report');
     await go(page, 'Settings');
     await fits('settings');
     await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
@@ -120,8 +135,38 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('m');
     await expect(page.locator('.card dl')).toBeVisible();
     await clear('ship');
+    await go(page, 'Insights');
+    await clear('insights before the review');
+    await page.click('text=/^Go on without/');
+    for (const topic of TOPICS) {
+      await page.locator(`.topics >> text="${topic}"`).click();
+      await clear(`insights, ${topic}`);
+    }
   });
 }
+
+test('Insights wait for the review, draw the area and write the report', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Insights');
+  await expect(page.locator('.side')).toContainText('9 ships in 3 images still wait for your decision');
+  expect(service.asked.filter((a) => a.includes('insights'))).toEqual([]);
+  await page.click('text=Go on without these images');
+  await expect(page.locator('.finding').first()).toContainText('ships are visible at once');
+  // All images go along. The service leaves out those that wait, and the report says so.
+  expect(JSON.parse(service.asked.find((a) => a.startsWith('POST insights')).slice(14)).image_ids).toHaveLength(6);
+  await expect(page.locator('.key')).toContainText('ships in 100 km²');
+  await page.click('.topics >> text="Lanes"');
+  await expect(page.locator('.rose path')).not.toHaveCount(0);
+  await expect(page.getByLabel('Colours show')).toHaveValue('moving');
+  await page.click('.topics >> text="Unusual"');
+  await page.click('.odd >> text=Show >> nth=0');
+  await expect(page.locator('.card dl')).toBeVisible();
+  await go(page, 'Insights');
+  await expect(page.locator('.odd').first()).toBeVisible();
+  await page.click('text=Write the report');
+  await page.click('text=Open the report');
+  await expect.poll(() => service.asked).toContain('POST insights/report/Area report 2026-12-25 120000');
+});
 
 test('Auto follows the map until it is switched off, and the sliders reset', async ({ page }) => {
   const [levels, tiles] = [[], []];

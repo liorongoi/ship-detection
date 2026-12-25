@@ -1477,6 +1477,11 @@ export interface components {
              */
             limited: boolean;
             /**
+             * Coast Known
+             * @description If not, land was counted as water
+             */
+            coast_known: boolean;
+            /**
              * Left Out
              * @description Images with ships that still wait for a review
              */

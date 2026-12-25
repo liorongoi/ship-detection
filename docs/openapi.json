@@ -5636,6 +5636,11 @@
             "title": "Limited",
             "description": "Whether a drawn area limits it"
           },
+          "coast_known": {
+            "type": "boolean",
+            "title": "Coast Known",
+            "description": "If not, land was counted as water"
+          },
           "left_out": {
             "items": {
               "type": "string"
@@ -5804,6 +5809,7 @@
         "required": [
           "basis",
           "limited",
+          "coast_known",
           "left_out",
           "first_utc",
           "last_utc",

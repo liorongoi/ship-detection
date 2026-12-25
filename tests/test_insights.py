@@ -1,12 +1,17 @@
 """Made-up seas with a known answer. The insights must find it, and nothing that is not there."""
 
+import html
 import json
 import math
 import uuid
+from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
-from shipdet_service import patterns, study
+import rasterio
+import shapefile
+from shipdet_service import patterns, report, study
 from shipdet_service.insights import InsightsMaker, within
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
@@ -229,6 +234,37 @@ def test_a_wrong_number_is_held_back(sea, monkeypatch):
     assert found.withheld == ["spacing"] and found.moving_gaps is None
     assert not any(finding.topic == "spacing" for finding in found.findings)
     assert found.lanes
+
+
+def test_a_failed_check_hides_what_rests_on_it(sea, monkeypatch):
+    busy(sea)
+    monkeypatch.setattr(study, "_bearing", lambda line: 0.0)
+    found = sea.maker.make()
+    assert "traffic" in found.withheld and not found.lanes
+    assert not any("Lane" in finding.text for finding in found.findings)
+    kinds = {shape["properties"]["kind"] for shape in found.shapes["features"]}
+    assert "lane-line" not in kinds and "ship" in kinds
+    assert "These parts are left out: " in report.page(found, sea.maker.area, datetime.now())
+
+
+def test_the_report_holds_the_findings_and_layers(sea):
+    images = busy(sea)
+    made = sea.maker.report(images)
+    folder = Path(made.folder)
+    assert {"report.html", "lanes.shp", "standing_areas.shp", "crowding.tif"} <= set(made.files)
+    text = (folder / "report.html").read_text("utf-8")
+    found = sea.maker.make(images)
+    for finding in found.findings:
+        assert html.escape(finding.text) in text
+    # One file that needs nothing from outside and can be read by itself.
+    assert "http" not in text and "<script" not in text and "nan" not in text.lower().split()
+    with shapefile.Reader(str(folder / "lanes")) as lanes:
+        assert [r["SHIPS"] for r in lanes.records()] == [lane.ships for lane in found.lanes]
+    with rasterio.open(folder / "crowding.tif") as file:
+        assert file.descriptions == ("all", "moving", "standing", "occupied", "seen")
+        assert file.read(5).max() == len(images)
+    with pytest.raises(JobProblem):
+        sea.maker.open_report("../store")
 
 
 def test_something_at_the_same_spot_is_named(sea):
