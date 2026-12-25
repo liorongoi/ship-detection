@@ -242,6 +242,20 @@ seen without this knowledge, about half already lay behind the ship, where chanc
 so the headings from the network are right most of the time too. Two thirds of moving ships show no
 wake. Such a ship still counts as moving if the network gives it 3 knots or more.
 
+**A second check of the speed.** The distance between ship and wake, along the flight path, gives the
+speed without the network (`contradicts`). For this the wake is looked for at every distance up to that
+of 30 knots, because the search above looks where the network's speed says, and so tends to agree.
+Tried on 25 December 2026 on four images with 170 moving ships:
+
+- 103 sail far enough across the flight path for the distance to say anything (20 m or more a knot).
+- 23 of these show a wake that is clear enough. In 22 of them the clearest wake gave a speed within 3.5
+  knots of the network's, usually about 1 knot less.
+- No ship lost its speed. With the network's speeds made three times smaller on purpose, 19 did, and
+  with twice the speed (30 knots at most) 20 did.
+
+So where a wake can be measured, the network was right to within a few knots. For the other ships its
+speed is not confirmed, and is still shown. There was no AIS to compare with.
+
 **Wakes with no visible ship** (WAK-8) are not searched for. A search of the whole Gulf of Oman image
 for straight bright or dark lines at least 2 km long was tried on 24 December 2026. It found the wakes
 of the ships again. Of the 25 clearest bright lines away from ships, about four were the far end of a

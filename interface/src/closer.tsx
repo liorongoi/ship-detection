@@ -15,10 +15,13 @@ interface Props {
   /** To the next ship, or with -1 to the one before. */
   step: (by: number) => void;
   decide: (review: Ship['review']) => void;
+  /** What the motion would be corrected to. */
+  other: Ship['motion'];
+  correct: () => void;
   map: () => void;
 }
 
-export function Closer({ ship, image, dark, close, step, decide, map }: Props) {
+export function Closer({ ship, image, dark, close, step, decide, other, correct, map }: Props) {
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<Chart | null>(null);
@@ -75,6 +78,7 @@ export function Closer({ ship, image, dark, close, step, decide, map }: Props) {
         <div className="row wrap">
           <button className="main" onClick={() => decide('accepted')}>Accept</button>
           <button onClick={() => decide('declined')}>Decline</button>
+          <button title="Corrects the motion, and accepts the ship" onClick={correct}>Mark as {other}</button>
           <button onClick={map}>Show on the map</button>
           <span className="soft wide">Hold <kbd>Ctrl</kbd> for the boxes</span>
           <span className="push" />

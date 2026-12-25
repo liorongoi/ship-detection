@@ -16,6 +16,7 @@ direction and none beside the ships.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -58,6 +59,11 @@ RADAR_DARK, RADAR_BRIGHT = 1.5, 2.0
 RADAR_CLEAR = 2.0  # and at least so many times the unevenness of the sea
 CROSS_DEG = 4
 RADAR_SLACK_M, RADAR_STEP_M = 60, 40
+# The speed that the distance to the wake gives. Below so many metres a knot it says nothing.
+LEAST_PER_KNOT, FASTEST_KN, CHECK_STEP_M = 20, 30, 25
+SPEEDS_APART_KN, SPEEDS_APART = 4, 0.3  # or a share of the speed: more is a contradiction
+CHECK_CLEAR = 1.25  # for a wake at any distance, which chance shows more often
+CHECK_SHARE = 0.9  # of the clearest wake, for one that agrees with the speed
 
 
 @dataclass(frozen=True)
@@ -170,37 +176,96 @@ def find_radar_wake(
     size = float(np.hypot(*gap))
     slack = RADAR_SLACK_M + 0.3 * size
     towards = (gap[0] / size, gap[1] / size) if size else (0.0, 1.0)
-    turns = np.arange(0, 360, 2.0)
-    aft = abs((turns - heading) % 360 - 180) <= WAVERS_DEG
-    cross = abs((turns - track + 45) % 90 - 45) <= CROSS_DEG
-    found = {}
+    found: dict[int, _Line] = {}
     for shift in np.arange(-slack, slack + 1, RADAR_STEP_M):
         x = column + (gap[0] + shift * towards[0]) / pixel_m
         y = row - (gap[1] + shift * towards[1]) / pixel_m
-        contrast = _contrast(sea, x, y, pixel_m, turns, RADAR)
-        value = contrast[:, :RADAR_PIECES].mean(axis=1) * np.sqrt(RADAR_PIECES)
-        if np.isnan(value).mean() > 0.5:
-            continue
-        uneven = 1.4826 * np.nanmedian(abs(value - np.nanmedian(value)))
-        for sign, least in ((-1, RADAR_DARK), (1, RADAR_BRIGHT)):
-            clear = np.where(aft & ~(cross & (sign > 0)), sign * value, np.nan) / max(
-                least, RADAR_CLEAR * uneven
-            )
-            if np.isnan(clear).all():
-                continue
-            turn = int(np.nanargmax(clear))
-            if clear[turn] > max(1.0, found.get(sign, (0,))[0]):
-                found[sign] = (float(clear[turn]), x, y, turn, sign * contrast[turn])
+        for line in _radar_lines(sea, x, y, pixel_m, heading, track):
+            if line.clear > max(1.0, found[line.sign].clear if line.sign in found else 0):
+                found[line.sign] = line
     if not found or (both and len(found) < 2):
         return None
-    clear, x, y, turn, pieces = max(found.values(), key=lambda f: f[0])
-    count = RADAR_PIECES
-    while count < len(pieces) and pieces[count] > pieces[:RADAR_PIECES].mean() / 2:
-        count += 1
-    way = np.sin(np.radians(turns[turn])) / pixel_m, -np.cos(np.radians(turns[turn])) / pixel_m
-    end = RADAR.start_m + count * RADAR.piece_m
-    line = tuple(float(v) for r in (0, end) for v in (x + r * way[0], y + r * way[1]))
-    return Wake(line, round(float(1 - np.exp(-1.2 * clear)), 2))
+    return max(found.values(), key=lambda line: line.clear).wake(pixel_m)
+
+
+def contradicts(
+    pixels: NDArray,
+    column: float,
+    row: float,
+    pixel_m: float,
+    heading: float,
+    speed: float,
+    per_knot: float,
+    track: float,
+) -> Wake | None:
+    """The wake that shows another speed than `speed`, if there is a clear one.
+
+    A radar draws the ship `per_knot` metres along the track beside its wake for each knot. Here
+    the wake is looked for at every distance, whatever the speed is said to be, because a search
+    at the expected place alone would tend to agree.
+    """
+    if abs(per_knot) < LEAST_PER_KNOT:  # the ship sails along the track, and is hardly shifted
+        return None
+    sea = _smooth(pixels)
+    way = np.sin(np.radians(track)) / pixel_m, -np.cos(np.radians(track)) / pixel_m
+    apart = max(SPEEDS_APART_KN, SPEEDS_APART * speed)
+    best, near = None, 0.0
+    for shift in np.arange(0, FASTEST_KN * abs(per_knot), CHECK_STEP_M):
+        along = np.copysign(shift, per_knot)
+        x, y = column + along * way[0], row + along * way[1]
+        for line in _radar_lines(sea, x, y, pixel_m, heading, track):
+            if best is None or line.clear > best.clear:
+                best = line
+            if abs(shift / abs(per_knot) - speed) <= apart:
+                near = max(near, line.clear)
+    if best is None or best.clear < CHECK_CLEAR or near >= max(1.0, CHECK_SHARE * best.clear):
+        return None
+    return best.wake(pixel_m)
+
+
+@dataclass(frozen=True)
+class _Line:
+    """The clearest dark or bright line that leads backwards from one place."""
+
+    clear: float  # 1 is just enough
+    sign: int
+    x: float
+    y: float
+    turn: float
+    pieces: NDArray
+
+    def wake(self, pixel_m: float) -> Wake:
+        count = RADAR_PIECES
+        while (
+            count < len(self.pieces) and self.pieces[count] > self.pieces[:RADAR_PIECES].mean() / 2
+        ):
+            count += 1
+        turn = np.radians(self.turn)
+        way = np.sin(turn) / pixel_m, -np.cos(turn) / pixel_m
+        end = RADAR.start_m + count * RADAR.piece_m
+        line = tuple(float(v) for r in (0, end) for v in (self.x + r * way[0], self.y + r * way[1]))
+        return Wake(line, round(float(1 - np.exp(-1.2 * self.clear)), 2))
+
+
+def _radar_lines(
+    sea: NDArray, x: float, y: float, pixel_m: float, heading: float, track: float
+) -> Iterator[_Line]:
+    # Close together behind the ship. The others only tell how uneven the sea is.
+    turns = np.arange(0, 360, 2.0)
+    aft = abs((turns - heading) % 360 - 180) <= WAVERS_DEG
+    turns, aft = turns[aft | (turns % 8 == 0)], aft[aft | (turns % 8 == 0)]
+    cross = abs((turns - track + 45) % 90 - 45) <= CROSS_DEG
+    contrast = _contrast(sea, x, y, pixel_m, turns, RADAR)
+    value = contrast[:, :RADAR_PIECES].mean(axis=1) * np.sqrt(RADAR_PIECES)
+    if np.isnan(value).mean() > 0.5:
+        return
+    uneven = 1.4826 * np.nanmedian(abs(value - np.nanmedian(value)))
+    for sign, least in ((-1, RADAR_DARK), (1, RADAR_BRIGHT)):
+        seen = np.where(aft & ~(cross & (sign > 0)), sign * value, np.nan)
+        clear = seen / max(least, RADAR_CLEAR * uneven)
+        if not np.isnan(clear).all():
+            turn = int(np.nanargmax(clear))
+            yield _Line(float(clear[turn]), sign, x, y, float(turns[turn]), sign * contrast[turn])
 
 
 def _smooth(pixels: NDArray) -> NDArray:

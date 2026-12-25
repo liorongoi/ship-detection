@@ -370,7 +370,11 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
         {ship.length_m !== null && <><dt>Length</dt><dd>{ship.length_m.toFixed(0)} m</dd></>}
         {ship.width_m !== null && ship.source === 'auto' && <><dt>Width</dt><dd>{ship.width_m.toFixed(0)} m</dd></>}
         {ship.ship_type && <><dt>Type</dt><dd>{TYPE[ship.ship_type] ?? ship.ship_type}</dd></>}
-        <dt>Motion</dt><dd title={BASIS[ship.motion_by]}>{ship.motion}{ship.motion === 'moving' && ship.speed_kn ? `, about ${ship.speed_kn.toFixed(0)} knots` : ''}</dd>
+        <dt>Motion</dt><dd title={BASIS[ship.motion_by]}><select aria-label="Motion" value={ship.motion} onChange={(e) => void app.correct([id], e.target.value as Ship['motion'])}>
+          <option value="moving">moving</option>
+          <option value="standing">standing</option>
+        </select></dd>
+        {ship.motion === 'moving' && <><dt>Speed</dt><dd>{ship.speed_kn ? `about ${ship.speed_kn.toFixed(0)} knots` : 'not known'}</dd></>}
         {ship.heading_deg !== null && <><dt>Heading</dt><dd>{ship.heading_deg.toFixed(0)}°{ship.motion === 'standing' && ship.source === 'auto' ? ' or opposite' : ''}</dd></>}
         {ship.ais_status && <><dt>AIS</dt><dd><AisMatch ship={ship} /></dd></>}
         <dt>Place</dt><dd>{coordinate(ship.lat, 'N', 'S')}, {coordinate(ship.lon, 'E', 'W')}</dd>

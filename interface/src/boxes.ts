@@ -3,16 +3,18 @@
 const ROOM = 10; // metres on each side, about one pixel, so that the line does not cover the ship
 const DEGREE = 111_320; // metres
 
+/** Moves, and it is known where to. */
+export const sails = (ship: GeoJSON.GeoJsonProperties) => ship!.motion === 'moving' && ship!.heading !== null;
+
 /** Metres east and north from the ship's middle. What is not known is guessed, and then `sure` is false. */
 export function boxAround(ship: GeoJSON.GeoJsonProperties): { corners: [number, number][]; sure: boolean } {
   const { length, width, heading } = ship as { length: number | null; width: number | null; heading: number | null };
   const long = (length ?? 60) / 2 + ROOM;
   const wide = heading === null ? long : (width ?? (length ?? 60) / 6) / 2 + ROOM;
   const [sin, cos] = [Math.sin(((heading ?? 0) * Math.PI) / 180), Math.cos(((heading ?? 0) * Math.PI) / 180)];
-  const corners = ([[1, -1], [1, 1], [-1, 1], [-1, -1]] as const).map(([along, across]): [number, number] => {
-    const [x, y] = [across * wide, along * long];
-    return [x * cos + y * sin, y * cos - x * sin];
-  });
+  const places = [[-wide, long], [wide, long], [wide, -long], [-wide, -long]] as [number, number][];
+  if (sails(ship)) places.splice(1, 0, [0, long + 1.5 * wide]); // a bow
+  const corners = places.map(([x, y]): [number, number] => [x * cos + y * sin, y * cos - x * sin]);
   return { corners, sure: length !== null && width !== null && heading !== null };
 }
 

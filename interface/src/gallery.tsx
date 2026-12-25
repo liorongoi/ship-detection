@@ -14,7 +14,7 @@ type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
 
 const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
 const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
-const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['Space', 'tick'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
+const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
 
 const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
@@ -73,16 +73,27 @@ export function Gallery({ dark }: { dark: boolean }) {
   const here = items[at];
   const choose = (index: number) => app.setShip(items[Math.min(Math.max(index, 0), items.length - 1)]?.properties!.id ?? null);
 
-  const decide = (review: Ship['review']) => {
-    // In the closer look the decision is for the ship that is seen there.
-    const ids = ticked.size && !looking ? [...ticked] : here ? [here.properties!.id as string] : [];
-    if (!ids.length) return;
+  // In the closer look a decision is for the ship that is seen there.
+  const meant = () => (ticked.size && !looking ? [...ticked] : here ? [here.properties!.id as string] : []);
+  const after = (ids: string[]) => {
     const taken = new Set(ids);
     const next = items.slice(at + 1).find((f) => !taken.has(f.properties!.id)) ?? items.slice(0, at).findLast((f) => !taken.has(f.properties!.id));
-    app.decide(ids, review);
     app.setShip(next?.properties!.id ?? null);
     if (!looking) setTicked(new Set());
     else if (!next) setLooking(false);
+  };
+  const decide = (review: Ship['review']) => {
+    const ids = meant();
+    if (!ids.length) return;
+    after(ids);
+    app.decide(ids, review);
+  };
+  const other: Ship['motion'] = here?.properties!.motion === 'moving' ? 'standing' : 'moving';
+  const correct = async () => {
+    const ids = meant();
+    if (!ids.length || !(await app.correct(ids, other))) return;
+    if (view.show === 'waiting') after(ids); // it has left this list
+    else setTicked(new Set());
   };
   const tick = (id: string) => setTicked((old) => { const now = new Set(old); if (!now.delete(id)) now.add(id); return now; });
   const map = (id: string) => { const ship = items.find((f) => f.properties!.id === id)!; app.show(ship.properties!.image, id); };
@@ -91,7 +102,7 @@ export function Gallery({ dark }: { dark: boolean }) {
     ArrowRight: () => choose(at + 1), ArrowLeft: () => choose(at - 1),
     ArrowDown: () => choose(at + fit.columns), ArrowUp: () => choose(at - fit.columns),
     PageDown: () => choose((page + 1) * size), PageUp: () => choose((page - 1) * size),
-    a: () => decide('accepted'), d: () => decide('declined'), u: app.undo,
+    a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, s: () => void correct(),
     Enter: () => here && setLooking(true),
     ' ': () => here && !looking && tick(here.properties!.id), m: () => here && map(here.properties!.id),
   });
@@ -129,6 +140,7 @@ export function Gallery({ dark }: { dark: boolean }) {
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
               <button aria-label="Choose this ship" title="Look closer" onClick={() => { app.setShip(p.id); setLooking(true); }}>
                 <Crop id={p.id} at={f.geometry.coordinates} />
+                {p.motion === 'moving' && <Sails heading={p.heading} />}
                 {boxes && <Boxes ship={f} all={app.ships.features} />}
               </button>
               <input type="checkbox" aria-label="Tick this ship" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
@@ -141,6 +153,7 @@ export function Gallery({ dark }: { dark: boolean }) {
       <div className="row wrap">
         <button className="main" disabled={!here} onClick={() => decide('accepted')}>Accept{ticked.size ? ` ${ticked.size}` : ''}</button>
         <button disabled={!here} onClick={() => decide('declined')}>Decline{ticked.size ? ` ${ticked.size}` : ''}</button>
+        <button disabled={!here} title="Corrects the motion, and accepts the ship" onClick={() => void correct()}>Mark as {other}{ticked.size ? ` (${ticked.size})` : ''}</button>
         <button disabled={!app.canUndo} onClick={app.undo}>Undo</button>
         <button disabled={!here} onClick={() => map(here!.properties!.id)}>Show on the map</button>
         <span className="soft wide">{KEYS.map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
@@ -152,8 +165,17 @@ export function Gallery({ dark }: { dark: boolean }) {
         </div>}
       </div>
       {looking && here && <Closer ship={here} image={images.get(here.properties!.image)} dark={dark} close={() => setLooking(false)}
-        step={(by) => choose(at + by)} decide={decide} map={() => map(here.properties!.id)} />}
+        step={(by) => choose(at + by)} decide={decide} other={other} correct={() => void correct()} map={() => map(here.properties!.id)} />}
     </div>
+  );
+}
+
+/** The mark of a ship that moves. It points where the ship sails, if that is known. */
+function Sails({ heading }: { heading: number | null }) {
+  return (
+    <svg className="sails" viewBox="-12 -12 24 24" role="img" aria-label={heading === null ? 'Moving' : `Moving, heading ${Math.round(heading)}°`}>
+      {heading === null ? <circle r="6" /> : <path d="M0 -10L6 7L0 3L-6 7Z" transform={`rotate(${heading})`} />}
+    </svg>
   );
 }
 

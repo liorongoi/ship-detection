@@ -326,6 +326,28 @@ test('a ship is looked at closer, with its box while Ctrl is held', async ({ pag
   await expect(page.locator('.crop').first()).toBeVisible();
 });
 
+test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
+  await page.goto(service.address);
+  await page.click('text=Review 9 ships');
+  await expect(page.locator('.crop .sails').first()).toHaveAttribute('aria-label', 'Moving, heading 40°');
+  await page.locator('.crop > button').nth(1).click();
+  const ship = service.data.ships.find((s) => s.properties.id === 'image5-1').properties;
+  await page.click('.closer >> text=Mark as standing');
+  await expect.poll(() => service.asked).toEqual(['PATCH ships/image5-1 {"motion":"standing"}']);
+  expect(ship.motion).toBe('standing');
+  await expect(page.locator('#toast')).toHaveText('Marked as standing, and accepted.');
+  await expect(page.locator('.closer')).toBeVisible(); // it shows the next ship
+  await expect(page.locator('.closer b')).toContainText('to review');
+  await page.keyboard.press('u');
+  await expect.poll(() => service.asked.slice(1)).toEqual(['PATCH ships/image5-1 {"motion":"moving"}', 'PATCH ships {"ids":["image5-1"],"review":"unreviewed"}']);
+  await expect(page.locator('.closer b')).toContainText('moving'); // back at the ship
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('m');
+  await expect(page.getByLabel('Motion')).toHaveValue('moving');
+  await page.getByLabel('Motion').selectOption('standing');
+  await expect.poll(() => ship.motion).toBe('standing');
+});
+
 test('the gallery is reviewed by keyboard only', async ({ page }) => {
   await page.goto(service.address);
   await page.click('text=Review 9 ships');

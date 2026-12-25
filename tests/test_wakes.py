@@ -5,7 +5,7 @@ import pytest
 from rasterio.transform import Affine
 from shipdet_contracts.detector import Satellite
 from shipdet_worker.trails import Trails
-from shipdet_worker.wakes import find_radar_wake, find_tail, find_wake
+from shipdet_worker.wakes import contradicts, find_radar_wake, find_tail, find_wake
 
 
 def sea(heading=None, brighter=60, grows=0.0, grain=8):
@@ -157,3 +157,20 @@ def test_a_hull_or_the_wrong_way_is_no_short_wake():
     assert find_tail(boat(2, hull=2), 80, 80, 270) is None
     assert find_tail(boat(1, hull=20), 80, 80, 270) is None
     assert find_tail(boat(10), 1, 80, 270) is None
+
+
+@pytest.mark.parametrize("contrast", [2.2, 0.4])
+def test_the_distance_to_the_wake_contradicts_a_wrong_speed(contrast):
+    track = 192
+    per_knot = 30.0  # so this wake begins where it does at 12 knots
+    gap = 360 * np.sin(np.radians(track)), 360 * np.cos(np.radians(track))
+    pixels = radar_sea(130, gap, contrast)
+    look = pixels, 270, 270, 10, 130
+    assert contradicts(*look, 12, per_knot, track) is None
+    assert contradicts(*look, 14, per_knot, track) is None
+    assert contradicts(*look, 3, per_knot, track).confidence > 0.7
+    assert contradicts(*look, 25, per_knot, track).confidence > 0.7
+    # Nothing is said without a wake, with it on the other side, or along the track.
+    assert contradicts(*look, 25, -per_knot, track) is None
+    assert contradicts(*look, 25, 8, track) is None
+    assert contradicts(radar_sea(130, gap, 1), *look[1:], 25, per_knot, track) is None

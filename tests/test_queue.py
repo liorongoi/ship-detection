@@ -431,3 +431,21 @@ def test_a_false_backup_is_refused(bench, tmp_path):
     with pytest.raises(JobProblem):
         backup.prepare(bench.folder, path)
     assert not [p for p in bench.folder.iterdir() if p.name.startswith(".restore")]
+
+
+def test_the_operator_corrects_the_motion(bench, large_image):
+    [image] = bench.add(large_image)
+    bench.until(bench.begin(image)[0], "done")
+    ships = bench.service.ships
+    ship = ships.on_map(None)["features"][0]["properties"]["id"]
+    with bench.service.store.transaction() as db:
+        db.execute(
+            """UPDATE detection SET motion = 'moving', motion_by = 'model', speed_kn = 17.5
+                WHERE id = ?""",
+            (ship,),
+        )
+    found = ships.change(ship, ShipChange(motion="standing"))
+    assert (found.motion, found.motion_by, found.speed_kn) == ("standing", "operator", None)
+    assert found.review == "edited"
+    found = ships.change(ship, ShipChange(motion="moving"))  # it was right after all
+    assert (found.motion, found.motion_by, found.speed_kn) == ("moving", "operator", 17.5)

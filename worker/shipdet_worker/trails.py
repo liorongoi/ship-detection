@@ -18,7 +18,7 @@ from .radar import Radar
 from .scenes import Scene, footprint
 from .surf import Shore, line_at, shore_near
 from .tiling import Tile
-from .wakes import RADAR_SIDE, SIDE_PIXELS, Wake, find_radar_wake, find_tail, find_wake
+from .wakes import RADAR_SIDE, SIDE_PIXELS, Wake, contradicts, find_radar_wake, find_tail, find_wake
 
 Place = tuple[float, float]  # column and row
 NEAR_SHORE_M, BESIDE_BEACH_DEG = 1000, 20  # WAK-9
@@ -93,6 +93,15 @@ class Trails:
             pixels, *place, self.pixel_m, heading, gap, self.radar.track, both=beside_beach
         )
         self._keep(record, wake, corner)
+        if beside_beach:
+            return
+        per_knot = -self.radar.shift(*self.scene.lonlat(column, row), 1, heading)
+        other = contradicts(
+            pixels, *place, self.pixel_m, heading, speed, per_knot, self.radar.track
+        )
+        if other:
+            self._keep(record, other, corner)
+            record["speed"] = None
 
     def _keep(self, record: dict, wake: Wake | None, corner: tuple[int, int]) -> None:
         if wake is None:

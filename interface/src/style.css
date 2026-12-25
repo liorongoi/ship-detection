@@ -119,6 +119,7 @@ dt { color: var(--soft) } dd { margin: 0; font-weight: 600 }
 .crop > button .soft { color: #c4d2e0; font-weight: 400 }
 .crop img { width: 100%; height: 100%; display: block }
 .crop > button { position: relative }
+.sails { position: absolute; top: .3rem; right: .3rem; width: 1.7rem; fill: #ffe07a; stroke: #0c1b2e; stroke-width: 1.5 }
 .boxes { position: absolute; inset: 0; width: 100%; height: 100% }
 .boxes polygon { fill: none; stroke: #0c1b2e; stroke-width: 4; vector-effect: non-scaling-stroke }
 .boxes polygon + polygon { stroke: #fff; stroke-width: 2 } .boxes .this polygon + polygon { stroke: #ff9a4d }
