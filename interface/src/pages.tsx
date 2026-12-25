@@ -8,10 +8,12 @@ interface Props<T> {
   /** Turn to the page that holds this item. */
   at?: number;
   empty: ReactNode;
+  /** A small button at the end of the line that turns the pages. */
+  extra?: ReactNode;
   children: (item: T, index: number) => ReactNode;
 }
 
-export function Pages<T>({ items, height, at, empty, children }: Props<T>) {
+export function Pages<T>({ items, height, at, empty, extra, children }: Props<T>) {
   const host = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
   const [page, setPage] = useState(0);
@@ -44,6 +46,7 @@ export function Pages<T>({ items, height, at, empty, children }: Props<T>) {
         <button disabled={shown === 0} onClick={() => setPage(shown - 1)}>‹ Back</button>
         <span>Page {shown + 1} of {total}</span>
         <button disabled={shown === total - 1} onClick={() => setPage(shown + 1)}>Next ›</button>
+        {extra}
       </div>
     </>
   );

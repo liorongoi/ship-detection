@@ -1,5 +1,5 @@
 // Finds images online for an area and dates, and downloads the chosen ones (SRC-2 to SRC-10).
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, type FoundImage, type Polygon } from './api';
 import { Pages } from './pages';
 import { useApp } from './state';
@@ -8,7 +8,7 @@ import { many, SATELLITE, time } from './text';
 const MOST = 250; // for each satellite, as in the service
 const DOWNLOADS_SHOWN = 2;
 
-export function SearchPanel({ draw, show }: { draw: () => void; show: (area: Polygon) => void }) {
+export function SearchPanel({ draw, show, extra }: { draw: () => void; show: (area: Polygon) => void; extra: ReactNode }) {
   const app = useApp();
   const { search, setSearch } = app;
   const { found, ticked } = search;
@@ -80,7 +80,7 @@ export function SearchPanel({ draw, show }: { draw: () => void; show: (area: Pol
         <button className={ticked.size ? '' : 'main'} disabled={!!problem || search.busy} onClick={ask}>{search.busy ? 'Searching…' : problem || 'Search'}</button>
       </div>
       <Pages items={found ?? []} height={3.1} at={found?.findIndex((f) => f.id === search.pointed)}
-        empty={found ? 'Nothing was found. Try more days, or allow more cloud.' : 'Found images appear here and on the map.'}>
+        empty={found ? 'Nothing was found. Try more days, or allow more cloud.' : 'Found images appear here and on the map.'} extra={found && found.length > 1 && extra}>
         {(f) => (
           <div className="item" key={f.id} aria-selected={f.id === search.pointed}>
             <input type="checkbox" aria-label={`Choose ${SATELLITE[f.satellite]} of ${time(f.time_utc)}`} checked={ticked.has(f.id)} disabled={f.in_library || waiting.has(f.id)} onChange={() => tick(f.id)} />

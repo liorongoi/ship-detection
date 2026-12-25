@@ -521,6 +521,15 @@ export class Chart {
     this.when(() => this.map.fitBounds(bounds(image), { padding: 40, animate: false }));
   }
 
+  /** Moves only if a part of the outline is out of sight. */
+  revealOutline(image: Image | FoundImage) {
+    this.when(() => {
+      const [west, south, east, north] = bounds(image);
+      const seen = this.map.getBounds();
+      if (!seen.contains([west, south]) || !seen.contains([east, north])) this.map.fitBounds([west, south, east, north], { padding: 40, animate: false });
+    });
+  }
+
   showShip(at: [number, number]) {
     this.when(() => this.map.jumpTo({ center: at, zoom: Math.max(this.map.getZoom(), 13) }));
   }
@@ -541,7 +550,7 @@ const STATE_COLOUR: Record<Image['state'], string> = {
 
 const DEEPEST = { satellite: 14, streets: 19, seamarks: 18 };
 
-const bounds = (image: Image) => around((image.footprint as unknown as Polygon).coordinates[0]!);
+const bounds = (image: Image | FoundImage) => around((image.footprint as unknown as Polygon).coordinates[0]!);
 
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) < 9;
 const closed = (ring: [number, number][]): Polygon => ({ type: 'Polygon', coordinates: [[...ring, ring[0]!]] });
