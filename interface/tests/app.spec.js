@@ -65,6 +65,10 @@ for (const [width, height] of SIZES) {
     await go(page, 'Review');
     await page.selectOption('[aria-label=Show]', 'all');
     await fits('gallery');
+    await page.locator('.crop > button').first().click();
+    await expect(page.locator('.closer canvas')).toBeVisible();
+    await fits('closer look');
+    await page.click('.closer >> text=Close');
     await go(page, 'Settings');
     await fits('settings');
     await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
@@ -109,6 +113,10 @@ for (const theme of ['light', 'dark']) {
     await go(page, 'Review');
     await page.selectOption('[aria-label=Show]', 'all');
     await clear('gallery');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.closer canvas')).toBeVisible();
+    await clear('closer look');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('m');
     await expect(page.locator('.card dl')).toBeVisible();
     await clear('ship');
@@ -276,6 +284,34 @@ test('a missed ship is drawn, and the lowest score is changed', async ({ page })
   await page.mouse.move(box.x + box.width / 2, box.y + 170, { steps: 3 });
   await page.mouse.up();
   await expect.poll(() => service.asked.at(-1)).toMatch(/^POST ships \{"image_id":"image5","line":\{"stern":\[/);
+});
+
+test('a ship is looked at closer, with its box while Ctrl is held', async ({ page }) => {
+  await page.goto(service.address);
+  await page.click('text=Review 9 ships');
+  await page.keyboard.press(' ');
+  await page.keyboard.down('Control');
+  await expect(page.locator('.crop .boxes').first()).toBeVisible();
+  const [x, y] = (await page.locator('.crop .boxes .this polygon').first().getAttribute('points')).split(' ')[0].split(',').map(Number);
+  // Heading 40 degrees, 183 m by 30 m and 10 m of room: the port bow lies to the north-east.
+  expect(x).toBeCloseTo(101.5 * Math.sin(0.698) - 25 * Math.cos(0.698), 0);
+  expect(y).toBeCloseTo(-101.5 * Math.cos(0.698) - 25 * Math.sin(0.698), 0);
+  await page.keyboard.up('Control');
+  await expect(page.locator('.boxes')).toHaveCount(0);
+
+  await page.locator('.crop > button').nth(1).click();
+  const look = page.locator('.closer');
+  await expect(look.locator('canvas')).toBeVisible();
+  const scale = await look.locator('.foot').textContent();
+  await look.locator('canvas').hover();
+  await page.mouse.wheel(0, 900);
+  await expect(look.locator('.foot')).not.toHaveText(scale);
+  await page.keyboard.press('d'); // for the ship in sight, not for the ticked one
+  await expect.poll(() => service.asked).toEqual(['PATCH ships {"ids":["image5-1"],"review":"declined"}']);
+  await expect(look).toBeVisible(); // and on to the next ship
+  await page.keyboard.press('Escape');
+  await expect(look).toHaveCount(0);
+  await expect(page.locator('.crop').first()).toBeVisible();
 });
 
 test('the gallery is reviewed by keyboard only', async ({ page }) => {

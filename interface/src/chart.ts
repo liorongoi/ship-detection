@@ -2,6 +2,7 @@
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { api, SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon } from './api';
+import { boxOnMap, isKept } from './boxes';
 import type { Ships } from './state';
 import { SATELLITE, STATE } from './text';
 
@@ -33,6 +34,8 @@ const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: 
 const FONT = ['Noto Sans Medium'];
 /** Below this zoom, near ships are drawn as one group. */
 const GROUPED_UNTIL = 9;
+const CLOSE = 14.3; // about 3 km across
+const BOXES_FROM = 12.5;
 
 // Kept when the operator leaves the map and comes back.
 let lastView: { center: maplibregl.LngLatLike; zoom: number } = { center: [48, 23], zoom: 3.4 };
@@ -63,7 +66,11 @@ export class Chart {
   private ending = false; // the double click that ends an area must not zoom the map
   private held = -1; // the corner of the area that is being moved
 
-  constructor(host: HTMLElement, theme: 'light' | 'dark', heard: Heard) {
+  private boxes = false;
+  private shipsNow: { all: Ships; chosen: string | null } = { all: EMPTY as Ships, chosen: null };
+
+  /** With `at` it is a small map around this place, which does not remember where it was. */
+  constructor(host: HTMLElement, theme: 'light' | 'dark', heard: Heard, private readonly at?: [number, number]) {
     const c = COLOURS[theme];
     this.map = new maplibregl.Map({
       container: host,
@@ -72,7 +79,8 @@ export class Chart {
         const stretched = this.stretch && url.includes(`/api/images/${this.picture}/`);
         return { url: stretched ? `${url}?stretch=${this.stretch}` : url, headers: SIGNED };
       },
-      ...lastView,
+      ...(at ? { center: at, zoom: CLOSE } : lastView),
+      keyboard: !at, // the arrow keys go from ship to ship there
       minZoom: 1,
       maxZoom: 19,
       attributionControl: false,
@@ -95,6 +103,7 @@ export class Chart {
           wakes: { type: 'geojson', data: EMPTY },
           ais: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
+          boxes: { type: 'geojson', data: EMPTY },
           drawing: { type: 'geojson', data: EMPTY },
         },
         layers: [
@@ -141,6 +150,9 @@ export class Chart {
           { id: 'group-count', type: 'symbol', source: 'ships', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#10213a' } },
           { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true } },
           { id: 'chosen', type: 'symbol', source: 'chosen', layout: { 'icon-image': 'chosen', 'icon-allow-overlap': true } },
+          { id: 'boxes-edge', type: 'line', source: 'boxes', paint: { 'line-color': '#0c1b2e', 'line-width': 4 } },
+          { id: 'boxes', type: 'line', source: 'boxes', filter: ['get', 'sure'], paint: { 'line-color': ['get', 'colour'], 'line-width': 2 } },
+          { id: 'boxes-guessed', type: 'line', source: 'boxes', filter: ['!', ['get', 'sure']], paint: { 'line-color': ['get', 'colour'], 'line-width': 2, 'line-dasharray': [2, 1.5] } },
           { id: 'drawn-area', type: 'fill', source: 'drawing', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f4c59d', 'fill-opacity': 0.12 } },
           { id: 'drawn-corner', type: 'circle', source: 'drawing', filter: ['!', ['has', 'label']], paint: { 'circle-color': '#ffffff', 'circle-radius': 4.5, 'circle-stroke-color': '#f08a3c', 'circle-stroke-width': 2 } },
           { id: 'drawn-line', type: 'line', source: 'drawing', paint: { 'line-color': '#f08a3c', 'line-width': 2.5 } },
@@ -158,7 +170,7 @@ export class Chart {
   }
 
   close() {
-    lastView = { center: this.map.getCenter(), zoom: this.map.getZoom() };
+    if (!this.at) lastView = { center: this.map.getCenter(), zoom: this.map.getZoom() };
     this.asked.abort();
     this.map.remove();
   }
@@ -339,6 +351,7 @@ export class Chart {
           this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0 } }, 'hidden');
           this.fit();
         }
+        if (this.boxes) this.drawBoxes();
       }
     });
   }
@@ -443,8 +456,12 @@ export class Chart {
     this.when(() => this.source('chosen').setData(feature ?? EMPTY));
   }
 
-  loadWakes() {
-    this.when(() => this.source('wakes').setData(`${location.origin}/api/wakes`));
+  /** Of one image, or of all. */
+  loadWakes(image?: string) {
+    this.when(() => {
+      this.map.setFilter('wakes', image ? ['==', ['get', 'image'], image] : null);
+      this.source('wakes').setData(`${location.origin}/api/wakes`);
+    });
   }
 
   loadFixed() {
@@ -452,16 +469,47 @@ export class Chart {
   }
 
   setShips(ships: Ships, chosen: string | null) {
+    this.shipsNow = { all: ships, chosen };
     this.when(() => {
-      const kept = ships.features.filter(({ properties: p }) => p!.review !== 'declined' && (!p!.removed || p!.review !== 'unreviewed'));
-      const left = ships.features.filter(({ properties: p }) => p!.review === 'declined' || (p!.removed && p!.review === 'unreviewed'));
+      const kept = ships.features.filter(isKept);
+      const left = ships.features.filter((ship) => !isKept(ship));
       this.source('ships').setData({
         type: 'FeatureCollection',
         features: kept.map((ship) => ({ ...ship, properties: { ...ship.properties, sign: ship.properties!.source === 'manual' ? 'manual' : ship.properties!.review === 'unreviewed' ? 'waiting' : 'accepted' } })),
       });
       this.source('removed').setData({ type: 'FeatureCollection', features: left });
       this.source('chosen').setData({ type: 'FeatureCollection', features: ships.features.filter((ship) => ship.properties!.id === chosen) });
+      if (this.boxes) this.drawBoxes();
     });
+  }
+
+  /** The rotated boxes, in place of the marks once they are large enough to be seen. */
+  showBoxes(on: boolean) {
+    if (on === this.boxes) return;
+    this.boxes = on;
+    this.when(() => {
+      for (const id of ['ships', 'chosen']) this.map.setLayerZoomRange(id, 0, on ? BOXES_FROM : 24);
+      this.drawBoxes();
+    });
+  }
+
+  private drawBoxes() {
+    const { all, chosen } = this.shipsNow;
+    // Ships of another day would stand around empty water.
+    const here = (ship: GeoJSON.Feature) => !this.picture || this.picture.startsWith(`${ship.properties!.image}/`);
+    this.source('boxes').setData({
+      type: 'FeatureCollection',
+      features: !this.boxes ? [] : all.features.filter((ship) => here(ship) && (isKept(ship) || ship.properties!.id === chosen)).map((ship) => {
+        const { ring, sure } = boxOnMap(ship);
+        const colour = ship.properties!.id === chosen ? '#ff9a4d' : ship.properties!.review === 'unreviewed' ? '#ffffff' : '#8ff0cf';
+        return { type: 'Feature', properties: { sure, colour }, geometry: { type: 'Polygon', coordinates: [ring] } };
+      }),
+    });
+  }
+
+  /** Puts this place in the middle, and keeps the zoom. */
+  centre(at: [number, number]) {
+    this.when(() => this.map.jumpTo({ center: at }));
   }
 
   showImage(image: Image) {

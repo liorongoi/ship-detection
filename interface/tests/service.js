@@ -30,7 +30,7 @@ export function records(count = 24) {
   const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
-    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
+    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: 'standing', source: 'auto', length: 183, width: n === 1 ? null : 30, heading: 40, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
   })));
   const found = Array.from({ length: count }, (_, i) => ({
     id: i % 2 ? `S2C_MSIL2A_202612${10 + i}T065311_R020_T40RDN_20261223T101010` : `S1C_IW_GRDH_1SDV_202612${10 + i}T142350_20261223T142419_010903_015D${i}`,

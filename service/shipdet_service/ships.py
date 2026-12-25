@@ -34,7 +34,7 @@ class Ships:
             rows = db.execute(
                 # Those below the score cut-off stay out of sight: they are mostly waves.
                 """SELECT id, image_id, lon, lat, score, confidence, review, filter_reason, motion,
-                          source, length_m, flags, note, ais_status
+                          source, length_m, width_m, heading_deg, flags, note, ais_status
                      FROM detection
                     WHERE (? IS NULL OR image_id = ?)
                       AND (filter_reason IS NOT 'score' OR review <> 'unreviewed')
@@ -57,6 +57,8 @@ class Ships:
                         "motion": row["motion"],
                         "source": row["source"],
                         "length": row["length_m"],
+                        "width": row["width_m"],
+                        "heading": row["heading_deg"],
                         "flags": row["flags"],
                         "noted": bool(row["note"]),
                         "ais": row["ais_status"] or "",
@@ -175,7 +177,7 @@ class Ships:
         """The wakes of all ships that count, for the map (WAK-3)."""
         with self.store.transaction() as db:
             rows = db.execute(
-                """SELECT line, wake.confidence, detection_id FROM wake
+                """SELECT line, wake.confidence, detection_id, d.image_id FROM wake
                      JOIN detection d ON d.id = detection_id
                     WHERE d.review <> 'declined' AND d.motion = 'moving'
                       AND (d.filter_reason IS NULL OR d.review <> 'unreviewed')"""
@@ -186,7 +188,11 @@ class Ships:
                 {
                     "type": "Feature",
                     "geometry": json.loads(row["line"]),
-                    "properties": {"ship": row["detection_id"], "confidence": row["confidence"]},
+                    "properties": {
+                        "ship": row["detection_id"],
+                        "image": row["image_id"],
+                        "confidence": row["confidence"],
+                    },
                 }
                 for row in rows
             ],

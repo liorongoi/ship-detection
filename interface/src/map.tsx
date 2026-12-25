@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Image, type Line, type Ship } from './api';
 import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
+import { useCtrl } from './dialog';
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
@@ -40,6 +41,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [layersOpen, setLayersOpen] = useState(false);
   const [view, setView] = useState<string | null>(null);
   const [auto, setAuto] = useKept<'on' | 'off'>('auto', 'off');
+  const boxes = useCtrl();
   const [adjusting, setAdjusting] = useState(false);
   const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<Base>('base', 'plain');
@@ -98,6 +100,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
   useEffect(() => { if (!app.shipId) chart?.mark(app.ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, app.ais, app.shipId, aisAt]);
+  useEffect(() => chart?.showBoxes(boxes), [chart, boxes]);
   useEffect(() => chart?.setAis(app.ais), [chart, app.ais]);
   useEffect(() => chart?.loadWakes(), [chart, ships]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, ships]);

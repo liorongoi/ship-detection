@@ -1,6 +1,9 @@
 // Every ship as a small picture, to accept or decline with the keyboard (REV-2 to REV-6, UI-8).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cropAddress, type Ship } from './api';
+import { apart, boxAround, isKept } from './boxes';
+import { Closer } from './closer';
+import { useCtrl } from './dialog';
 import { imageName } from './jobs';
 import { useApp, type Ships } from './state';
 import { AIS, FLAG, many, percent, REVIEW, SATELLITE } from './text';
@@ -11,7 +14,7 @@ type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
 
 const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
 const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
-const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['Space', 'tick'], ['M', 'map']];
+const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['Space', 'tick'], ['Enter', 'look closer'], ['M', 'map'], ['Ctrl', 'boxes']];
 
 const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
@@ -27,8 +30,12 @@ const ORDER: Record<Sort, (a: Feature, b: Feature) => number> = {
 // Kept when the operator goes to the map and comes back.
 let last = { show: 'waiting' as Show, where: '', flag: '', sort: 'doubtful' as Sort };
 
-export function Gallery() {
+const CROP_M = 800; // the service cuts out this much around a ship
+
+export function Gallery({ dark }: { dark: boolean }) {
   const app = useApp();
+  const [looking, setLooking] = useState(false);
+  const boxes = useCtrl();
   const [view, setView] = useState(last);
   const [ticked, setTicked] = useState(new Set<string>());
   const change = (part: Partial<typeof last>) => { last = { ...view, ...part }; setView(last); setTicked(new Set()); };
@@ -67,13 +74,15 @@ export function Gallery() {
   const choose = (index: number) => app.setShip(items[Math.min(Math.max(index, 0), items.length - 1)]?.properties!.id ?? null);
 
   const decide = (review: Ship['review']) => {
-    const ids = ticked.size ? [...ticked] : here ? [here.properties!.id as string] : [];
+    // In the closer look the decision is for the ship that is seen there.
+    const ids = ticked.size && !looking ? [...ticked] : here ? [here.properties!.id as string] : [];
     if (!ids.length) return;
     const taken = new Set(ids);
     const next = items.slice(at + 1).find((f) => !taken.has(f.properties!.id)) ?? items.slice(0, at).findLast((f) => !taken.has(f.properties!.id));
     app.decide(ids, review);
     app.setShip(next?.properties!.id ?? null);
-    setTicked(new Set());
+    if (!looking) setTicked(new Set());
+    else if (!next) setLooking(false);
   };
   const tick = (id: string) => setTicked((old) => { const now = new Set(old); if (!now.delete(id)) now.add(id); return now; });
   const map = (id: string) => { const ship = items.find((f) => f.properties!.id === id)!; app.show(ship.properties!.image, id); };
@@ -83,7 +92,8 @@ export function Gallery() {
     ArrowDown: () => choose(at + fit.columns), ArrowUp: () => choose(at - fit.columns),
     PageDown: () => choose((page + 1) * size), PageUp: () => choose((page - 1) * size),
     a: () => decide('accepted'), d: () => decide('declined'), u: app.undo,
-    ' ': () => here && tick(here.properties!.id), m: () => here && map(here.properties!.id),
+    Enter: () => here && setLooking(true),
+    ' ': () => here && !looking && tick(here.properties!.id), m: () => here && map(here.properties!.id),
   });
 
   return (
@@ -117,8 +127,9 @@ export function Gallery() {
           const image = images.get(p.image);
           return (
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
-              <button aria-label="Choose this ship" title="Open on the map with a double click" onClick={() => app.setShip(p.id)} onDoubleClick={() => map(p.id)}>
+              <button aria-label="Choose this ship" title="Look closer" onClick={() => { app.setShip(p.id); setLooking(true); }}>
                 <Crop id={p.id} at={f.geometry.coordinates} />
+                {boxes && <Boxes ship={f} all={app.ships.features} />}
               </button>
               <input type="checkbox" aria-label="Tick this ship" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
               <div className="row"><b>{p.score === null ? 'drawn' : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span><span className="push cut">{p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']]}</span></div>
@@ -140,7 +151,26 @@ export function Gallery() {
           <button disabled={page === pages - 1} onClick={() => choose((page + 1) * size)}>Next ›</button>
         </div>}
       </div>
+      {looking && here && <Closer ship={here} image={images.get(here.properties!.image)} dark={dark} close={() => setLooking(false)}
+        step={(by) => choose(at + by)} decide={decide} map={() => map(here.properties!.id)} />}
     </div>
+  );
+}
+
+/** The rotated boxes of the ships in one small picture. */
+function Boxes({ ship, all }: { ship: Feature; all: Feature[] }) {
+  const p = ship.properties!;
+  const near = all.filter((f) => f.properties!.image === p.image && (f === ship || isKept(f)))
+    .map((f) => ({ f, away: apart(ship.geometry.coordinates, f.geometry.coordinates) }))
+    .filter(({ away }) => Math.max(...away.map(Math.abs)) < CROP_M);
+  return (
+    <svg className="boxes" viewBox={`${-CROP_M / 2} ${-CROP_M / 2} ${CROP_M} ${CROP_M}`} aria-hidden="true">
+      {near.map(({ f, away }) => {
+        const { corners, sure } = boxAround(f.properties);
+        const points = corners.map(([east, north]) => `${away[0] + east},${-away[1] - north}`).join(' ');
+        return <g key={f.properties!.id} className={f === ship ? 'this' : undefined}><polygon points={points} /><polygon points={points} strokeDasharray={sure ? undefined : '6 4'} /></g>;
+      })}
+    </svg>
   );
 }
 
@@ -174,8 +204,9 @@ export function useKeys(keys: Record<string, () => void>) {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const at = event.target as HTMLElement;
-      const typing = at.matches('select, textarea, input:not([type=checkbox])') || document.querySelector('dialog[open]');
+      const typing = at.matches('select, textarea, input:not([type=checkbox])') || document.querySelector('dialog[open]:not(.look)');
       if (typing || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.key === 'Enter' && at.matches('button:not([aria-current=page])')) return; // it presses the button
       // Space on a button that was just used would press it again.
       const step = now.current[event.key.length === 1 ? event.key.toLowerCase() : event.key];
       if (!step) return;

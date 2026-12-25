@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
+import { Dialog } from './dialog';
 import { Gallery } from './gallery';
 import { Home } from './home';
 import { MapScreen } from './map';
@@ -106,7 +107,7 @@ function Whole() {
         <main>
           {screen === 'home' && <Home />}
           {screen === 'map' && <MapScreen key={String(dark)} dark={dark} />}
-          {screen === 'gallery' && <Gallery />}
+          {screen === 'gallery' && <Gallery dark={dark} />}
           {screen === 'settings' && <Settings />}
         </main>
       </div>
@@ -130,16 +131,6 @@ function Whole() {
 }
 
 const day = (ago: number) => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
-
-function Dialog({ close, children }: { close: () => void; children: React.ReactNode }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = box.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return <dialog ref={box} onCancel={(e) => { e.preventDefault(); close(); }}>{children}</dialog>;
-}
 
 function useDark(theme: Theme): boolean {
   const query = useMemo(() => matchMedia('(prefers-color-scheme: dark)'), []);
