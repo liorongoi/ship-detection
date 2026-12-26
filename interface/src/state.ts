@@ -61,7 +61,7 @@ export interface Search {
   busy: boolean;
 }
 export type Theme = 'system' | 'light' | 'dark';
-export interface Question { title: string; about: string; yes: string; step: () => Promise<unknown>; harmless?: boolean }
+export interface Question { title: string; about: string; yes: string; step: () => Promise<unknown> }
 
 export const AppContext = createContext<App | null>(null);
 export function useApp(): App {

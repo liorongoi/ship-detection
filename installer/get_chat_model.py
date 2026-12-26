@@ -10,6 +10,7 @@ import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 PIECE = 256 << 20  # one connection alone took more than an hour
@@ -41,9 +42,9 @@ for part in about["files"]:
     path = folder / part["name"]
     with path.open("wb") as file:
         file.truncate(part["bytes"])
+    starts = range(0, part["bytes"], PIECE)
     with ThreadPoolExecutor(8) as pool:
-        starts = range(0, part["bytes"], PIECE)
-        list(pool.map(lambda start: fetch(part["url"], path, start, part["bytes"]), starts))
+        list(pool.map(fetch, repeat(part["url"]), repeat(path), starts, repeat(part["bytes"])))
     with path.open("rb") as file:
         found = hashlib.file_digest(file, "sha256").hexdigest()
     if found != part["sha256"]:

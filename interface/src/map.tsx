@@ -26,15 +26,17 @@ const LAYER_NAME: Record<LayerName, string> = {
   picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', ais: 'AIS', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
 };
 const HELP: Partial<Record<Tool, string>> = {
-  area: 'Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.', ruler: 'Drag between two points.', ship: 'Drag along the ship, from its stern to its bow.',
+  area: 'Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.', ruler: 'Drag between two points.', ship: 'Drag along each ship, from its stern to its bow. Press Esc when you are done.',
 };
+const REDRAW = 'Drag along the ship, from its stern to its bow.';
 
 export function MapScreen({ dark }: { dark: boolean }) {
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<Chart | null>(null);
-  const [correcting, setCorrecting] = useState<string | null>(null);
+  /** The ship that is drawn again, and the tool to go back to after it. */
+  const [correcting, setCorrecting] = useState<{ id: string; after: Tool } | null>(null);
   const [aisAt, setAisAt] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('move');
   const [layers, setLayers] = useState(START);
@@ -46,7 +48,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<Base>('base', 'plain');
   const back = (event: KeyboardEvent) => { if (!event.repeat) app.go('gallery'); };
-  useKeys({ m: back, g: back });
+  const choose = (next: Tool) => { setTool(next); setCorrecting(null); };
+  useKeys({ m: back, g: back, ...(tool !== 'move' && { Escape: () => choose('move') }) });
   const online = app.status?.air_gapped === false;
   const searching = online && app.search.open;
   const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'all');
@@ -66,10 +69,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const ais = useMemo(() => shipsOf(app.ais, only), [app.ais, only]);
 
   const draw = async (line: Line) => {
-    setTool('move');
     if (correcting) {
-      setCorrecting(null);
-      await app.attempt(() => api.changeShip(correcting, { line }));
+      choose(correcting.after);
+      await app.attempt(() => api.changeShip(correcting.id, { line }));
       return;
     }
     const middle: [number, number] = [(line.stern[0] + line.bow[0]) / 2, (line.stern[1] + line.bow[1]) / 2];
@@ -77,11 +79,9 @@ export function MapScreen({ dark }: { dark: boolean }) {
       app.say('First choose the image that shows this ship, in the list.');
       return;
     }
-    const add = async () => { app.setShip((await api.drawShip(image.id, line)).id); };
-    if (app.images.filter((i) => covers(i, middle)).length === 1) await app.attempt(add);
-    else app.confirm({
-      title: 'Add the ship to this image?', yes: 'Add the ship', harmless: true, step: add,
-      about: `Several images cover this place. It is added to ${imageName(image)}. For another one, cancel and choose that image in the list first.`,
+    await app.attempt(async () => {
+      app.setShip((await api.drawShip(image.id, line)).id);
+      if (app.images.filter((i) => covers(i, middle)).length > 1) app.say(`Several images cover this place. The ship was added to the chosen one, ${imageName(image)}.`);
     });
   };
   const heard = useRef({ ...app, draw });
@@ -204,7 +204,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         <div className="chart" ref={host} role="application" aria-label="Map. Arrow keys move, plus and minus zoom." />
         <div className="tools" ref={tools}>
           {([['move', 'Move'], ['area', 'Draw area'], ['ruler', 'Measure'], ['ship', 'Add ship']] as const).map(([id, name]) => (
-            <button key={id} aria-pressed={tool === id} onClick={() => { setTool(id); setCorrecting(null); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
+            <button key={id} aria-pressed={tool === id} onClick={() => { choose(id); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
           ))}
           <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>Layers</button>
           <button aria-pressed={adjusting} title="Brightness, contrast and colours of the chosen image" onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>Adjust</button>
@@ -249,7 +249,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
               </div>
             </> : <span className="soft">Choose an image in the list first.</span>}
           </div>
-        ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting(app.shipId); setTool('ship'); app.say(HELP.ship!); }} /> : seen ? <AisCard ship={seen} more={missed.length} next={nextMissed} draw={() => { setTool('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
+        ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting({ id: app.shipId!, after: correcting?.after ?? (tool === 'ship' ? 'ship' : 'move') }); setTool('ship'); app.say(REDRAW); }} /> : seen ? <AisCard ship={seen} more={missed.length} next={nextMissed} draw={() => { choose('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
       </section>
     </div>
   );
