@@ -27,8 +27,8 @@ for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
     await expect(page.locator('.item').first()).toBeVisible();
-    // Lists count their rows again a moment after the space changed.
-    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
+    // Lists count their rows again a moment after the space changed. One 4K drawing can keep the page busy for seconds.
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
 
     await fits('home');
     await go(page, 'Map');
@@ -350,6 +350,57 @@ test('a missed ship is drawn, and the lowest score is changed', async ({ page })
   await page.mouse.move(box.x + box.width / 2, box.y + 170, { steps: 3 });
   await page.mouse.up();
   await expect.poll(() => service.asked.at(-1)).toMatch(/^POST ships \{"image_id":"image5","line":\{"stern":\[/);
+  await page.keyboard.press('Escape'); // the slider was used before, and must not keep the key
+  await expect(page.locator('button:text-is("Move")')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('ships are added one after the other, without a question, until Esc', async ({ page }) => {
+  const [chosen, other] = [service.data.images[5], service.data.images[13]];
+  other.footprint = chosen.footprint; // two images of the same place
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator(`.item button[title="${chosen.name}"]`).click();
+  await page.waitForTimeout(700);
+  const add = page.locator('button:text-is("Add ship")');
+  const move = page.locator('button:text-is("Move")');
+  const box = await page.locator('canvas').boundingBox();
+  const drag = async (x, release = true) => {
+    await page.mouse.move(box.x + box.width / 2 + x, box.y + 250);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + x, box.y + 210, { steps: 3 });
+    if (release) await page.mouse.up();
+  };
+  const added = () => service.asked.filter((a) => a.startsWith('POST ships {"image_id":"image5"')).length;
+
+  await add.click();
+  for (const n of [1, 2, 3]) {
+    await drag(n * 30 - 60);
+    await expect.poll(added).toBe(n);
+    await expect(add).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('dialog')).toHaveCount(0);
+  }
+  await expect(page.locator('#toast')).toContainText('The ship was added to the chosen one');
+  expect(await page.evaluate(misfits)).toEqual([]);
+
+  // One of them is drawn again, and then the next one is added.
+  await page.click('.card >> text=Redraw');
+  await drag(40);
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^PATCH ships\/image5-0 \{"line":/);
+  await expect(add).toHaveAttribute('aria-pressed', 'true');
+  await drag(60);
+  await expect.poll(added).toBe(4);
+
+  await drag(80, false);
+  await page.keyboard.press('Escape'); // also in the middle of a ship
+  await expect(move).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.up();
+  await drag(20); // moves the map
+  await page.waitForTimeout(300);
+  expect(added()).toBe(4);
+
+  await page.click('.card >> text=Redraw'); // from Move it is for this ship only
+  await drag(0);
+  await expect(move).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a ship is looked at closer, with its box while Ctrl is held', async ({ page }) => {

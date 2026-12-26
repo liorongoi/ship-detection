@@ -222,7 +222,9 @@ export class Chart {
         heard.area(area);
       } else if (this.tool === 'area' && !small && !this.corners.length) heard.area(box(from, event.lngLat));
       else if (this.tool === 'area') this.addCorner(event, heard);
-      if (this.tool === 'ship' && !small) heard.line({ stern: [from.lng, from.lat], bow: [event.lngLat.lng, event.lngLat.lat] });
+      if (this.tool !== 'ship') return;
+      this.setTool('ship', this.area); // the line goes, and the next ship can be drawn
+      if (!small) heard.line({ stern: [from.lng, from.lat], bow: [event.lngLat.lng, event.lngLat.lat] });
     });
     map.on('dblclick', (event) => { if (this.ending) event.preventDefault(); });
     map.on('click', (event) => {
@@ -297,6 +299,8 @@ export class Chart {
     this.tool = tool;
     this.area = area;
     this.corners = [];
+    this.from = null;
+    this.held = -1;
     this.when(() => {
       this.map.getCanvas().style.cursor = tool === 'move' ? '' : 'crosshair';
       this.source('drawing').setData(area ? { type: 'Feature', properties: {}, geometry: area } : EMPTY);

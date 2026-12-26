@@ -131,7 +131,7 @@ function Whole() {
             <p>{question.about}</p>
             <div className="row"><span className="push" />
               <button autoFocus onClick={() => setQuestion(null)}>Cancel</button>
-              <button className={question.harmless ? 'main' : 'bad'} onClick={() => { void attempt(question.step); setQuestion(null); }}>{question.yes}</button></div>
+              <button className="bad" onClick={() => { void attempt(question.step); setQuestion(null); }}>{question.yes}</button></div>
           </div>
         </Dialog>
       )}
