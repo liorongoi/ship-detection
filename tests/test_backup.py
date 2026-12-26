@@ -76,6 +76,13 @@ def test_numbers_that_are_paths(restore, number):
             restore(*rows)
 
 
+def test_endless_names_are_refused(restore):
+    image, long = (IMAGE, (A, SHAPE, DISK)), ("N" * 5000,)
+    for sql in ("UPDATE image SET name = ?", "UPDATE detection SET note = ?"):
+        with pytest.raises(JobProblem, match="not a backup"):
+            restore(image, (DRAWN, (SHIP, A)), (sql, long))
+
+
 @pytest.mark.parametrize(
     "footprint",
     ("no json", "{}", "[]", '{"type": "Polygon", "coordinates": [[[0, 0]]]}', "[" * 100_000),

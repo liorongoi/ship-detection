@@ -45,6 +45,12 @@ TABLES = (
 # What this app gives to the rows whose numbers it uses as names.
 HEX, UUID = r"[0-9a-f]{32}", r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 NUMBERS = {"image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID, "wake": UUID}
+# Words reach the screen and the chat assistant. Longer ones than these come from no one's work.
+LONGEST = {
+    "image": {"name": 200},
+    "ais_layer": {"name": 300},
+    "detection": {"note": 1000, "ship_type": 100, "zone": 100},
+}
 LONGEST_S = 1800
 BAD = "This file is not a backup of this app, or it is damaged."
 
@@ -188,6 +194,13 @@ def _check_rows(db: sqlite3.Connection) -> None:
         for (number,) in db.execute(f"SELECT id FROM main.{table}"):  # noqa: S608
             if not re.fullmatch(form, number):
                 raise ValueError("a number that this app did not make")
+    for table, columns in LONGEST.items():
+        for column, most in columns.items():
+            if db.execute(
+                f"SELECT 1 FROM main.{table} WHERE length({column}) > ? LIMIT 1",  # noqa: S608
+                (most,),
+            ).fetchone():
+                raise ValueError(f"too long a {column}")
     for footprint, usable in db.execute("SELECT footprint, usable_area FROM main.image"):
         _check_shape(json.loads(footprint), "Polygon", 1)
         if usable:

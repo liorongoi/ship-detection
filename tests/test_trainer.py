@@ -1,6 +1,7 @@
 """The operator's own training in the service: what it learns from, and which version is used."""
 
 import json
+import sys
 import uuid
 
 import pytest
@@ -143,3 +144,30 @@ def test_a_job_with_an_unknown_version_fails_without_loading_it(bench, large_ima
     bench.service.jobs.learned = lambda _: InUse("0" * 32, "20250213+own9", 0.8)
     [job] = bench.begin(image)
     assert "not there any more" in bench.until(job, "failed").error
+
+
+def test_a_strange_message_does_not_hold_up_the_images(bench):
+    review(bench, 40, 40, 40, 40)
+    trainer = bench.service.trainer
+    lines = ["5", "[1]", '"stage"', '{"stage": "x", "total": 3}', '{"stage": 7}', '{"problem": 4}']
+    trainer._worker = [sys.executable, "-c", f"print({chr(10).join(lines)!r}); raise SystemExit(1)"]
+    assert trained(bench) == []
+    assert trainer.state().problem == "4" and not bench.service.jobs._held
+    trainer._listen = lambda *_: 1 / 0
+    assert trained(bench) == []
+    assert "unexpectedly" in trainer.state().problem and not bench.service.jobs._held
+
+
+@pytest.mark.parametrize("about", ['{"det', "5", "{}", '{"detector": 1}'])
+def test_a_damaged_version_is_left_out(bench, about):
+    review(bench, 40, 40, 40, 40)
+    [good] = trained(bench)
+    trainer = bench.service.trainer
+    trainer.use("S2", good.id)
+    damaged = trainer.folder / ("a" * 32)
+    damaged.mkdir()
+    (damaged / "about.json").write_text(about)
+    assert [v.id for v in detector(bench).versions] == [good.id]
+    assert trainer.in_use("S2").id == good.id
+    (trainer.folder / "in-use.json").write_text("[]")
+    assert trainer.in_use("S2") is None

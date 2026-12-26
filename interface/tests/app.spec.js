@@ -551,13 +551,13 @@ test('a wrong motion is corrected in the review, and taken back', async ({ page 
   await page.locator('.crop > button').nth(1).click();
   const ship = service.data.ships.find((s) => s.properties.id === 'image5-1').properties;
   await page.click('.closer >> text=Mark as standing');
-  await expect.poll(() => service.asked).toEqual(['PATCH ships/image5-1 {"motion":"standing"}']);
+  await expect.poll(() => service.asked).toEqual(['PUT ships/motion {"ids":["image5-1"],"motion":"standing"}']);
   expect(ship.motion).toBe('standing');
   await expect(page.locator('#toast')).toHaveText('Marked as standing, and accepted.');
   await expect(page.locator('.closer')).toBeVisible(); // it shows the next ship
   await expect(page.locator('.closer b')).toContainText('to review');
   await page.keyboard.press('u');
-  await expect.poll(() => service.asked.slice(1)).toEqual(['PATCH ships/image5-1 {"motion":"moving"}', 'PATCH ships {"ids":["image5-1"],"review":"unreviewed"}']);
+  await expect.poll(() => service.asked.slice(1)).toEqual(['PUT ships/motion/before [{"id":"image5-1","motion":"moving","motion_by":"wake","speed_kn":12,"review":"unreviewed"}]']);
   await expect(page.locator('.closer b')).toContainText('moving'); // back at the ship
   await page.keyboard.press('Escape');
   await page.keyboard.press('m');

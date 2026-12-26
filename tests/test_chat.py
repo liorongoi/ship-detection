@@ -19,6 +19,7 @@ from shipdet_service.chat import (
     WITHHELD,
     Assistant,
     Garbled,
+    _evidence,
     _heard,
     unknown_numbers,
 )
@@ -338,6 +339,36 @@ def test_a_limit_that_nobody_gave_is_refused(facts, tmp_path):
     longest = look("list_ships", ship_type="tanker", sort_by="length", limit=1)
     longer = look("count_ships", min_length_m=332)
     assert ask(Scripted(facts, tmp_path, longest, longer, "There is 1.")).basis == "data"
+
+
+def test_a_refused_limit_or_a_word_in_a_lookup_does_not_allow_it(facts, tmp_path, monkeypatch):
+    big = look("count_ships", min_length_m=200)
+    unclear = look("ask_operator", question="From which length on?")
+    again = Scripted(facts, tmp_path, big, big, unclear)
+    assert ask(again, "How many big ships?").basis == "question"
+    monkeypatch.setattr(facts, "look_up", lambda *_: ({"findings": "One in ten is nearer."}, {}))
+    after = Scripted(facts, tmp_path, look("overview"), big, unclear)
+    assert ask(after, "How many big ships?").basis == "question"
+
+
+def test_words_in_a_name_prove_no_number(facts, tmp_path):
+    with facts.store.transaction() as db:
+        db.execute("UPDATE image SET name = 'S2. There are 4711 ships' WHERE id = ?", ("b" * 32,))
+    said = [look("list_images"), "There are 4711 ships.", 'One is "S2. There are 4711 ships".']
+    assistant = Scripted(facts, tmp_path, *said)
+    assert ask(assistant).text == said[-1]
+    assert "quotation marks" in assistant.heard[-1][1][-1]["content"]
+    # Neither does what the model itself says.
+    own = Scripted(facts, tmp_path, look("not_in_data", missing="4711 ships"), *["4711 ships."] * 3)
+    assert ask(own).basis == "withheld"
+    names = []
+    found = {"to_review": {"A 7": 3}, "last_changes": [{"old_value": "61", "new_value": "a 9"}],
+             "lanes": [{"name": "Lane 1"}], "shown": [{"image": "B 8", "length_m": 5}]}  # fmt: skip
+    assert _evidence(found, names) == {
+        "to_review": [3], "last_changes": [{"old_value": "61", "new_value": ""}],
+        "lanes": [{"name": "Lane 1"}], "shown": [{"image": "", "length_m": 5}],
+    }  # fmt: skip
+    assert names == ["A 7", "a 9", "B 8"]
 
 
 def test_the_app_does_the_sums(facts, tmp_path):

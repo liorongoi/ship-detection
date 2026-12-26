@@ -420,6 +420,23 @@ class Cutoff(Record):
     cutoff: float = Field(ge=0.05, lt=1)
 
 
+class Motions(Record):
+    """Whether several ships sail, as the operator sees it."""
+
+    ids: list[str] = Field(min_length=1, max_length=100_000)
+    motion: Motion
+
+
+class MotionBefore(Record):
+    """What `Motions` replaced in one ship, to take it back."""
+
+    id: str
+    motion: Motion
+    motion_by: MotionBasis
+    speed_kn: float | None = Field(ge=0)
+    review: Review
+
+
 class FixedChange(Record):
     """Whether something that is not a ship always stands where a detection is (FLT-2)."""
 

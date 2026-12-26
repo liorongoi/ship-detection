@@ -8,7 +8,17 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from shipdet_contracts.api import Decisions, Line, Motion, NewShip, Review, Ship, ShipChange
+from shipdet_contracts.api import (
+    Decisions,
+    Line,
+    Motion,
+    MotionBefore,
+    Motions,
+    NewShip,
+    Review,
+    Ship,
+    ShipChange,
+)
 
 from .jobs import JobProblem, now
 from .places import bearing, box, distance_m, fixed_objects_at, zone
@@ -130,6 +140,48 @@ class Ships:
         with self.store.transaction() as db:
             for ship_id in request.ids:
                 self._write(db, self._row(db, ship_id), {"review": request.review.value})
+        self.shapefiles.look()
+        self._changed()
+
+    def correct(self, request: Motions) -> list[MotionBefore]:
+        """The motion of many ships, saved together. Returns what `take_back` needs."""
+        before = []
+        with self.store.transaction() as db:
+            for ship_id in dict.fromkeys(request.ids):
+                old = self._row(db, ship_id)
+                before.append(MotionBefore(**{k: old[k] for k in MotionBefore.model_fields}))
+                motion = request.motion.value
+                new = {
+                    "motion": motion,
+                    "motion_by": "operator",
+                    "speed_kn": _speed(db, old, motion),
+                }
+                self._write(db, old, new | {"review": Review.EDITED.value})
+        self.shapefiles.look()
+        self._changed()
+        return before
+
+    def take_back(self, before: list[MotionBefore]) -> None:
+        """Undoes `correct`, also how the motion was known, so that AIS can correct it again."""
+        with self.store.transaction() as db:
+            images = set()
+            for one in before:
+                now_is = self._row(db, one.id)
+                old = one.model_dump(mode="json", exclude={"id"})
+                kept = json.loads(now_is["before_ais"] or "null")
+                if one.motion_by == "ais":
+                    if kept is None:  # the AIS file was removed meanwhile
+                        old["motion_by"] = now_is["motion_by"]
+                elif kept is not None:  # what comes back when the AIS file goes
+                    kept |= {k: v for k, v in old.items() if k != "review"}
+                    db.execute(
+                        "UPDATE detection SET before_ais = ? WHERE id = ?",
+                        (json.dumps(kept), one.id),
+                    )
+                self._write(db, now_is, old)
+                images.add(now_is["image_id"])
+            for image_id in images:  # an AIS file may have come meanwhile
+                db.execute("UPDATE image SET match_due = 1 WHERE id = ?", (image_id,))
         self.shapefiles.look()
         self._changed()
 

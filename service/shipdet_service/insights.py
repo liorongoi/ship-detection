@@ -27,7 +27,7 @@ from numpy.typing import NDArray
 from shipdet_contracts.api import AreaImages, Insights, Report
 from shipdet_worker.align import VIEWS
 
-from . import patterns, report
+from . import report
 from .jobs import JobProblem, _ring
 from .processes import QUIET, WORKER
 from .store import Store, own, safe_parts
@@ -106,6 +106,7 @@ class InsightsMaker:
         self._compared = folder / "accuracy.json"
         self._lock = threading.Lock()
         self._last: tuple[tuple, Insights] | None = None
+        self._failed = False  # the images could not be compared this time
 
     # ---- which images ----
 
@@ -120,14 +121,8 @@ class InsightsMaker:
                     ORDER BY time_utc"""
             ).fetchall()
         looks = [_look(row) for row in rows]
-        pairs = [
-            (i, j) for i in range(len(looks)) for j in range(i) if _share_water(looks[i], looks[j])
-        ]
-        first, second = (np.array([p[k] for p in pairs], np.int64) for k in (0, 1))
-        group = patterns.join(len(looks), first, second) if looks else np.zeros(0, int)
         found = []
-        for number in range(group.max(initial=-1) + 1):
-            here = [i for i in range(len(looks)) if group[i] == number]
+        for here in _together(looks):
             found.append(
                 AreaImages(
                     image_ids=[looks[i].id for i in here],
@@ -154,13 +149,16 @@ class InsightsMaker:
         ring = _ring(area) if area else None
         with self._lock:
             looks, ships, left_out, state = self._load(list(dict.fromkeys(image_ids)), ring)
-            key = (tuple(image_ids), json.dumps(area), state)
+            # Pictures that are made meanwhile show how well the images lie on each other.
+            pictures = tuple(self._picture(look).is_file() for look in looks)
+            key = (tuple(image_ids), json.dumps(area), state, pictures)
             if self._last and self._last[0] == key:
                 return self._last[1]
             if not looks:
                 raise JobProblem("Review the ships of at least one of these images first.")
+            self._failed = False
             made = Study(self, looks, ships, left_out).result()
-            self._last = (key, made)
+            self._last = None if self._failed else (key, made)
             return made
 
     def facts(self, image_ids: Sequence[str] | None = None, area: dict | None = None) -> dict:
@@ -214,6 +212,9 @@ class InsightsMaker:
 
     # ---- how well the images lie on each other ----
 
+    def _picture(self, look: Look) -> Path:
+        return own(self.folder.parent / "cache", look.id) / f"{VIEWS[look.satellite]}.tif"
+
     def compared(self, pairs: list[tuple[Look, Look]], middle: tuple[float, float]) -> dict:
         """Asks the worker for the pairs that were never compared. The answers are kept."""
         try:
@@ -223,8 +224,7 @@ class InsightsMaker:
         wanted = []
         for a, b in pairs:
             key = f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}"
-            cache = self.folder.parent / "cache"
-            files = [own(cache, i.id) / f"{VIEWS[i.satellite]}.tif" for i in (a, b)]
+            files = [self._picture(look) for look in (a, b)]
             if key in known or not all(file.is_file() for file in files):
                 continue
             box = _overlap(_bounds(a.ring), _bounds(b.ring))
@@ -249,6 +249,7 @@ class InsightsMaker:
                 draft.write_text(json.dumps(known), "utf-8")
                 draft.replace(self._compared)
             except (subprocess.SubprocessError, ValueError) as error:
+                self._failed = True
                 log.warning("the images could not be compared: %s", getattr(error, "stderr", error))
         return {
             (a.id, b.id): known.get(f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}")
@@ -283,6 +284,30 @@ def _bounds(ring: Sequence) -> Box:
 
 def _overlap(a: Box, b: Box) -> Box:
     return max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+
+
+def _together(looks: list[Look]) -> list[list[int]]:
+    """Groups of images that show the same water, also by way of others in the group.
+
+    An image is compared with one of a group only until it is found to belong there, because the
+    images of one place are many.
+    """
+    boxes = np.array([look.reach() for look in looks], float).reshape(-1, 4)
+    groups: list[list[int]] = []
+    for new, look in enumerate(looks):
+        west, south, east, north = boxes[new]
+        near = (
+            (boxes[:, 0] < east) & (boxes[:, 2] > west) & (boxes[:, 1] < north)
+            & (boxes[:, 3] > south)
+        )  # fmt: skip
+        mine, others = [new], []
+        for group in groups:
+            if any(near[old] and _share_water(look, looks[old]) for old in reversed(group)):
+                mine += group
+            else:
+                others.append(group)
+        groups = [*others, sorted(mine)]
+    return sorted(groups)
 
 
 def _share_water(a: Look, b: Look) -> bool:

@@ -136,3 +136,18 @@ def test_images_that_are_gone_are_explained(small_detector, tmp_path):
     (tmp_path / "order.json").write_text(json.dumps(order))
     with pytest.raises(ModelError, match="files are still there"):
         learn.run(tmp_path, lambda _: None, CPU)
+
+
+def test_a_full_disk_ends_the_training(small_detector, large_image, tmp_path, monkeypatch):
+    with open_scene(recognise(large_image)) as scene:
+        lon, lat = scene.lonlat(100, 100)
+    image = {"path": str(large_image), "earlier": None, "check": False,
+             "ships": [{"lon": lon, "lat": lat, "label": "ship"}]}  # fmt: skip
+
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(learn.Tiles, "add", full)
+    detector = small_detector("S2", tmp_path, torch.device("cpu"))
+    with pytest.raises(OSError, match="No space"):
+        learn._read([image, image], detector, tmp_path, lambda _: None)

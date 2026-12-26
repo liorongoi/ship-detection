@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import rasterio
 import shapefile
-from shipdet_service import patterns, report, study
+from shipdet_service import insights, patterns, report, study
 from shipdet_service.insights import InsightsMaker, within
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
@@ -431,3 +431,32 @@ def test_images_without_a_common_coast_are_not_believed():
     size = 2 * align.REACH + 1
     noise = np.stack([align._blur(dice.normal(size=(size, size)), 6) for _ in range(20)])
     assert not align.judge(noise).good
+
+
+def test_pictures_that_come_later_are_used(sea):
+    images = busy(sea)
+    first = sea.maker.make(images)
+    assert sea.maker.make(images) is first and not first.accuracy.corrected
+    for pair in first.accuracy.pairs:
+        sea.compared[pair.first, pair.second] = {
+            "east_m": 50.0, "north_m": 0.0, "doubt_m": 5.0, "squares": 30, "good": True,
+        }  # fmt: skip
+    for image, view in zip(images, ["vv", "true"] * 3, strict=True):
+        place = sea.folder / "cache" / image
+        place.mkdir(parents=True)
+        (place / f"{view}.tif").touch()
+    assert len(sea.maker.make(images).accuracy.corrected) == 3
+
+
+def test_images_of_one_place_are_not_all_compared(sea, monkeypatch):
+    compared = []
+    real = insights._share_water
+    monkeypatch.setattr(insights, "_share_water", lambda a, b: compared.append(1) or real(a, b))
+    for n in range(40):
+        sea.image("S1", n % 28 + 1)
+    sea.image("S2", 1, box=(60, 24, 61, 25))
+    bridge = [sea.image("S2", d, box=b) for d, b in ((2, (70, 0, 71, 1)), (3, (71.5, 0, 72.5, 1)))]
+    bridge.append(sea.image("S2", 4, box=(70.5, 0, 72, 1)))  # ties the two together
+    assert [len(a.image_ids) for a in sea.maker.areas()] == [40, 3, 1]
+    assert set(sea.maker.areas()[1].image_ids) == set(bridge)
+    assert len(compared) < 200
