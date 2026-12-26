@@ -15,7 +15,8 @@ $models = (Get-Content "$PSScriptRoot\chat.json" -Raw | ConvertFrom-Json).model.
 # Empty files in place of the language model: only whether an update keeps them matters here.
 if ($chat) { $models | ForEach-Object { Set-Content "$Old\$_" "stands for the model" } }
 
-Install $Old "/TASKS=$Tasks"
+# On the drive with room for the language model, for which the installer looks. The update has to find it.
+Install $Old "/TASKS=$Tasks", "/DIR=`"$env:RUNNER_TEMP\Ship Finder`""
 $links = [Environment]::GetFolderPath("Programs"), [Environment]::GetFolderPath("Desktop")
 $before = $links | ForEach-Object { Get-ChildItem "$_\*.lnk" } | Where-Object Name -Match "Ship Finder|Navalytics"
 $shell = New-Object -ComObject WScript.Shell
