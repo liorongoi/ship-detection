@@ -50,6 +50,7 @@ from shipdet_contracts.api import (
     Now,
     Orthophoto,
     OrthophotoRequest,
+    OwnTraining,
     Problem,
     ProcessorLimit,
     Report,
@@ -62,6 +63,8 @@ from shipdet_contracts.api import (
     Switch,
     TrainingExport,
     TrainingRequest,
+    TrainRequest,
+    VersionChoice,
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
@@ -84,6 +87,7 @@ from .security import LocalOnly
 from .shapefiles import ShapefileWriter
 from .ships import Ships
 from .store import Store
+from .trainer import Trainer
 
 VIEWS = ("true", "nir", "vv", "vh")
 BACKGROUND = "background.json"
@@ -122,6 +126,15 @@ class Service:
         self.library = Library(store, folder, self.library_changed, worker, pictures)
         self.jobs = JobManager(
             store, folder / "jobs", models, area, self.shapefiles, self.changed, worker
+        )
+        self.trainer = Trainer(
+            store,
+            folder / "trained",
+            models,
+            self.jobs,
+            self.changed,
+            self.library_changed,
+            worker,
         )
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
         self.internet = Internet(folder, locked=not may_go_online)
@@ -169,6 +182,7 @@ class Service:
         self.chat.close()
         self.checkup.close()
         self.downloads.close()
+        self.trainer.close()
         self.jobs.close()
         self.library.close()
         self.shapefiles.close()
@@ -186,6 +200,7 @@ class Service:
             library=self.library_change,
             making_pictures=self.library.pictures_left,
             downloads=self.downloads.all(),
+            training=self.trainer.progress,
             locked_shapefiles=locked,
         )
 
@@ -307,6 +322,25 @@ def create_app(
             service.store, Path(request.folder), service.library.worker
         )
         return TrainingExport(folder=str(folder), ships=ships, left_out=left_out)
+
+    @app.get("/api/detectors", responses=problems)
+    def own_training() -> OwnTraining:
+        """What the detectors can learn from, and the versions that they learned (DET-9)."""
+        return service.trainer.state()
+
+    @app.post("/api/detectors/training", status_code=204, responses=problems)
+    def train(request: TrainRequest) -> None:
+        """Trains on the reviewed ships. Images wait in the queue until it ends."""
+        service.trainer.start(request.satellite)
+
+    @app.delete("/api/detectors/training", status_code=204, responses=problems)
+    def stop_training() -> None:
+        service.trainer.stop()
+
+    @app.put("/api/detectors/in-use", status_code=204, responses=problems)
+    def use_version(choice: VersionChoice) -> None:
+        """Counts for images that are processed from now on."""
+        service.trainer.use(choice.satellite, choice.id)
 
     @app.post("/api/self-test", status_code=204, responses=problems)
     def run_self_test() -> None:

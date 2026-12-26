@@ -120,6 +120,32 @@ were the same to the last bit, and a job around Fujairah gave the same 71 detect
 Not yet measured with a graphics card. Sentinel-2 gains nothing: its files are unpacked on all cores
 anyway. Landsat was not tried.
 
+## Training on reviewed ships
+
+The operator can train a detector further (`learn.py`). Measured on 26 December 2026 with the
+Sentinel-2 detector on Ai2's marked areas in the Yellow Sea and the Bohai Sea, 276 areas from 4
+days. A detection within 100 m of a mark is right. False ships are counted at the cut-off with which
+both versions find as many ships as the published one does at 0.8.
+
+| Learned from | Checked on | Ships found | False, published | False, trained |
+|---|---|---|---|---|
+| 103 ships | Other parts of the same images, 333 ships | 303 | 181 | 127 |
+| Two of the days, each pair in turn | The other two days, 333 ships | 303 | 157 | 107 |
+| The same 103 ships | 110 areas in other parts of the world, 221 ships | 184 | 71 | 75 |
+
+So it helps in the sea that it learned from, also on other days, and changes little elsewhere. The
+gain differs: from 122 to 76 on two of the days, and only from 35 to 31 on the others, where the
+published detector was good already. Training on areas from all over the world gave no gain,
+because Ai2 had trained on such areas already.
+
+- Letting only the two networks after the pyramid learn gave no clear gain in that last test. The
+  same with the pyramid is what the app does. The backbone was not tried.
+- Training moves the scores. At 0.8 a trained version found fewer ships, so each gets a cut-off of
+  its own. It is set on the ships that are kept apart, which makes the comparison a little too kind.
+- These were complete marks. An operator who does not draw missed ships gives less to learn from.
+- The other two detectors, and training on a graphics card, have not been measured. Neither has the
+  confidence of a trained version, which still uses the curve of the published one.
+
 ## Sentinel-2 marks
 
 152 areas of about 8 by 8 km from around the world, set aside by Ai2 for checking, with 486

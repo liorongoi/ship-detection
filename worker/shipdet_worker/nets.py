@@ -48,11 +48,15 @@ class ShipNet(nn.Module):
         self.dates = dates
         self.backbone = swin_features(channels)
         self.fpn = FeaturePyramidNetwork([c * dates for c in BACKBONE_CHANNELS], fpn_channels)
+        self.rpn, self.roi_heads = self.light_part(fpn_channels)
 
+    @staticmethod
+    def light_part(fpn_channels: int) -> tuple[RegionProposalNetwork, RoIHeads]:
+        """The two networks that point at ships in the feature maps."""
         ratios = ((0.5, 1.0, 2.0),) * len(ANCHOR_SIZES)
         anchors = AnchorGenerator(ANCHOR_SIZES, ratios)
         top_n = {"training": 2000, "testing": 2000}
-        self.rpn = RegionProposalNetwork(
+        rpn = RegionProposalNetwork(
             anchors,
             RPNHead(fpn_channels, anchors.num_anchors_per_location()[0]),
             fg_iou_thresh=0.7,
@@ -64,7 +68,7 @@ class ShipNet(nn.Module):
             nms_thresh=0.7,
         )
         pool = MultiScaleRoIAlign(featmap_names=LEVELS, output_size=7, sampling_ratio=2)
-        self.roi_heads = RoIHeads(
+        roi_heads = RoIHeads(
             pool,
             TwoMLPHead(fpn_channels * 7 * 7, 1024),
             FastRCNNPredictor(1024, 2),
@@ -77,6 +81,7 @@ class ShipNet(nn.Module):
             nms_thresh=0.5,
             detections_per_img=100,
         )
+        return rpn, roi_heads
 
     def _backbone(self, x: Tensor) -> list[Tensor]:
         maps = []
@@ -86,8 +91,8 @@ class ShipNet(nn.Module):
                 maps.append(x.permute(0, 3, 1, 2))
         return maps
 
-    def features(self, tiles: Tensor) -> tuple[Tensor, ...]:
-        """The heavy part: feature maps of a batch, from fine to coarse."""
+    def views(self, tiles: Tensor) -> list[Tensor]:
+        """The heaviest part: what the backbone sees, from fine to coarse."""
         batch, _, height, width = tiles.shape
         if height % 32 or width % 32:
             raise ValueError("tile sides must be multiples of 32")
@@ -95,7 +100,15 @@ class ShipNet(nn.Module):
         if self.dates > 1:
             # Put the features of the dates of one place side by side.
             maps = [m.reshape(batch, self.dates * m.shape[1], *m.shape[2:]) for m in maps]
+        return maps
+
+    def pyramid(self, maps: list[Tensor]) -> tuple[Tensor, ...]:
+        """Joins the coarse maps with the fine ones."""
         return tuple(self.fpn(OrderedDict(zip(LEVELS, maps, strict=True))).values())
+
+    def features(self, tiles: Tensor) -> tuple[Tensor, ...]:
+        """The heavy part: feature maps of a batch, from fine to coarse."""
+        return self.pyramid(self.views(tiles))
 
     def ships(self, tiles: Tensor, maps: tuple[Tensor, ...]) -> list[dict[str, Tensor]]:
         """The light part: ships from the feature maps."""
@@ -104,6 +117,14 @@ class ShipNet(nn.Module):
         proposals, _ = self.rpn(images, features)
         results, _ = self.roi_heads(features, proposals, images.image_sizes)
         return results
+
+    def loss(self, tiles: Tensor, maps: tuple[Tensor, ...], wanted: list[dict]) -> Tensor:
+        """How far the light part is from the `boxes` and `labels` that are wanted per tile."""
+        features = OrderedDict(zip(LEVELS, maps, strict=True))
+        images = ImageList(tiles, [tuple(tiles.shape[2:])] * len(tiles))
+        proposals, first = self.rpn(images, features, wanted)
+        _, second = self.roi_heads(features, proposals, images.image_sizes, wanted)
+        return sum([*first.values(), *second.values()])
 
     def forward(self, tiles: Tensor) -> list[dict[str, Tensor]]:
         """Takes tiles shaped (batch, dates * channels, height, width).

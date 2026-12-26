@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 import psutil
 from shipdet_contracts.api import Job, JobAction, JobRequest, JobState
@@ -45,6 +46,7 @@ PAUSED = 3  # exit code of the worker
 
 # What a job keeps of its own for the worker. A backup may hold more, which is not passed on.
 SETTINGS = ("area", "cutoff", "allow_gpu")
+TRAINED = "learned"  # the setting with the number of the trained version, if one was in use
 
 
 class JobProblem(Exception):
@@ -53,6 +55,14 @@ class JobProblem(Exception):
 
 def now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class InUse(NamedTuple):
+    """A trained version of a detector that new jobs use."""
+
+    id: str
+    version: str
+    cutoff: float
 
 
 @dataclass
@@ -118,7 +128,10 @@ class JobManager:
         self._lock = threading.RLock()
         self._work = threading.Condition(self._lock)
         self._live: Live | None = None
-        self._closing = False
+        self._closing = self._held = False
+        # The trainer sets these: the version in use for a satellite, and how to load it.
+        self.learned: Callable[[str], InUse | None] = lambda satellite: None
+        self.learned_part: Callable[[str], dict] | None = None
         self._recover()
         self._thread = threading.Thread(target=self._loop, name="jobs", daemon=True)
 
@@ -146,6 +159,18 @@ class JobManager:
             self._work.notify_all()
         if self._thread.is_alive():
             self._thread.join(timeout=PAUSE_SECONDS + 5)
+
+    def hold(self) -> None:
+        """Keeps the queue waiting, for work that needs the whole graphics card."""
+        with self._work:
+            if self._live:
+                raise JobProblem("An image is being processed. Wait for its end, or pause it.")
+            self._held = True
+
+    def release(self) -> None:
+        with self._work:
+            self._held = False
+            self._work.notify_all()
 
     # ---- what the operator asks ----
 
@@ -244,6 +269,10 @@ class JobManager:
             "cutoff": about.score_cutoff,
             "allow_gpu": self.allow_gpu,
         }
+        version = about.version
+        if trained := self.learned(image["satellite"]):
+            settings |= {TRAINED: trained.id, "cutoff": trained.cutoff}
+            version = trained.version
         db.execute(
             """INSERT INTO job (id, image_id, earlier_image_id, state, position, settings, cutoff,
                                 detector, detector_version, created_utc)
@@ -254,9 +283,9 @@ class JobManager:
                 image["id"],
                 earlier,
                 json.dumps(settings),
-                about.score_cutoff,
+                settings["cutoff"],
                 about.name,
-                about.version,
+                version,
                 now(),
             ),
         )
@@ -400,7 +429,7 @@ class JobManager:
         while True:
             with self._work:
                 job = None
-                while not self._closing and (job := self._next()) is None:
+                while not self._closing and (self._held or (job := self._next()) is None):
                     self._work.wait()
                 if job is None:
                     return
@@ -421,7 +450,11 @@ class JobManager:
                 job["id"], "failed", "The disk is almost full. Free at least 2 GB, then try again."
             )
             return
-        self._write_order(job, folder)
+        try:
+            self._write_order(job, folder)
+        except JobProblem as problem:
+            self._end(job["id"], "failed", str(problem))
+            return
         code = self._work_through(folder, live)
         with self._lock:
             if self._removed(job["id"]):
@@ -448,7 +481,10 @@ class JobManager:
             self._end(job["id"], "failed", f"{problem}\n{details[:300]}".strip())
 
     def _write_order(self, job: sqlite3.Row, folder: Path) -> None:
-        settings = {k: v for k, v in json.loads(job["settings"]).items() if k in SETTINGS}
+        kept = json.loads(job["settings"])
+        settings = {k: v for k, v in kept.items() if k in SETTINGS}
+        # Only the number is kept, because a backup from elsewhere could name any file (SEC-4).
+        trained = self.learned_part(kept[TRAINED]) if kept.get(TRAINED) else None
         folder.mkdir(parents=True, exist_ok=True)
         land = self.area / "land"
         order = settings | {
@@ -457,6 +493,7 @@ class JobManager:
             "earlier": job["earlier_path"],
             "land": str(land) if (land / "blocks.json").is_file() else None,
             "threads": self.threads,
+            "learned": trained,
         }
         path = folder / "order.json"
         if path.is_file():

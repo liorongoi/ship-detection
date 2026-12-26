@@ -7,6 +7,8 @@ export const many = (count: number, one: string, more = `${one}s`) => `${count.t
 export const SATELLITE: Record<Image['satellite'], string> = {
   S1: 'Sentinel-1', S2: 'Sentinel-2', L8: 'Landsat 8', L9: 'Landsat 9',
 };
+/** A detector serves both Landsat satellites. */
+export const DETECTOR: Record<Image['satellite'], string> = { ...SATELLITE, L8: 'Landsat', L9: 'Landsat' };
 /** What a job will do with each satellite (DET-1). */
 export const WORKFLOW: Record<Image['satellite'], string> = {
   S1: 'Radar workflow: detection in VV and VH, platforms, wakes beside the ship',

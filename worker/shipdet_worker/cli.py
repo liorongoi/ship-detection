@@ -116,6 +116,12 @@ def _training(args: argparse.Namespace) -> None:
     print(json.dumps(export(json.load(sys.stdin), args.folder)))
 
 
+def _learn(args: argparse.Namespace) -> int:
+    from .learn import main as learn
+
+    return learn(args.folder)
+
+
 def _align(_: argparse.Namespace) -> None:
     from .align import compare
 
@@ -175,6 +181,10 @@ def main() -> int:
     command = commands.add_parser("training", help="save the ships named on the input, with pixels")
     command.add_argument("folder", type=Path)
     command.set_defaults(run=_training)
+
+    command = commands.add_parser("learn", help="train a detector on the ships in a folder's order")
+    command.add_argument("folder", type=Path)
+    command.set_defaults(run=_learn)
 
     command = commands.add_parser("align", help="compare the places in the pictures on the input")
     command.set_defaults(run=_align)
