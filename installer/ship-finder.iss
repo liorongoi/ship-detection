@@ -88,6 +88,8 @@ begin
 end;
 
 function NextButtonClick(Page: Integer): Boolean;
+var
+  FreeBytes, AllBytes: Int64;
 begin
   Result := True;
   if (Page = wpSelectTasks) and WizardIsTaskSelected('chat')
@@ -97,6 +99,17 @@ begin
       + '{#ChatModel1}' + #13#10
       + '{#ChatModel2}' + #13#10
       + 'in the folder of this installer and press Next again, or go on without the assistant.',
+      mbError, MB_OK, IDOK);
+    Result := False;
+  end
+  // Setup does not count files that lie beside it. The app needs about 10 GB besides these.
+  else if (Page = wpSelectTasks) and WizardIsTaskSelected('chat')
+    and not FileExists(ExpandConstant('{app}\chat\{#ChatModel1}'))
+    and GetSpaceOnDisk64(ExtractFileDrive(ExpandConstant('{app}')), FreeBytes, AllBytes)
+    and (FreeBytes div 1000000000 < 36) then
+  begin
+    SuppressibleMsgBox('The app and the chat assistant need 36 GB of free space on the disk with' + #13#10
+      + 'your user folder. Make room and press Next again, or go on without the assistant.',
       mbError, MB_OK, IDOK);
     Result := False;
   end;

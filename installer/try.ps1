@@ -4,7 +4,8 @@ $ErrorActionPreference = "Stop"
 
 $setup = Get-ChildItem "$Folder\ship-finder-*.exe" | Select-Object -First 1
 # People have names with letters outside English, and folders with spaces.
-$place = "$env:USERPROFILE\Ünal אבג\Ship Finder"
+# The drive of the runner's own folder has more room than C: does.
+$place = "$(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:USERPROFILE })\Ünal אבג\Ship Finder"
 # The standard installer has no such choice. The model lies beside the NVIDIA one.
 $model = Get-ChildItem "$Folder\*.gguf"
 $tasks = if ($model) { "chat" } else { "" }
