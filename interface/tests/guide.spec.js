@@ -6,6 +6,7 @@ const at = (name) => `file://${fileURLToPath(new URL(`../public/guide/${name}`, 
 
 for (const [width, height] of [[1024, 600], [1366, 657], [1536, 730], [1920, 969], [3840, 2049]]) {
   test(`every topic of the guides fits ${width} x ${height}`, async ({ page }) => {
+    test.slow(); // four guides, topic by topic
     await page.setViewportSize({ width, height });
     for (const name of ['index.html', 'admin.html', 'he/index.html', 'he/admin.html']) {
       await page.goto(at(name));
