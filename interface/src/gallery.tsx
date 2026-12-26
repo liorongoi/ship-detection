@@ -5,7 +5,7 @@ import { apart, boxAround, isKept } from './boxes';
 import { Closer } from './closer';
 import { useCtrl } from './dialog';
 import { imageName } from './jobs';
-import { useApp, type Ships } from './state';
+import { useApp, useKept, type Ships } from './state';
 import { AIS, FLAG, many, percent, REVIEW, SATELLITE } from './text';
 
 type Feature = Ships['features'][number];
@@ -31,6 +31,22 @@ const ORDER: Record<Sort, (a: Feature, b: Feature) => number> = {
 let last = { show: 'waiting' as Show, where: '', flag: '', sort: 'doubtful' as Sort };
 /** What else the operator left to look at the map. `order` has all ships of the list, from the one that was chosen on. */
 let left: { ticked: Set<string>; looking: boolean; order: string[] } | null = null;
+
+/** How wide a picture is at least, in rem. */
+const PICTURES = { small: 7.2, medium: 9.2, large: 11 };
+type Pictures = keyof typeof PICTURES;
+const GAP = 0.6;
+const LINE = 1.26; // of the words under a picture
+
+/** How many pictures fit. They may be a little smaller than asked for, if that makes room for one more row. */
+function fitting(width: number, height: number, least: number, words: number): { columns: number; rows: number } {
+  const across = (side: number) => Math.max(1, Math.floor((width + GAP) / (side + GAP)));
+  const down = (columns: number) => Math.max(1, Math.floor((height + GAP) / ((width + GAP) / columns + words)));
+  const columns = across(least);
+  const rows = down(columns);
+  for (let more = columns + 1; more <= across(least * 0.85); more++) if (down(more) > rows) return { columns: more, rows: down(more) };
+  return { columns, rows };
+}
 
 const CROP_M = 800; // the service cuts out this much around a ship
 
@@ -63,21 +79,21 @@ export function Gallery({ dark }: { dark: boolean }) {
     if (!listed.size) setLooking(false);
   }, []);
 
+  const [pictures, setPictures] = useKept<Pictures>('pictures', 'small');
+  const lines = pictures !== 'small' || view.show !== 'waiting' ? 2 : 1; // more pictures instead of the name of the image
   const host = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ columns: 1, rows: 1 });
   useLayoutEffect(() => {
     const measure = () => {
       const { clientWidth, clientHeight } = host.current!;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const columns = Math.max(1, Math.floor((clientWidth + 0.6 * rem) / (11.6 * rem)));
-      const side = (clientWidth + 0.6 * rem) / columns - 0.6 * rem;
-      setFit({ columns, rows: Math.max(1, Math.floor((clientHeight + 0.6 * rem) / (side + 3.7 * rem))) });
+      setFit(fitting(clientWidth / rem, clientHeight / rem, PICTURES[pictures], 0.5 + lines * LINE));
     };
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(host.current!);
     return () => watcher.disconnect();
-  }, []);
+  }, [pictures, lines]);
 
   const size = fit.columns * fit.rows;
   const at = Math.max(0, items.findIndex((f) => f.properties!.id === app.shipId));
@@ -154,6 +170,9 @@ export function Gallery({ dark }: { dark: boolean }) {
         <select aria-label="Order" value={view.sort} onChange={(e) => change({ sort: e.target.value as Sort })}>
           {Object.entries(SORT).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
+        <select aria-label="Size of the pictures" value={pictures} onChange={(e) => setPictures(e.target.value as Pictures)}>
+          <option value="small">Small pictures</option><option value="medium">Medium pictures</option><option value="large">Large pictures</option>
+        </select>
         <span className="soft">{many(items.length, 'ship')}</span>
       </div>
       <div className="crops" ref={host} style={{ gridTemplateColumns: `repeat(${fit.columns}, minmax(0, 1fr))` }}>
@@ -161,6 +180,8 @@ export function Gallery({ dark }: { dark: boolean }) {
         {items.slice(page * size, (page + 1) * size).map((f) => {
           const p = f.properties!;
           const image = images.get(p.image);
+          const now = p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']];
+          const name = image && imageName(image);
           return (
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
               <button aria-label="Choose this ship" title="Look closer" onClick={() => { app.setShip(p.id); setLooking(true); }}>
@@ -169,8 +190,8 @@ export function Gallery({ dark }: { dark: boolean }) {
                 {boxes && <Boxes ship={f} all={app.ships.features} />}
               </button>
               <input type="checkbox" aria-label="Tick this ship" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
-              <div className="row"><b>{p.score === null ? 'drawn' : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span><span className="push cut">{p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']]}</span></div>
-              <span className="soft cut" title={image?.name}>{image && imageName(image)}</span>
+              <div className="row" title={`${name ?? ''}, ${now}`}><b>{p.score === null ? 'drawn' : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span>{pictures === 'large' && <span className="push cut">{now}</span>}</div>
+              {lines > 1 && <span className="soft cut" title={image?.name}>{pictures === 'large' || view.show === 'waiting' ? name : now}</span>}
             </div>
           );
         })}
@@ -181,13 +202,13 @@ export function Gallery({ dark }: { dark: boolean }) {
         <button disabled={!here} title="Corrects the motion, and accepts the ship" onClick={() => void correct()}>Mark as {other}{ticked.size ? ` (${ticked.size})` : ''}</button>
         <button disabled={!app.canUndo} onClick={app.undo}>Undo</button>
         <button disabled={!here} onClick={() => map(here!.properties!.id)}>Show on the map</button>
-        <span className="soft wide">{KEYS.map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
         <span className="push" />
         {pages > 1 && <div className="pages">
           <button disabled={page === 0} onClick={() => choose((page - 1) * size)}>‹ Back</button>
           <span>Page {page + 1} of {pages}</span>
           <button disabled={page === pages - 1} onClick={() => choose((page + 1) * size)}>Next ›</button>
         </div>}
+        <span className="soft wide">{KEYS.map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
       </div>
       {looking && here && <Closer ship={here} image={images.get(here.properties!.image)} dark={dark} close={() => setLooking(false)}
         step={(by) => choose(at + by)} decide={decide} other={other} correct={() => void correct()} map={() => map(here.properties!.id)} />}
