@@ -331,6 +331,7 @@ class OwnVersion(Record):
     ships: int = Field(description="Ships that it learned from")
     others: int = Field(description="Declined detections that it learned from")
     lost_images: int = Field(description="Reviewed images that could not be read")
+    cutoff: float = Field(description="Its own score cut-off, with which it finds as many ships")
     checked: int = Field(description="Reviewed ships that were kept apart for the comparison")
     before: CheckedShips = Field(description="The published detector on those")
     after: CheckedShips = Field(description="This version on those")

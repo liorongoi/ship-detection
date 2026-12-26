@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 import psutil
 from shipdet_contracts.api import Job, JobAction, JobRequest, JobState
@@ -54,6 +55,14 @@ class JobProblem(Exception):
 
 def now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class InUse(NamedTuple):
+    """A trained version of a detector that new jobs use."""
+
+    id: str
+    version: str
+    cutoff: float
 
 
 @dataclass
@@ -121,7 +130,7 @@ class JobManager:
         self._live: Live | None = None
         self._closing = self._held = False
         # The trainer sets these: the version in use for a satellite, and how to load it.
-        self.learned: Callable[[str], tuple[str, str] | None] = lambda satellite: None
+        self.learned: Callable[[str], InUse | None] = lambda satellite: None
         self.learned_part: Callable[[str], dict] | None = None
         self._recover()
         self._thread = threading.Thread(target=self._loop, name="jobs", daemon=True)
@@ -262,7 +271,8 @@ class JobManager:
         }
         version = about.version
         if trained := self.learned(image["satellite"]):
-            settings[TRAINED], version = trained
+            settings |= {TRAINED: trained.id, "cutoff": trained.cutoff}
+            version = trained.version
         db.execute(
             """INSERT INTO job (id, image_id, earlier_image_id, state, position, settings, cutoff,
                                 detector, detector_version, created_utc)
@@ -273,7 +283,7 @@ class JobManager:
                 image["id"],
                 earlier,
                 json.dumps(settings),
-                about.score_cutoff,
+                settings["cutoff"],
                 about.name,
                 version,
                 now(),

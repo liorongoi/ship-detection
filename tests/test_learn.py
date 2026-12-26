@@ -75,10 +75,18 @@ def test_only_reviewed_tiles_are_used_and_unknown_places_are_left_out(large_imag
 def test_the_comparison_counts_each_ship_once():
     score = Score()
     example = Example(ships=[(50, 50), (200, 200)], others=[(90, 90)], unknown=[(400, 400)])
-    found = [(52, 49), (48, 51), (90, 91), (410, 400), (300, 10)]
+    found = [(52, 49, 0.9), (48, 51, 0.8), (90, 91, 0.7), (410, 400, 0.6), (300, 10, 0.5)]
     compare(found, example, score)
     # The second detection of one ship is no false ship, and nobody knows about (410, 400).
-    assert score == Score(ships=2, found=1, false=2)
+    assert score == Score(ships=2, found=[0.9], false=[0.7, 0.5])
+    assert score.above(0.6) == {"found": 1, "false": 1}
+
+
+def test_the_new_cutoff_finds_as_many_ships_as_before():
+    score = Score(ships=5, found=[0.66, 0.99, 0.72, 0.41], false=[0.7, 0.5])
+    assert score.cutoff_for(3) == 0.65 and score.above(0.65) == {"found": 3, "false": 1}
+    assert score.cutoff_for(5) == 0.4  # it finds fewer, whatever the cut-off
+    assert score.cutoff_for(0) == 0.95 and Score().cutoff_for(3) == 0.95
 
 
 def test_a_training_changes_only_the_light_part(small_detector, large_image, tmp_path, monkeypatch):

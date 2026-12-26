@@ -21,7 +21,7 @@ from shipdet_contracts.api import OwnDetector, OwnTraining, OwnVersion, Satellit
 from shipdet_contracts.detector import DetectorDescription
 from shipdet_worker.descriptions import DESCRIPTIONS, describe
 
-from .jobs import JobManager, JobProblem, now
+from .jobs import InUse, JobManager, JobProblem, now
 from .processes import QUIET, WORKER
 from .store import Store, own
 
@@ -32,6 +32,7 @@ KEPT_APART, AT_LEAST, AT_MOST = 0.2, 0.1, 0.4
 DOUBTFUL_ABOVE = 0.3  # score; most detections below are waves, which nobody has to review
 FREE_BYTES = 18 * 10**9
 IN_USE = "in-use.json"
+NOT_SHOWN = ("detector", "sha256")
 
 REVIEWED = """
     SELECT i.id AS image, i.path, earlier.path AS earlier, d.lon, d.lat,
@@ -97,13 +98,13 @@ class Trainer:
         except (OSError, ValueError):
             return {}
 
-    def in_use(self, satellite: str) -> tuple[str, str] | None:
-        """The number and the name of the version for new jobs. None: the published one."""
+    def in_use(self, satellite: str) -> InUse | None:
+        """The version for new jobs. None: the published one."""
         about = describe(Satellite(satellite))
         chosen = self._chosen().get(about.name)
         for version in self._versions(about):
             if version["id"] == chosen:
-                return chosen, _name(about, version["number"])
+                return InUse(chosen, _name(about, version["number"]), version["cutoff"])
         return None
 
     def part(self, number: str) -> dict:
@@ -156,7 +157,7 @@ class Trainer:
                     missing=_missing(ships, images),
                     versions=[
                         OwnVersion(
-                            **{k: v for k, v in version.items() if k not in ("detector", "sha256")},
+                            **{k: v for k, v in version.items() if k not in NOT_SHOWN},
                             in_use=version["id"] == chosen.get(about.name),
                         )
                         for version in self._versions(about)
@@ -280,6 +281,7 @@ class Trainer:
             "number": number,
             "made_utc": now(),
             "sha256": result["sha256"],
+            "cutoff": result["cutoff"],
             "ships": result["learned_ships"],
             "others": result["learned_others"],
             "lost_images": result["lost_images"],

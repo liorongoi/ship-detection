@@ -2193,6 +2193,11 @@ export interface components {
              */
             lost_images: number;
             /**
+             * Cutoff
+             * @description Its own score cut-off, with which it finds as many ships
+             */
+            cutoff: number;
+            /**
              * Checked
              * @description Reviewed ships that were kept apart for the comparison
              */

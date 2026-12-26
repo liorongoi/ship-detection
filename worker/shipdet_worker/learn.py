@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
@@ -41,6 +42,7 @@ GROUP = 4  # tiles
 SPEED = 5e-5  # learning rate
 REACH = 15  # half the side of the boxes that the published detectors learned from, in pixels
 SAME_SHIP = 10  # pixels between a detection and the ship it stands for
+LOWEST_CUTOFF, HIGHEST_CUTOFF = 0.3, 0.95
 BLANK = 16  # pixels around something that nobody reviewed
 
 
@@ -55,11 +57,24 @@ class Example:
 
 @dataclass
 class Score:
-    """How a detector does on reviewed tiles, at its cut-off."""
+    """How a detector does on reviewed tiles. The lists hold the scores of its detections."""
 
     ships: int = 0
-    found: int = 0
-    false: int = 0
+    found: list[float] = field(default_factory=list)
+    false: list[float] = field(default_factory=list)
+
+    def above(self, cutoff: float) -> dict[str, int]:
+        return {
+            "found": sum(score > cutoff for score in self.found),
+            "false": sum(score > cutoff for score in self.false),
+        }
+
+    def cutoff_for(self, found: int) -> float:
+        """The highest cut-off with which it still finds so many ships."""
+        if not found or not self.found:
+            return HIGHEST_CUTOFF
+        weakest = sorted(self.found, reverse=True)[:found][-1]
+        return min(max(math.floor(weakest * 100 - 1e-6) / 100, LOWEST_CUTOFF), HIGHEST_CUTOFF)
 
 
 class Tiles:
@@ -160,31 +175,33 @@ def _near(x: float, y: float, places: list[tuple[float, float]], reach: float) -
     return best[1] if best[0] <= reach**2 else None
 
 
-def compare(found: list[tuple[float, float]], example: Example, score: Score) -> None:
-    """Counts the ships of one tile. `found` has the best detection first."""
+def compare(found: list[tuple[float, float, float]], example: Example, score: Score) -> None:
+    """Sorts the detections of one tile, given as place and score, with the best first."""
     left = list(example.ships)
     score.ships += len(left)
-    for x, y in found:
+    for x, y, sure in found:
         ship = _near(x, y, left, SAME_SHIP)
         if ship is not None:
             left.pop(ship)
-            score.found += 1
+            score.found.append(sure)
         elif _near(x, y, example.ships, SAME_SHIP) is None:
             if _near(x, y, example.unknown, 2 * BLANK) is None:
-                score.false += 1
+                score.false.append(sure)
 
 
 def check(detector: SkylightDetector, tiles: Tiles, say: Callable[[int], None]) -> Score:
-    score, cutoff = Score(), detector.description.score_cutoff
+    score = Score()
     for numbers in batched(range(len(tiles.examples)), GROUP):
         pixels = tiles[numbers]
         with torch.inference_mode():
             results = detector.net.ships(pixels.to(detector.device), _maps(detector, pixels))
         for number, result in zip(numbers, results, strict=True):
-            sure = result["scores"] > cutoff
-            boxes = result["boxes"][sure].cpu().tolist()
-            middles = [((x1 + x2) / 2, (y1 + y2) / 2) for x1, y1, x2, y2 in boxes]
-            compare(middles, tiles.examples[number], score)
+            boxes, scores = result["boxes"].cpu().tolist(), result["scores"].cpu().tolist()
+            found = [
+                ((x1 + x2) / 2, (y1 + y2) / 2, sure)
+                for (x1, y1, x2, y2), sure in zip(boxes, scores, strict=True)
+            ]
+            compare(found, tiles.examples[number], score)
         say(numbers[-1] + 1)
     return score
 
@@ -258,6 +275,10 @@ def run(folder: Path, say: Callable[[dict], None], choice: DeviceChoice) -> None
     before = check(detector, others, step("Checking the published detector"))
     learn(detector, tiles, lambda d, t: say({"stage": "Training", "done": d, "total": t}))
     after = check(detector, others, step("Checking the trained detector"))
+    # Training moves all scores, so the usual cut-off would mean something else. With this one the
+    # two find the same number of ships, and the false ones tell which is better.
+    usual = before.above(detector.description.score_cutoff)
+    cutoff = after.cutoff_for(usual["found"])
     learned = {k: v.cpu() for k, v in detector.net.state_dict().items() if k.startswith(LEARNED)}
     data = save(learned)
     (folder / WEIGHTS).write_bytes(data)
@@ -267,8 +288,9 @@ def run(folder: Path, say: Callable[[dict], None], choice: DeviceChoice) -> None
         "learned_others": sum(len(e.others) for e in tiles.examples),
         "lost_images": lost,
         "ships": before.ships,
-        "before": {"found": before.found, "false": before.false},
-        "after": {"found": after.found, "false": after.false},
+        "cutoff": cutoff,
+        "before": usual,
+        "after": after.above(cutoff),
     }
     write_whole(folder / RESULT, json.dumps(result))
 

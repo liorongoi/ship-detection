@@ -6,7 +6,7 @@ import uuid
 import pytest
 from shipdet_contracts.api import JobAction
 from shipdet_service import trainer as trainer_module
-from shipdet_service.jobs import JobProblem
+from shipdet_service.jobs import InUse, JobProblem
 
 from .test_queue import Bench, wait
 from .test_training import INSERT_IMAGE, INSERT_SHIP
@@ -68,11 +68,12 @@ def test_a_version_is_used_only_when_chosen_and_kept_for_its_jobs(bench, large_i
     [job] = bench.begin(image)
     assert bench.until(job, "done").detector == "skylight-s2 20250213+own1"
     assert bench.shapes()[0]["MODEL"] == "skylight-s2 20250213+own1"
+    assert bench.image().cutoff == 0.42
 
     # It stays in use after a restart, and the next one gets the next number.
     bench.service.close()
     bench.open()
-    assert bench.service.trainer.in_use("S2") == (first.id, "20250213+own1")
+    assert bench.service.trainer.in_use("S2") == (first.id, "20250213+own1", 0.42)
     assert [v.number for v in trained(bench)] == [1, 2]
     bench.service.trainer.use("S2", None)
     [job] = bench.begin(image)
@@ -139,6 +140,6 @@ def test_unreviewed_detections_are_marked_and_other_images_left_out(bench):
 
 def test_a_job_with_an_unknown_version_fails_without_loading_it(bench, large_image):
     [image] = bench.add(large_image)
-    bench.service.jobs.learned = lambda _: ("0" * 32, "20250213+own9")
+    bench.service.jobs.learned = lambda _: InUse("0" * 32, "20250213+own9", 0.8)
     [job] = bench.begin(image)
     assert "not there any more" in bench.until(job, "failed").error

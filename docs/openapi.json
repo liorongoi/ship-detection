@@ -7469,6 +7469,11 @@
             "title": "Lost Images",
             "description": "Reviewed images that could not be read"
           },
+          "cutoff": {
+            "type": "number",
+            "title": "Cutoff",
+            "description": "Its own score cut-off, with which it finds as many ships"
+          },
           "checked": {
             "type": "integer",
             "title": "Checked",
@@ -7496,6 +7501,7 @@
           "ships",
           "others",
           "lost_images",
+          "cutoff",
           "checked",
           "before",
           "after",

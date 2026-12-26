@@ -60,6 +60,7 @@ def learn(folder):
         "learned_others": 0,
         "lost_images": 0,
         "ships": sum(apart),
+        "cutoff": 0.42,
         "before": {"found": 1, "false": 9},
         "after": {"found": 2, "false": 3},
     }
