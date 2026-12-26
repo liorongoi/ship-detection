@@ -32,7 +32,8 @@ and the worker notices that its input closed, saves and ends.
 The Insights screen starts at `insights.py`, which picks the images and their kept ships and asks a
 worker how the images fit (`align.py`). `study.py` works out what they tell, with the methods in
 `patterns.py`, and does the main numbers a second time in `_checks`. A topic with a failed check is
-withheld everywhere. `report.py` writes the page and its layers.
+withheld everywhere. `report.py` writes the page and its layers, and
+`pdf.py` has Edge or Chrome turn the page into a PDF.
 
 The database counts changes that a shapefile does not have yet (`shapefile_due`), so none is lost.
 

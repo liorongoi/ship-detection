@@ -4670,6 +4670,89 @@
         }
       }
     },
+    "/api/insights/report/{name}/pdf": {
+      "post": {
+        "summary": "Save Report As Pdf",
+        "description": "Made by the Edge or Chrome of this computer, without a window and without internet.",
+        "operationId": "save_report_as_pdf_api_insights_report__name__pdf_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/background": {
       "get": {
         "summary": "Background",
@@ -5912,7 +5995,8 @@
               "new_backup",
               "area",
               "ais",
-              "new_log"
+              "new_log",
+              "new_pdf"
             ],
             "title": "Kind"
           }
@@ -7904,6 +7988,20 @@
         ],
         "title": "OwnVersion",
         "description": "A detector that learned from the operator's own reviewed ships (DET-9)."
+      },
+      "PdfRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "PdfRequest"
       },
       "Problem": {
         "properties": {

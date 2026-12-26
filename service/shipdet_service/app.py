@@ -54,6 +54,7 @@ from shipdet_contracts.api import (
     Orthophoto,
     OrthophotoRequest,
     OwnTraining,
+    PdfRequest,
     Problem,
     ProcessorLimit,
     Report,
@@ -714,6 +715,11 @@ def create_app(
     def open_report(name: str) -> None:
         """Opens a written report in the browser of this computer."""
         service.insights.open_report(name)
+
+    @app.post("/api/insights/report/{name}/pdf", status_code=204, responses=problems)
+    def save_report_as_pdf(name: str, request: PdfRequest) -> None:
+        """Made by the Edge or Chrome of this computer, without a window and without internet."""
+        service.insights.save_pdf(name, Path(request.path))
 
     # ---- the page itself ----
 

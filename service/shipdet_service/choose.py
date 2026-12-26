@@ -81,6 +81,15 @@ def main() -> None:
             initialfile=f"Navalytics log {date.today()}.zip",
         )
         chosen = [path] if path else []
+    elif sys.argv[1] == "new_pdf":
+        path = filedialog.asksaveasfilename(
+            parent=window,
+            title=say("Save the report as a PDF"),
+            filetypes=[(say("PDF file"), "*.pdf")],
+            defaultextension=".pdf",
+            initialfile=f"{say('Area report')} {date.today()}.pdf",
+        )
+        chosen = [path] if path else []
     else:
         folder = filedialog.askdirectory(
             parent=window,

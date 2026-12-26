@@ -75,7 +75,7 @@ figure{margin:1rem 0;break-inside:avoid}figcaption{color:#4c5b70;font-size:.88re
 .key{display:inline-block;width:9rem;height:.7rem;vertical-align:middle;margin:0 .4rem;border:1px solid #cfd7dc}
 [dir=rtl] .maybe::before{content:"אפשרי: "}[dir=rtl] .key{transform:scaleX(-1)}
 .warn{border:2px solid #a92a1c;border-radius:.4rem;padding:.6rem .9rem}
-@media print{body{margin:0;max-width:none;font-size:11pt}@page{margin:16mm}}
+@media print{body{margin:0;max-width:none;font-size:11pt}@page{size:A4;margin:16mm}}
 """
 
 
