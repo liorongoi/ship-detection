@@ -13,7 +13,15 @@ import pytest
 from fastapi.testclient import TestClient
 from shipdet_contracts.api import ChatQuestion, Image
 from shipdet_service.app import Service, create_app
-from shipdet_service.chat import MODEL, PROGRAM, WITHHELD, Assistant, Garbled, unknown_numbers
+from shipdet_service.chat import (
+    MODEL,
+    PROGRAM,
+    WITHHELD,
+    Assistant,
+    Garbled,
+    _heard,
+    unknown_numbers,
+)
 from shipdet_service.facts import COUNTED, Facts, NoSuchLookup, distance_km
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
@@ -391,6 +399,38 @@ def test_an_answer_without_a_lookup_is_not_shown(facts, tmp_path):
 def test_a_model_that_repeats_itself_is_heard_once(facts, tmp_path):
     loop = {"content": "There are 6.\n\n" * 5 + "There ar", "cut_off": True}
     assert ask(Scripted(facts, tmp_path, look("count_ships"), loop)).text == "There are 6."
+
+
+def pieces(*deltas, end="stop"):
+    said = [{"choices": [{"delta": one}]} for one in deltas]
+    said.append({"choices": [{"delta": {}, "finish_reason": end}]})
+    return [b"data: " + json.dumps(one).encode() + b"\n" for one in said] + [b"data: [DONE]\n"]
+
+
+def test_the_pieces_of_a_message_are_put_together():
+    call = {"index": 0, "id": "7", "function": {"name": "count_ships", "arguments": '{"a":'}}
+    more = {"index": 0, "function": {"arguments": "1}"}}
+    said = _heard(
+        pieces({"reasoning_content": "So"}, {"tool_calls": [call]}, {"tool_calls": [more]})
+    )
+    [found] = said["tool_calls"]
+    assert found["id"] == "7" and found["function"] == {
+        "name": "count_ships",
+        "arguments": '{"a":1}',
+    }
+    assert said["reasoning_content"] == "So" and not said["cut_off"]
+    assert _heard(pieces({"content": "6"}, end="length"))["cut_off"]
+    assert "error" in _heard(pieces({"content": "6"})[:1])
+    assert _heard([b'data: {"error":{"code":500}}\n']) == {"error": {"code": 500}}
+
+
+def test_a_message_in_circles_is_stopped():
+    circle = [
+        {"content": "There are 6 ships in all, in the images of the library."},
+        {"content": "\n\n"},
+    ]
+    said = _heard(pieces(*circle * 50))
+    assert said["cut_off"] and said["content"].count("There") == 2
 
 
 def test_one_question_at_a_time(facts, tmp_path):

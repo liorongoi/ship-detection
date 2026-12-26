@@ -27,7 +27,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -590,6 +590,7 @@ class Assistant:
             "messages": messages,
             "max_tokens": MOST_THOUGHTS + MOST_WORDS,
             "cache_prompt": True,
+            "stream": True,
             **self._model.request,
             **more,
         }
@@ -613,14 +614,15 @@ class Assistant:
             headers = {"content-type": "application/json", "authorization": f"Bearer {self._key}"}
             line.request("POST", "/v1/chat/completions", json.dumps(request).encode(), headers)
             answer = line.getresponse()
-            content = answer.read()
-            if answer.status != 200:
-                log.error("the language model refused: %s", content[:2000])
+            said = _heard(answer) if answer.status == 200 else {"error": answer.read()}
+            if stopped.is_set() or self._closing:
+                raise Stopped
+            if "error" in said:
+                log.error("the language model refused: %s", str(said["error"])[:2000])
                 raise Garbled(
                     "The assistant could not answer. Ask in other words, or start a new chat."
                 )
-            said = json.loads(content)["choices"][0]
-            return said["message"] | {"cut_off": said.get("finish_reason") == "length"}
+            return said
         except (OSError, http.client.HTTPException) as error:
             if stopped.is_set() or self._closing:
                 raise Stopped from error
@@ -630,6 +632,40 @@ class Assistant:
         finally:
             finished.set()
             line.close()
+
+
+def _heard(lines: Iterable[bytes]) -> dict:
+    """Puts the pieces of a message together, as long as it does not run in circles."""
+    said: dict[str, Any] = {"content": "", "reasoning_content": "", "tool_calls": []}
+    for line in lines:
+        if not line.startswith(b"data: {"):
+            if line.startswith(b"data: [DONE]"):
+                return said
+            continue
+        piece = json.loads(line[6:])
+        if "error" in piece:
+            return piece
+        if not piece.get("choices"):
+            continue
+        choice = piece["choices"][0]
+        new = choice.get("delta") or {}
+        said["reasoning_content"] += new.get("reasoning_content") or ""
+        for part in new.get("tool_calls") or []:
+            if part["index"] == len(said["tool_calls"]):
+                call = {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+                said["tool_calls"].append(call)
+            call = said["tool_calls"][part["index"]]
+            call["id"] += part.get("id") or ""
+            for key in ("name", "arguments"):
+                call["function"][key] += (part.get("function") or {}).get(key) or ""
+        if text := new.get("content"):
+            said["content"] += text
+            whole = [p for p in said["content"].split("\n\n")[:-1] if len(p) > 40]
+            if "\n" in text and len(whole) > len(set(whole)):
+                return said | {"cut_off": True}
+        if choice.get("finish_reason"):
+            said["cut_off"] = choice["finish_reason"] == "length"
+    return said if "cut_off" in said else {"error": "It broke off."}
 
 
 def _surroundings() -> dict[str, str]:
@@ -766,7 +802,7 @@ def _split_times(text: str) -> str:
 
 
 def _once(text: str, cut_off: bool) -> str:
-    """Some models end in a loop and write the same sentences until they are stopped."""
+    """The model sometimes ends in a loop and writes the same sentences again."""
     parts = text.split("\n\n")
     if cut_off and len(parts) > 1:
         parts.pop()  # half a sentence
