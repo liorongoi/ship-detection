@@ -77,10 +77,26 @@ def test_numbers_that_are_paths(restore, number):
 
 
 def test_endless_names_are_refused(restore):
-    image, long = (IMAGE, (A, SHAPE, DISK)), ("N" * 5000,)
-    for sql in ("UPDATE image SET name = ?", "UPDATE detection SET note = ?"):
+    rows = (IMAGE, (A, SHAPE, DISK)), (DRAWN, (SHIP, A))
+    logged = "INSERT INTO decision (detection_id, time_utc, {0}) VALUES ('x', 't', {1})"
+    for sql in (
+        "UPDATE image SET name = ?",
+        "UPDATE detection SET note = ?",
+        "UPDATE detection SET note = 'a' || char(0) || ?",
+        "UPDATE detection SET flags = ?",
+        "UPDATE detection SET filter_reason = ?",
+        logged.format("field", "?"),
+        logged.format("field, new_value", "'note', ?"),
+    ):
         with pytest.raises(JobProblem, match="not a backup"):
-            restore(image, (DRAWN, (SHIP, A)), (sql, long))
+            restore(*rows, (sql, ("N" * 5000,)))
+    # About as long as a file name and a note can be.
+    service = restore(
+        *rows,
+        ("UPDATE image SET name = ?", ("N" * 250,)),
+        ("UPDATE detection SET note = ?", ("ש" * 1000,)),
+    )
+    assert service.library.images()[0].name == "N" * 250
 
 
 @pytest.mark.parametrize(

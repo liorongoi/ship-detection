@@ -729,7 +729,8 @@ def _options(given: Any) -> list[str]:
 
 # Where the records hold words that anyone may have written, such as the maker of a backup.
 WORDS_IN = {"image", "name", "left_out", "to_review", "note_of_the_operator", "ship_type",
-            "sea_area", "warnings", "removed_by_filter", "why_it_failed", "missing"}  # fmt: skip
+            "sea_area", "warnings", "removed_by_filter", "why_it_failed", "missing",
+            "field"}  # fmt: skip
 NAMED_HERE = {"lanes", "places_where_ships_stand"}
 VALUES_IN = {"old_value", "new_value", "mmsi"}  # numbers, if nothing else is in them
 

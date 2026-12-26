@@ -1,4 +1,4 @@
-"""Opens a library with an installed copy, for update.ps1. `first` adds an image, `again` finds it."""
+"""Opens a library with an installed copy: `first` adds an image, `again` finds it (update.ps1)."""
 
 import json
 import subprocess
