@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from shipdet_contracts.api import ChatQuestion, Image
 from shipdet_service.app import Service, create_app
-from shipdet_service.chat import MODEL, PROGRAM, WITHHELD, Assistant, unknown_numbers
+from shipdet_service.chat import MODEL, PROGRAM, WITHHELD, Assistant, Garbled, unknown_numbers
 from shipdet_service.facts import COUNTED, Facts, NoSuchLookup, distance_km
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
@@ -362,6 +362,20 @@ def test_no_image_is_not_no_ship(facts):
         assert any("not known" in note for note in answer["notes"]), name
     none, _ = facts.look_up("count_ships", {"satellite": "L9"})
     assert none["ships"] == 0 and none["notes"] == []
+
+
+def test_a_garbled_lookup_is_tried_once_more(facts, tmp_path, monkeypatch):
+    assistant, heard = Assistant(tmp_path, tmp_path, facts), []
+
+    def request(messages, stopped, more):
+        heard.append(more.get("temperature"))
+        if len(heard) < 2:
+            raise Garbled("Half a lookup")
+        return {"content": "6"}
+
+    monkeypatch.setattr(assistant, "_request", request)
+    assert assistant._generate([], threading.Event()) == {"content": "6"}
+    assert heard == [None, 0.5]
 
 
 def test_one_question_at_a_time(facts, tmp_path):

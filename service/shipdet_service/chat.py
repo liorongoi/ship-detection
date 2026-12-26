@@ -212,6 +212,10 @@ class Stopped(Exception):
     """The operator does not wait for the answer any more."""
 
 
+class Garbled(JobProblem):
+    """The model wrote something that llama.cpp could not read, such as half a lookup."""
+
+
 class Assistant:
     def __init__(
         self,
@@ -552,6 +556,12 @@ class Assistant:
         return answer
 
     def _generate(self, messages: list[dict], stopped: threading.Event, **more: Any) -> dict:
+        try:
+            return self._request(messages, stopped, more)
+        except Garbled:  # one time in some hundred answers; with some chance in it, not twice
+            return self._request(messages, stopped, more | {"temperature": 0.5, "seed": 1})
+
+    def _request(self, messages: list[dict], stopped: threading.Event, more: dict) -> dict:
         request = {
             "messages": messages,
             "max_tokens": MOST_THOUGHTS + MOST_WORDS,
@@ -582,7 +592,7 @@ class Assistant:
             content = answer.read()
             if answer.status != 200:
                 log.error("the language model refused: %s", content[:2000])
-                raise JobProblem(
+                raise Garbled(
                     "The assistant could not answer. Ask in other words, or start a new chat."
                 )
             return json.loads(content)["choices"][0]["message"]
