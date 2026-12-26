@@ -4,6 +4,7 @@ import type { ChatTable } from './api';
 import { imageName } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
+import { t } from './language';
 
 const MOST_NAMES = 12; // under the columns of the chart
 type Cell = ChatTable['rows'][number][number];
@@ -19,22 +20,22 @@ export function Board({ tables, close }: { tables: ChatTable[]; close: () => voi
   const say = (cell: Cell) => (cell === null ? '–' : typeof cell === 'number' ? cell.toLocaleString('en') : images.get(cell) ?? cell);
   const columns = { gridTemplateColumns: `minmax(0, ${table.columns[0] === 'Image' ? 3.2 : 1.6}fr) ${table.columns.slice(1).map((name) => (name === 'Image' ? 'minmax(0, 3.2fr)' : 'minmax(0, 1fr)')).join(' ')}` };
   return (
-    <section className="board" aria-label="Numbers behind the answer" data-view={table.chart.length ? view : 'table'}>
+    <section className="board" aria-label={t`Numbers behind the answer`} data-view={table.chart.length ? view : 'table'}>
       <div className="row">
         <h2 className="cut" title={table.title}>{table.title}</h2>
         {table.note && <span className="soft">{table.note}</span>}
-        <button className="push" onClick={close}>Back to the map</button>
+        <button className="push" onClick={close}>{t`Back to the map`}</button>
       </div>
-      {tables.length > 1 && <div className="row wrap" role="group" aria-label="Tables of this answer">{tables.map((t, i) => <button key={i} aria-pressed={t === table} onClick={() => setAt(i)}>{t.title}</button>)}</div>}
+      {tables.length > 1 && <div className="row wrap" role="group" aria-label={t`Tables of this answer`}>{tables.map((t, i) => <button key={i} aria-pressed={t === table} onClick={() => setAt(i)}>{t.title}</button>)}</div>}
       {table.chart.length > 0 && (
-        <div className="row which" role="group" aria-label="View">
-          {(['chart', 'table'] as const).map((v) => <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>{v === 'chart' ? 'Chart' : 'Table'}</button>)}
+        <div className="row which" role="group" aria-label={t`View`}>
+          {(['chart', 'table'] as const).map((v) => <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>{v === 'chart' ? t`Chart` : t`Table`}</button>)}
         </div>
       )}
       {table.chart.length > 0 && <Columns table={table} say={say} />}
       <div className="numbers" role="table" aria-label={table.title}>
         <div className="line head" role="row" style={columns}>{table.columns.map((name) => <span key={name} role="columnheader">{name}</span>)}</div>
-        <Pages key={`${at} ${table.title}`} items={table.rows} height={2} empty="Nothing was found.">
+        <Pages key={`${at} ${table.title}`} items={table.rows} height={2} empty={t`Nothing was found.`}>
           {(row, i) => <div className="line" role="row" key={i} style={columns}>{row.map((cell, n) => <span key={n} role={n ? 'cell' : 'rowheader'} className="cut" title={say(cell)}>{say(cell)}</span>)}</div>}
         </Pages>
       </div>
@@ -52,7 +53,7 @@ function Columns({ table, say }: { table: ChatTable; say: (cell: Cell) => string
   return (
     <figure className="piles">
       <figcaption className="row soft">{names.map((name, i) => <span key={name} className="row"><i className={i ? 'dot' : 'dot radar'} />{name}</span>)}</figcaption>
-      <div role="img" aria-label={`${table.title}: ${table.rows.map((row) => `${say(row[0]!)} ${table.chart.map((c) => say(row[c]!)).join(' and ')}`).join(', ')}`}>
+      <div role="img" aria-label={`${table.title}: ${table.rows.map((row) => `${say(row[0]!)} ${table.chart.map((c) => say(row[c]!)).join(t` and `)}`).join(', ')}`}>
         {table.rows.map((row, i) => (
           <div key={i} title={`${say(row[0]!)}: ${table.chart.map((c, n) => `${names[n]} ${say(row[c]!)}`).join(', ')}`}>
             <b>{each > 1 ? '' : table.chart.every((c) => row[c] === null) ? '–' : say(Math.round(sum(row) * 10) / 10)}</b>

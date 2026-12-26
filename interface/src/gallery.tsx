@@ -6,15 +6,16 @@ import { Closer } from './closer';
 import { useCtrl } from './dialog';
 import { imageName } from './jobs';
 import { useApp, useKept, type Ships } from './state';
-import { AIS, FLAG, many, percent, REVIEW, SATELLITE } from './text';
+import { AIS, FLAG, metres, percent, REVIEW, SATELLITE } from './text';
+import { many, rtl, t, word } from './language';
 
 type Feature = Ships['features'][number];
 type Show = 'waiting' | 'kept' | 'declined' | 'removed' | 'all';
 type Sort = 'doubtful' | 'sure' | 'long' | 'short' | 'image';
 
-const SHOW: Record<Show, string> = { waiting: 'To review', kept: 'Accepted', declined: 'Declined', removed: 'Removed by a filter', all: 'All' };
-const SORT: Record<Sort, string> = { doubtful: 'Doubtful first', sure: 'Certain first', long: 'Longest first', short: 'Shortest first', image: 'By image' };
-const KEYS: [string, string][] = [['← → ↑ ↓', 'move'], ['PgUp PgDn', 'page'], ['A', 'accept'], ['D', 'decline'], ['U', 'undo'], ['S', 'moving or standing'], ['Space', 'tick'], ['Ctrl+A', 'tick all'], ['Enter', 'look closer'], ['M', 'map and back'], ['Ctrl', 'boxes']];
+const SHOW: Record<Show, string> = { waiting: t`To review`, kept: t`Accepted`, declined: t`Declined`, removed: t`Removed by a filter`, all: t`All` };
+const SORT: Record<Sort, string> = { doubtful: t`Doubtful first`, sure: t`Certain first`, long: t`Longest first`, short: t`Shortest first`, image: t`By image` };
+const KEYS: [string, string][] = [['← → ↑ ↓', t`move`], ['PgUp PgDn', t`page`], ['A', t`accept`], ['D', t`decline`], ['U', t`undo`], ['S', t`moving or standing`], ['Space', t`tick`], ['Ctrl+A', t`tick all`], ['Enter', t`look closer`], ['M', t`map and back`], ['Ctrl', t`boxes`]];
 
 const state = ({ properties: p }: Feature): Show =>
   p!.review === 'declined' ? 'declined' : p!.review !== 'unreviewed' ? 'kept' : p!.removed ? 'removed' : 'waiting';
@@ -133,7 +134,7 @@ export function Gallery({ dark }: { dark: boolean }) {
   };
 
   useKeys({
-    ArrowRight: () => choose(at + 1), ArrowLeft: () => choose(at - 1),
+    [rtl ? 'ArrowLeft' : 'ArrowRight']: () => choose(at + 1), [rtl ? 'ArrowRight' : 'ArrowLeft']: () => choose(at - 1),
     ArrowDown: () => choose(at + fit.columns), ArrowUp: () => choose(at - fit.columns),
     PageDown: () => choose((page + 1) * size), PageUp: () => choose((page - 1) * size),
     a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, s: () => void correct(),
@@ -151,62 +152,62 @@ export function Gallery({ dark }: { dark: boolean }) {
   return (
     <div className="gallery">
       <div className="row wrap">
-        <h2>Review</h2>
-        <select aria-label="Show" value={view.show} onChange={(e) => change({ show: e.target.value as Show })}>
+        <h2>{t`Review`}</h2>
+        <select aria-label={t`Show`} value={view.show} onChange={(e) => change({ show: e.target.value as Show })}>
           {Object.entries(SHOW).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <select className="short" aria-label="Images" value={view.where} onChange={(e) => change({ where: e.target.value })}>
-          <option value="">All images</option>
-          {[...new Set(app.images.map((i) => i.satellite))].map((s) => <option key={s} value={s}>Only {SATELLITE[s]}</option>)}
+        <select className="short" aria-label={t`Images`} value={view.where} onChange={(e) => change({ where: e.target.value })}>
+          <option value="">{t`All images`}</option>
+          {[...new Set(app.images.map((i) => i.satellite))].map((s) => <option key={s} value={s}>{t`Only ${SATELLITE[s]!}`}</option>)}
           {app.images.filter((i) => i.ships || i.removed).map((i) => <option key={i.id} value={i.id}>{imageName(i)}</option>)}
         </select>
-        <select className="short" aria-label="Notes" value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
-          <option value="">Any note</option>
-          <option value="moving">moving</option>
-          <option value="standing">standing</option>
+        <select className="short" aria-label={t`Notes`} value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
+          <option value="">{t`Any note`}</option>
+          <option value="moving">{t`moving`}</option>
+          <option value="standing">{t`standing`}</option>
           {flags.map((f) => <option key={f} value={f}>{FLAG[f] ?? f}</option>)}
-          {app.aisLayers.length > 0 && Object.entries(AIS).map(([id, name]) => <option key={id} value={`ais ${id}`}>AIS: {name}</option>)}
+          {app.aisLayers.length > 0 && Object.entries(AIS).map(([id, name]) => <option key={id} value={`ais ${id}`}>{t`AIS: ${name}`}</option>)}
         </select>
-        <select aria-label="Order" value={view.sort} onChange={(e) => change({ sort: e.target.value as Sort })}>
+        <select aria-label={t`Order`} value={view.sort} onChange={(e) => change({ sort: e.target.value as Sort })}>
           {Object.entries(SORT).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <select aria-label="Size of the pictures" value={pictures} onChange={(e) => setPictures(e.target.value as Pictures)}>
-          <option value="small">Small pictures</option><option value="medium">Medium pictures</option><option value="large">Large pictures</option>
+        <select aria-label={t`Size of the pictures`} value={pictures} onChange={(e) => setPictures(e.target.value as Pictures)}>
+          <option value="small">{t`Small pictures`}</option><option value="medium">{t`Medium pictures`}</option><option value="large">{t`Large pictures`}</option>
         </select>
         <span className="soft">{many(items.length, 'ship')}</span>
       </div>
       <div className="crops" ref={host} style={{ gridTemplateColumns: `repeat(${fit.columns}, minmax(0, 1fr))` }}>
-        {!items.length && <p className="soft">{view.show === 'waiting' ? 'Nothing left to review.' : 'No ships match.'}</p>}
+        {!items.length && <p className="soft">{view.show === 'waiting' ? t`Nothing left to review.` : t`No ships match.`}</p>}
         {items.slice(page * size, (page + 1) * size).map((f) => {
           const p = f.properties!;
           const image = images.get(p.image);
-          const now = p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']];
+          const now = p.removed && p.review === 'unreviewed' ? t`removed` : REVIEW[p.review as Ship['review']];
           const name = image && imageName(image);
           return (
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
-              <button aria-label="Choose this ship" title="Look closer" onClick={() => { app.setShip(p.id); setLooking(true); }}>
+              <button aria-label={t`Choose this ship`} title={t`Look closer`} onClick={() => { app.setShip(p.id); setLooking(true); }}>
                 <Crop id={p.id} at={f.geometry.coordinates} />
                 {p.motion === 'moving' && <Sails heading={p.heading} />}
                 {boxes && <Boxes ship={f} all={app.ships.features} />}
               </button>
-              <input type="checkbox" aria-label="Tick this ship" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
-              <div className="row" title={`${name ?? ''}, ${now}`}><b>{p.score === null ? 'drawn' : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? `${Math.round(p.length)} m` : ''}</span>{pictures === 'large' && <span className="push cut">{now}</span>}</div>
+              <input type="checkbox" aria-label={t`Tick this ship`} checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
+              <div className="row" title={`${name ?? ''}, ${now}`}><b>{p.score === null ? t`drawn` : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? metres(p.length) : ''}</span>{pictures === 'large' && <span className="push cut">{now}</span>}</div>
               {lines > 1 && <span className="soft cut" title={image?.name}>{pictures === 'large' || view.show === 'waiting' ? name : now}</span>}
             </div>
           );
         })}
       </div>
       <div className="row wrap">
-        <button className="main" disabled={!here} onClick={() => decide('accepted')}>Accept{ticked.size ? ` ${ticked.size}` : ''}</button>
-        <button disabled={!here} onClick={() => decide('declined')}>Decline{ticked.size ? ` ${ticked.size}` : ''}</button>
-        <button disabled={!here} title="Corrects the motion, and accepts the ship" onClick={() => void correct()}>Mark as {other}{ticked.size ? ` (${ticked.size})` : ''}</button>
-        <button disabled={!app.canUndo} onClick={app.undo}>Undo</button>
-        <button disabled={!here} onClick={() => map(here!.properties!.id)}>Show on the map</button>
+        <button className="main" disabled={!here} onClick={() => decide('accepted')}>{t`Accept`}{ticked.size ? ` ${ticked.size}` : ''}</button>
+        <button disabled={!here} onClick={() => decide('declined')}>{t`Decline`}{ticked.size ? ` ${ticked.size}` : ''}</button>
+        <button disabled={!here} title={t`Corrects the motion, and accepts the ship`} onClick={() => void correct()}>{t`Mark as ${word(other)}`}{ticked.size ? ` (${ticked.size})` : ''}</button>
+        <button disabled={!app.canUndo} onClick={app.undo}>{t`Undo`}</button>
+        <button disabled={!here} onClick={() => map(here!.properties!.id)}>{t`Show on the map`}</button>
         <span className="push" />
         {pages > 1 && <div className="pages">
-          <button disabled={page === 0} onClick={() => choose((page - 1) * size)}>‹ Back</button>
-          <span>Page {page + 1} of {pages}</span>
-          <button disabled={page === pages - 1} onClick={() => choose((page + 1) * size)}>Next ›</button>
+          <button disabled={page === 0} onClick={() => choose((page - 1) * size)}>{t`‹ Back`}</button>
+          <span>{t`Page ${page + 1} of ${pages}`}</span>
+          <button disabled={page === pages - 1} onClick={() => choose((page + 1) * size)}>{t`Next ›`}</button>
         </div>}
         <span className="soft wide">{KEYS.map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
       </div>
@@ -219,7 +220,7 @@ export function Gallery({ dark }: { dark: boolean }) {
 /** The mark of a ship that moves. It points where the ship sails, if that is known. */
 function Sails({ heading }: { heading: number | null }) {
   return (
-    <svg className="sails" viewBox="-12 -12 24 24" role="img" aria-label={heading === null ? 'Moving' : `Moving, heading ${Math.round(heading)}°`}>
+    <svg className="sails" viewBox="-12 -12 24 24" role="img" aria-label={heading === null ? t`Moving` : t`Moving, heading ${Math.round(heading)}°`}>
       {heading === null ? <circle r="6" /> : <path d="M0 -10L6 7L0 3L-6 7Z" transform={`rotate(${heading})`} />}
     </svg>
   );
@@ -261,7 +262,7 @@ function Crop({ id, at }: { id: string; at: number[] }) {
       if (made) URL.revokeObjectURL(made);
     };
   }, [id, where]);
-  if (address === null) return <span className="soft">Its picture is being made</span>;
+  if (address === null) return <span className="soft">{t`Its picture is being made`}</span>;
   return address ? <img alt="" draggable={false} src={address} onError={() => setAddress(null)} /> : null;
 }
 
@@ -274,7 +275,7 @@ export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
       const at = event.target as HTMLElement;
       const ctrl = event.ctrlKey && !event.shiftKey;
       // A list that was just used keeps the focus. It needs single keys, but none with Ctrl, and the pages are turned more often than its choices.
-      const typing = at.matches(`${ctrl || event.key.startsWith('Page') ? '' : 'select, '}textarea, input:not([type=checkbox])`) || document.querySelector('dialog[open]:not(.look)');
+      const typing = at.matches(`${ctrl || event.key.startsWith(t`Page`) ? '' : 'select, '}textarea, input:not([type=checkbox])`) || document.querySelector('dialog[open]:not(.look)');
       if (typing || (event.ctrlKey && !ctrl) || event.altKey || event.metaKey) return;
       if (event.key === 'Enter' && at.matches('button:not([aria-current=page])')) return; // it presses the button
       // Space on a button that was just used would press it again.

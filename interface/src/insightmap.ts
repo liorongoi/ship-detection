@@ -2,6 +2,7 @@
 import type * as maplibregl from 'maplibre-gl';
 import type { Insights } from './api';
 import { Chart, COLOURS } from './chart';
+import { rtl } from './language';
 
 export type Surface = 'all' | 'moving' | 'standing' | 'occupied' | 'seen';
 export interface Shown { lanes: boolean; places: boolean; ships: boolean; gaps: boolean }
@@ -14,6 +15,8 @@ export const RAMP = {
   dark: [[118, 34, 92], [170, 48, 92], [224, 78, 78], [255, 122, 60], [255, 178, 56], [255, 243, 200]],
 } as const;
 const FONT = ['Noto Sans Medium'];
+/** The letters of the map have no Hebrew, so there "Lane A" is only A. */
+const NAME = rtl ? ['slice', ['get', 'name'], ['+', ['index-of', ' ', ['get', 'name']], 1]] : ['get', 'name'];
 const HALO = { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 2 };
 const nothing = () => undefined;
 
@@ -38,8 +41,8 @@ export class InsightMap extends Chart {
       add({ id: 'in-lane-line', type: 'line', filter: ['all', of('lane-line'), ['==', ['get', 'strength'], 'clear']], paint: { 'line-color': '#0b6463', 'line-width': 3.5 } } as never);
       add({ id: 'in-lane-maybe', type: 'line', filter: ['all', of('lane-line'), ['!=', ['get', 'strength'], 'clear']], paint: { 'line-color': '#0b6463', 'line-width': 3.5, 'line-dasharray': [2, 1.5] } } as never);
       add({ id: 'in-lane-way', type: 'symbol', filter: of('lane-line'), layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'insight-ship', 'icon-rotate': 90, 'icon-allow-overlap': true } } as never);
-      add({ id: 'in-lane-name', type: 'symbol', filter: of('lane-line'), layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 14, 'text-offset': [0, -1.2], 'text-allow-overlap': true }, paint: HALO } as never);
-      add({ id: 'in-place-name', type: 'symbol', filter: of('place'), layout: { 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true }, paint: HALO } as never);
+      add({ id: 'in-lane-name', type: 'symbol', filter: of('lane-line'), layout: { 'symbol-placement': 'line-center', 'text-field': NAME, 'text-font': FONT, 'text-size': 14, 'text-offset': [0, -1.2], 'text-allow-overlap': true }, paint: HALO } as never);
+      add({ id: 'in-place-name', type: 'symbol', filter: of('place'), layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true }, paint: HALO } as never);
       add({ id: 'in-gap-name', type: 'symbol', filter: of('gap'), minzoom: 9, layout: { 'symbol-placement': 'line-center', 'text-field': ['concat', ['to-string', ['/', ['round', ['/', ['get', 'metres'], 100]], 10]], ' km'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, -0.8] }, paint: HALO } as never);
     });
   }

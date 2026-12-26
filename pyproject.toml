@@ -62,3 +62,5 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 # Whole sentences for the operator.
 "service/shipdet_service/study.py" = ["E501"]
 "service/shipdet_service/report.py" = ["E501"]
+"service/shipdet_service/hebrew.py" = ["E501", "RUF001"]
+"tests/test_language.py" = ["S", "E501", "RUF001"]

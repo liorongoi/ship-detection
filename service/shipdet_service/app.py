@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
     AisCandidate,
@@ -44,6 +44,7 @@ from shipdet_contracts.api import (
     JobAction,
     JobPlace,
     JobRequest,
+    LanguageChoice,
     Levels,
     LoadedArea,
     NewShip,
@@ -68,9 +69,9 @@ from shipdet_contracts.api import (
 )
 from shipdet_worker.descriptions import DESCRIPTIONS
 
-from . import areas, backup, online_maps, search, tiles, training
+from . import areas, backup, language, online_maps, search, tiles, training
 from .ais import Ais
-from .chat import Assistant, Stopped
+from .chat import WITHHELD, Assistant, Stopped
 from .checkup import Checkup
 from .choose import choose
 from .downloads import Downloads
@@ -111,6 +112,7 @@ class Service:
     ) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         self.folder, self.models, self.area = folder, models, area
+        self.language = language.Choice(folder)
         self.change = 0
         self.library_change = 0
         self._seen: tuple = ()
@@ -188,7 +190,7 @@ class Service:
         self.shapefiles.close()
 
     def now(self) -> Now:
-        jobs = self.jobs.jobs()
+        jobs, told = self.jobs.jobs(), self.language.told
         locked = sorted(self.shapefiles.locked.values())
         # A job that begins or ends also changes its image and ships.
         seen = (tuple((job.id, job.state) for job in jobs), tuple(locked))
@@ -196,10 +198,16 @@ class Service:
             self._seen = seen
             self.library_change += 1
         return Now(
-            jobs=jobs,
+            jobs=[
+                job.model_copy(update={"error": told(job.error)}) if job.error else job
+                for job in jobs
+            ],
             library=self.library_change,
             making_pictures=self.library.pictures_left,
-            downloads=self.downloads.all(),
+            downloads=[
+                one.model_copy(update={"error": told(one.error)}) if one.error else one
+                for one in self.downloads.all()
+            ],
             training=self.trainer.progress,
             locked_shapefiles=locked,
         )
@@ -243,19 +251,26 @@ def create_app(
     app = FastAPI(title="Ship detection", version="1", docs_url=None, redoc_url=None, lifespan=life)
     problems: dict[int | str, dict] = {n: {"model": Problem} for n in (403, 404, 409, 500)}
     library, jobs, ships = service.library, service.jobs, service.ships
+    told = service.language.told
 
     @app.exception_handler(Exception)
     async def failed(request: Request, error: Exception) -> JSONResponse:
         log.error("%s %s", request.method, request.url.path, exc_info=error)
         problem = Problem(
-            message="Something went wrong. Try again, and send the log if it happens twice.",
+            message=told("Something went wrong. Try again, and send the log if it happens twice."),
             details=type(error).__name__,
         )
         return JSONResponse(problem.model_dump(), status_code=500)
 
     @app.exception_handler(JobProblem)
     async def refused(_: Request, error: JobProblem) -> JSONResponse:
-        return JSONResponse(Problem(message=str(error)).model_dump(), status_code=409)
+        return JSONResponse(Problem(message=told(str(error))).model_dump(), status_code=409)
+
+    def in_words(results: list[ImportResult]) -> list[ImportResult]:
+        return [
+            one.model_copy(update={"problem": told(one.problem)}) if one.problem else one
+            for one in results
+        ]
 
     @app.get("/api/status", responses=problems)
     def status() -> Status:
@@ -265,9 +280,10 @@ def create_app(
             can_go_online=not service.internet.locked,
             free_disk_gb=round(shutil.disk_usage(service.folder).free / 1e9, 1),
             folder=str(service.folder),
+            language=service.language.now,
             extra_shapefiles=service.shapefiles.extra,
             self_test=service.checkup.state,
-            graphics_card=service.checkup.card,
+            graphics_card=told(service.checkup.card),
             processor=service.jobs.processor,
             packages=service.coverage(),
             chat=service.chat.state,
@@ -326,7 +342,16 @@ def create_app(
     @app.get("/api/detectors", responses=problems)
     def own_training() -> OwnTraining:
         """What the detectors can learn from, and the versions that they learned (DET-9)."""
-        return service.trainer.state()
+        found = service.trainer.state()
+        return found.model_copy(
+            update={
+                "problem": found.problem and told(found.problem),
+                "detectors": [
+                    one.model_copy(update={"missing": one.missing and told(one.missing)})
+                    for one in found.detectors
+                ],
+            }
+        )
 
     @app.post("/api/detectors/training", status_code=204, responses=problems)
     def train(request: TrainRequest) -> None:
@@ -356,6 +381,12 @@ def create_app(
     def switch_extra_shapefiles(change: Switch) -> None:
         """Files with the outlines and the wakes, beside each shapefile (OUT-8)."""
         service.shapefiles.switch_extra(change.on)
+        service.library_changed()
+
+    @app.put("/api/language", status_code=204, responses=problems)
+    def choose_language(choice: LanguageChoice) -> None:
+        """Of the page, its messages and the report. The page has to be loaded again (UI-10)."""
+        service.language.set(choice.language)
         service.library_changed()
 
     @app.put("/api/processor", status_code=204, responses=problems)
@@ -454,7 +485,9 @@ def create_app(
 
     @app.post("/api/images", responses=problems)
     def add_images(request: ImportRequest) -> list[ImportResult]:
-        return library.add([Path(path) for path in request.paths], request.copy_to_library)
+        return in_words(
+            library.add([Path(path) for path in request.paths], request.copy_to_library)
+        )
 
     @app.delete("/api/images/{image_id}", status_code=204, responses=problems)
     def remove_image(image_id: str) -> None:
@@ -463,7 +496,7 @@ def create_app(
     @app.post("/api/choose", responses=problems)
     def choose_paths(choice: Choice) -> list[str]:
         """Opens the Windows window for choosing files or a folder, and waits for the answer."""
-        return choose(choice.kind)
+        return choose(choice.kind, service.language.now)
 
     @app.post("/api/drops", responses=problems)
     def begin_drop() -> str:
@@ -483,7 +516,7 @@ def create_app(
 
     @app.post("/api/drops/{batch}", responses=problems)
     def end_drop(batch: str) -> list[ImportResult]:
-        return library.add_dropped(batch)
+        return in_words(library.add_dropped(batch))
 
     @app.get(
         "/api/images/{image_id}/tiles/{view}/{z}/{x}/{y}",
@@ -625,14 +658,15 @@ def create_app(
                 answer = service.chat.ask(
                     question, name, lambda step: tell(ChatStep(step=step)), stopped
                 )
+                answer = language.answer(answer, service.language.now, WITHHELD)
                 tell(ChatStep(step="done", answer=answer))
             except JobProblem as error:
-                tell(ChatStep(step="failed", problem=str(error)))
+                tell(ChatStep(step="failed", problem=told(str(error))))
             except Stopped:
                 tell(ChatStep(step="failed", problem="Stopped."))
             except Exception:
                 log.exception("a question could not be answered")
-                tell(ChatStep(step="failed", problem="This did not work. Ask again."))
+                tell(ChatStep(step="failed", problem=told("This did not work. Ask again.")))
 
         async def stream() -> AsyncIterator[str]:
             threading.Thread(target=work, name="question", daemon=True).start()
@@ -659,11 +693,12 @@ def create_app(
     @app.post("/api/insights", responses=problems)
     def make_insights(request: InsightsRequest) -> Insights:
         """What the reviewed ships tell about an area. The first time it compares the images."""
-        return service.insights.make(request.image_ids, request.area)
+        found = service.insights.make(request.image_ids, request.area)
+        return language.insights(found, service.language.now)
 
     @app.post("/api/insights/report", responses=problems)
     def write_report(request: InsightsRequest) -> Report:
-        return service.insights.report(request.image_ids, request.area)
+        return service.insights.report(request.image_ids, request.area, service.language.now)
 
     @app.post("/api/insights/report/{name}", status_code=204, responses=problems)
     def open_report(name: str) -> None:
@@ -697,7 +732,16 @@ def create_app(
         return _picture(service.orthophotos.picture(number), z, x, y)
 
     if interface and interface.is_dir():
+
+        @app.get("/", include_in_schema=False)
+        def start_page() -> HTMLResponse:
+            """The page learns its language here, before it draws anything."""
+            text = (interface / "index.html").read_text("utf-8")
+            if service.language.now == "he":
+                text = text.replace('<html lang="en">', '<html lang="he" dir="rtl">', 1)
+            return HTMLResponse(text, headers={"cache-control": "no-store"})
+
         app.mount("/", StaticFiles(directory=interface, html=True), name="interface")
 
-    app.add_middleware(LocalOnly, secret=secret, port=port)
+    app.add_middleware(LocalOnly, secret=secret, port=port, told=told)
     return app

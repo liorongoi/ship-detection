@@ -14,6 +14,7 @@ and puts it in a header.
 from __future__ import annotations
 
 import secrets
+from collections.abc import Callable
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
@@ -39,9 +40,12 @@ def same_secret(given: str, right: str) -> bool:
 class LocalOnly:
     """Refuses every /api request that does not come from our own page."""
 
-    def __init__(self, app: ASGIApp, secret: str, port: int) -> None:
+    def __init__(
+        self, app: ASGIApp, secret: str, port: int, told: Callable[[str], str] = str
+    ) -> None:
         self.app = app
         self.secret = secret
+        self.told = told  # in the language of the operator
         self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         self.origins = {f"http://{host}" for host in self.hosts}
 
@@ -73,7 +77,9 @@ class LocalOnly:
         elif scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
         else:
-            await JSONResponse({"message": refusal}, status_code=403)(scope, receive, send)
+            await JSONResponse({"message": self.told(refusal)}, status_code=403)(
+                scope, receive, send
+            )
 
 
 # The page may load only its own files. MapLibre draws in a worker made from a blob.

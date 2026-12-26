@@ -67,6 +67,7 @@ class Coverage(Record):
     models: list[Satellite] = Field(description="Satellites whose detector is installed")
 
 
+Language = Literal["en", "he"]
 ProcessorShare = Literal["all", "half", "quarter"]
 
 
@@ -82,6 +83,7 @@ class Status(Record):
     folder: str
     processor: ProcessorShare
     graphics_card: str = Field(description="What the self-test found, or empty before it ran")
+    language: Language = Field(description="Of the page, its messages and the report (UI-10)")
     extra_shapefiles: bool = Field(description="Whether outlines and wakes get files too")
     self_test: Literal["none", "running", "passed", "failed"]
     packages: Coverage
@@ -369,6 +371,10 @@ class VersionChoice(Record):
 
 class ProcessorLimit(Record):
     share: ProcessorShare
+
+
+class LanguageChoice(Record):
+    language: Language
 
 
 class Now(Record):

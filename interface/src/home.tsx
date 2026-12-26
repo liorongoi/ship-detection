@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { Bar, imageName, JobButtons, note } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
-import { APP, many, STATE } from './text';
+import { APP, STATE } from './text';
+import { many, t } from './language';
 
 export function Home() {
   const app = useApp();
@@ -18,20 +19,20 @@ export function Home() {
 
   const found = app.images.filter((image) => image.state === 'needs_review' || image.state === 'reviewed').length;
   const steps = [
-    { name: 'Load', about: 'Add images: choose files or drop them in the window', go: app.add },
-    { name: 'Find', about: fresh ? `Find ships in ${many(fresh, 'new image')}` : 'No new images', go: () => app.go('map'), off: !app.images.length },
-    { name: 'Analyze', about: left ? `Review ${many(left, 'ship')} in ${many(app.images.filter((i) => i.to_review).length, 'image')}` : 'Nothing to review', go: () => app.go('gallery'), off: !left },
-    { name: 'Insight', about: 'Traffic, lanes and routines, and answers to your questions', go: () => app.go('insights'), off: !found },
-    { name: 'Report', about: 'Write it from the insights', go: () => app.go('insights'), off: !found },
+    { name: t`Load`, about: t`Add images: choose files or drop them in the window`, go: app.add },
+    { name: t`Find`, about: fresh ? t`Find ships in ${many(fresh, 'new image')}` : t`No new images`, go: () => app.go('map'), off: !app.images.length },
+    { name: t`Analyze`, about: left ? t`Review ${many(left, 'ship')} in ${many(app.images.filter((i) => i.to_review).length, 'image')}` : t`Nothing to review`, go: () => app.go('gallery'), off: !left },
+    { name: t`Insight`, about: t`Traffic, lanes and routines, and answers to your questions`, go: () => app.go('insights'), off: !found },
+    { name: t`Report`, about: t`Write it from the insights`, go: () => app.go('insights'), off: !found },
   ];
   /** Where the work goes on: what was found comes before what is new. */
-  const due = left ? 'Analyze' : fresh ? 'Find' : found ? 'Insight' : 'Load';
+  const due = left ? t`Analyze` : fresh ? t`Find` : found ? t`Insight` : t`Load`;
 
   return (
     <div className="home">
-      <div className="brand"><img src="/logo.png" alt="" /><div>{APP}{app.status && <small>Version {app.status.version}</small>}</div></div>
+      <div className="brand"><img src="/logo.png" alt="" /><div>{APP}{app.status && <small>{t`Version ${app.status.version}`}</small>}</div></div>
       <header>
-        <h1>The VISINT working cycle</h1>
+        <h1>{t`The VISINT working cycle`}</h1>
         <div className="round">
           <ol className="cycle">
             {steps.map((step) => (
@@ -40,12 +41,12 @@ export function Home() {
               </li>
             ))}
           </ol>
-          <p className="again">and again with the next images</p>
+          <p className="again">{t`and again with the next images`}</p>
         </div>
       </header>
       <section className="work">
-        <h2>Recent work</h2>
-        <Pages items={work} height={3.7} empty="No work yet. Add an image to begin.">
+        <h2>{t`Recent work`}</h2>
+        <Pages items={work} height={3.7} empty={t`No work yet. Add an image to begin.`}>
           {(image) => {
             const job = app.jobOf(image.id);
             return (

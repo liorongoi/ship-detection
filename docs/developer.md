@@ -73,6 +73,10 @@ A new version of a published detector starts without trained versions, because t
   bands in `scenes.py`, and describe its detector in `descriptions.py` and `detectors.py`.
 - **A new insight:** add it to `study.py` with what it is based on, add a second way to work it out to
   `_checks`, and add a made-up sea with a known answer to `tests/test_insights.py`.
+- **A text on the screen:** write it as t`${count} added` and put its Hebrew in `interface/src/he.ts`
+  under `'{0} added'`. A message of the service is one whole sentence, with its Hebrew in
+  `service/shipdet_service/hebrew.py`. The tests stop at a text without Hebrew. Change the guide in
+  `interface/public/guide/he` too. The files that the app writes for other programs stay English.
 - **A newer library:** the command is in `installer/build.ps1`. Every build stops if a library has
   a known weakness.
 
@@ -80,6 +84,8 @@ A new version of a published detector starts without trained versions, because t
 
 - Only `internet.py` may contact anything outside.
 - No screen may scroll, except the conversation in the chat. `interface/tests` checks each one from 1024 by 600 to 4K.
+- The page reads from right to left in Hebrew, so the styles say `inline-start` and `inline-end`, not left and right.
+  Maps, coordinates and names keep their direction.
 - Messages say what happened and what to do, in plain words.
 - Any number in a filter or detector needs a measurement in `docs/models.md`.
 

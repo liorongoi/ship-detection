@@ -895,6 +895,78 @@
         }
       }
     },
+    "/api/language": {
+      "put": {
+        "summary": "Choose Language",
+        "description": "Of the page, its messages and the report. The page has to be loaded again (UI-10).",
+        "operationId": "choose_language_api_language_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/processor": {
       "put": {
         "summary": "Limit Processor",
@@ -7167,6 +7239,24 @@
         ],
         "title": "JobState"
       },
+      "LanguageChoice": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he"
+            ],
+            "title": "Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "LanguageChoice"
+      },
       "Levels": {
         "properties": {
           "stretch": {
@@ -8158,6 +8248,15 @@
             "title": "Graphics Card",
             "description": "What the self-test found, or empty before it ran"
           },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he"
+            ],
+            "title": "Language",
+            "description": "Of the page, its messages and the report (UI-10)"
+          },
           "extra_shapefiles": {
             "type": "boolean",
             "title": "Extra Shapefiles",
@@ -8197,6 +8296,7 @@
           "folder",
           "processor",
           "graphics_card",
+          "language",
           "extra_shapefiles",
           "self_test",
           "packages",
