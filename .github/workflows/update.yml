@@ -1,0 +1,48 @@
+name: Update
+
+# Installs the newest installers of this branch over an older version, and looks at what an update
+# keeps. Runs only for commits that ask for it with [update] in their message.
+on:
+  push:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  update:
+    if: contains(github.event.head_commit.message, '[update]')
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: standard, tasks: airgapped }
+          - { kind: nvidia, tasks: "airgapped,chat" }
+    timeout-minutes: 60
+    env:
+      OLD_RUN: 51921794968 # 0.9.0, which was still named Ship Finder
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .[dev]
+      - name: Get both versions
+        shell: pwsh
+        run: |
+          $new = gh run list --workflow installer.yml --branch $env:BRANCH --status success --limit 1 --json databaseId --jq ".[0].databaseId"
+          if (-not $new) { throw "No finished installers on this branch" }
+          Write-Output "From run $new"
+          gh run download $env:OLD_RUN --name ship-finder-installer-${{ matrix.kind }} --dir old
+          if ($LASTEXITCODE) { exit 1 }
+          gh run download $new --name navalytics-installer-${{ matrix.kind }} --dir new
+          if ($LASTEXITCODE) { exit 1 }
+      - shell: pwsh
+        run: .\installer\update.ps1 -Old old -New new -Tasks "${{ matrix.tasks }}"
