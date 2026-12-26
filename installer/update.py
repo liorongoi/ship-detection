@@ -1,8 +1,13 @@
-"""Opens a library with an installed copy: `first` adds an image, `again` finds it (update.ps1)."""
+"""Opens a library with an installed copy, for update.ps1.
+
+`first` adds an image, begins to search it, and leaves the app open, as people do. `again` finds
+the image and its job.
+"""
 
 import json
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -12,8 +17,11 @@ from tests.conftest import large_sentinel2
 app, folder, turn = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 options = ["--folder", folder, "--models", app / "models", "--area", app / "area", "--air-gapped"]
 service = subprocess.Popen(
-    [app / "python" / "python.exe", "-I", "-m", "shipdet_service.main", *options, "--no-browser"],
+    # As the icon does it: a program without a window.
+    [app / "python" / "pythonw.exe", "-I", "-m", "shipdet_service.main", *options, "--no-browser"],
+    stdin=subprocess.DEVNULL,
     stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
     text=True,
 )
 try:
@@ -32,9 +40,18 @@ try:
         image = large_sentinel2(folder.parent / "images of the update")
         [added] = call("POST", "api/images", {"paths": [str(image)]})
         assert added["image"], added
+        call("POST", "api/jobs", {"image_ids": [added["image"]["id"]]})
+        end = time.monotonic() + 60
+        while call("GET", "api/now")["jobs"][0]["state"] != "running":
+            assert time.monotonic() < end, call("GET", "api/now")
+            time.sleep(0.2)
     [image] = call("GET", "api/images")
-    print(image["name"])
-    call("POST", "api/close")
-    assert service.wait(60) == 0
-finally:
+    [job] = call("GET", "api/now")["jobs"]
+    print(image["name"], job["state"], round(job["progress"], 2))
+    if turn == "again":
+        assert job["state"] != "failed", job
+        call("POST", "api/close")
+        assert service.wait(60) == 0
+except BaseException:
     service.kill()
+    raise

@@ -1,4 +1,5 @@
-# Installs an older version with its choices, then the new one over it, and looks at what is left.
+# Installs an older version with its choices, then the new one over it while the older one is open and
+# at work, and looks at what is left.
 param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Tasks = "airgapped")
 $ErrorActionPreference = "Stop"
 $Old, $New = (Resolve-Path $Old).Path, (Resolve-Path $New).Path
@@ -25,7 +26,13 @@ $library = "$env:RUNNER_TEMP\library"
 python "$PSScriptRoot\update.py" $place $library first
 if ($LASTEXITCODE) { throw "The older version did not start" }
 
+$open = @(Get-Process | Where-Object Path -Like "$place\*")
+if (-not $open) { throw "The older version should still be open" }
+$open | Format-Table Id, Path
+$started = Get-Date
 Install $New
+Write-Output "Installed over the open app in $([int]((Get-Date) - $started).TotalSeconds) s"
+if (Get-Process -Id $open.Id -ErrorAction SilentlyContinue | Where-Object Path -Like "$place\*") { throw "The older version is still open" }
 $after = $links | ForEach-Object { Get-ChildItem "$_\*.lnk" } | Where-Object Name -Match "Ship Finder|Navalytics"
 $after | Format-Table FullName
 if ($after | Where-Object Name -Match "Ship Finder") { throw "An icon with the old name is left" }
