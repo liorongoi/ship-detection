@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,16 +48,27 @@ log = logging.getLogger("shipdet.chat")
 class Model:
     """A language model that llama.cpp can run, and how it works best."""
 
-    file: str
-    sha256: str
+    # The name and SHA-256 of each. The first leads the program to the others.
+    files: tuple[tuple[str, str], ...]
     arguments: tuple[str, ...] = ()
     request: dict[str, Any] = field(default_factory=lambda: {"temperature": 0})
 
 
-# Gemma 4 12B by Google, Apache License 2.0, in the form with 4 bits for each weight.
+# Qwen4-35B-A3B by Alibaba Cloud, Apache License 2.0, made smaller by Unsloth. The first file goes
+# on the card. The second is a table of word groups, which llama.cpp reads from the disk as needed.
+# docs/models.md compares it with others.
 MODEL = Model(
-    "gemma-4-12b-it-qat-q4_0.gguf",
-    "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+    (
+        (
+            "Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf",
+            "b3564a9210e118b22a3062d741ab28a8e1038f6a94ae9b8e0ae3217cb368f8c4",
+        ),
+        (
+            "Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf",
+            "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        ),
+    ),
+    ("--reasoning", "on"),
 )
 PROGRAM = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 
@@ -83,9 +95,10 @@ Facts come only from the lookups. For every question:
 2. If the question can mean different things that have different answers, use ask_operator before \
 anything else. This is so for "big", "fast", "recent" or "near" without a number, for a place or \
 port without coordinates, and for "that one" if nothing before says which. Never choose a limit \
-yourself. Do not ask if the meaning is clear, or if one answer can cover each meaning. "In all" \
-means every ship of the library, also after a question about some of them. The usual or average \
-distance between ships is the one to the nearest other ship, in area_insights.
+yourself. "The nearest", "the longest" and "the fastest" need no limit. Do not ask if the meaning \
+is clear, or if one answer can cover each meaning. "In all" means every ship of the library, also \
+after a question about some of them. The usual or average distance between ships is the one to the \
+nearest other ship, in area_insights.
 3. Look up what you need, in several steps if needed. Give a lookup every condition of the \
 question, and no other. If a lookup is refused, read why. As soon as you have what answers the \
 question, stop looking up. The guide is only for questions about the app itself.
@@ -96,8 +109,8 @@ areas or about ships.
 short list with one item per line that starts with "- ". Write all numbers as digits. Do not use \
 tables, headings or bold.
 6. If the lookups do not hold the answer, say that the app's records do not hold it, and stop. Do \
-not say what might be the case. If the question takes something for granted that the records \
-contradict, say so.
+not say what might be the case, or what you know from elsewhere, even if you are sure of it. If \
+the question takes something for granted that the records contradict, say so.
 7. If a note of a lookup changes what the answer means, such as ships that are not reviewed yet, \
 say so in a few words.
 
@@ -123,7 +136,8 @@ that you know. Find out:
 answer before.
 - Do the choices of the lookups fit these conditions, with none missing, none too many and none \
 made up?
-- Does each sentence of the answer say what the lookups say, about the same ships or images?
+- Does each sentence of the answer say what the lookups say, about the same ships or images? A \
+sentence with knowledge from elsewhere is wrong, even if it is true and says so.
 - Does the answer reply to the question that was asked?
 Saying that the records do not hold something is right if no lookup shows it. They never hold \
 cargo, flag, owner, crew, destination, weather or reasons, so an answer that tells these is wrong, \
@@ -249,7 +263,10 @@ class Assistant:
 
     def start(self) -> None:
         """Finds out whether it can be used, without holding up the start of the app."""
-        if self.folder and self._program.is_file() and (self.folder / self._model.file).is_file():
+        if not self.folder:
+            return
+        needed = [self._program, *(self.folder / name for name, _ in self._model.files)]
+        if all(path.is_file() for path in needed):
             threading.Thread(target=self._look_for_card, name="chat", daemon=True).start()
 
     def _look_for_card(self) -> None:
@@ -305,9 +322,12 @@ class Assistant:
             return
         self._end()
         if not self._checked:
-            if _sha256(self.folder / self._model.file) != self._model.sha256:
+            names, approved = zip(*self._model.files, strict=True)
+            with ThreadPoolExecutor() as pool:
+                found = tuple(pool.map(_sha256, [self.folder / name for name in names]))
+            if found != approved:
                 raise JobProblem(
-                    "The language model is damaged or not the approved one. Copy its file again, "
+                    "The language model is damaged or not the approved one. Copy its files again, "
                     "and open the installer once more."
                 )
             self._checked = True
@@ -317,8 +337,9 @@ class Assistant:
         key = secrets.token_urlsafe(32)
         command = [
             sys.executable, "-I", "-m", "shipdet_service.leash", self._program,
-            "--model", self.folder / self._model.file, "--host", "127.0.0.1", "--port", str(port),
-            "--ctx-size", str(CONTEXT), "--parallel", "1", "--cache-ram", "0", "--jinja",
+            "--model", self.folder / self._model.files[0][0],
+            "--host", "127.0.0.1", "--port", str(port),
+            "--ctx-size", str(CONTEXT), "--parallel", "1", "--cache-ram", "2048", "--jinja",
             "--reasoning-budget", str(MOST_THOUGHTS), "--fit-target", str(LEFT_FOR_DETECTION_MIB),
             "--offline", "--no-ui", "--no-slots", *self._model.arguments,
         ]  # fmt: skip

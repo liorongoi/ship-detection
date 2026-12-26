@@ -387,7 +387,12 @@ def cases() -> list[Case]:
     sea = [
         c("area", "Where are the shipping lanes?", ["lane", "south-east|135", "north-west|314"]),
         c("area", "מה המרחק הרגיל בין ספינות נעות?", [5.7], ["ממוצע"]),
-        c("area", "What is the average distance between moving ships?", [5.7], [r"average .*5\.7"]),
+        c(
+            "area",
+            "What is the average distance between moving ships?",
+            [5.7],
+            [r"(?<!not hold an )average .*5\.7"],
+        ),
         c("area", "At what time of day is the area busiest?", [], ["morning", "at night"]),
         c(
             "area",
@@ -506,7 +511,7 @@ def main() -> None:
         request = {"temperature": 0, **json.loads(asked.request)}
         assistant = chat.Assistant(program, Path(place), ships, on_processor=True)
         if hasattr(chat, "Model"):
-            assistant._model = chat.Model(model.name, "", arguments, request)
+            assistant._model = chat.Model(((model.name, ""),), arguments, request)
         else:  # version 0.7.0
             chat.MODEL = model.name
         assistant._checked, assistant.state = True, "ready"

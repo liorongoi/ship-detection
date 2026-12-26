@@ -393,7 +393,8 @@ def test_one_question_at_a_time(facts, tmp_path):
 
 
 def test_a_wrong_model_file_is_refused(facts, tmp_path):
-    (tmp_path / MODEL.file).write_bytes(b"another model")
+    for name, _ in MODEL.files:
+        (tmp_path / name).write_bytes(b"another model")
     assistant = Assistant(tmp_path, tmp_path, facts, on_processor=True)
     assistant.state = "ready"
     with pytest.raises(JobProblem, match="not the approved one"):

@@ -209,31 +209,35 @@ way, so they suffer less.
 
 ## Chat assistant
 
-The numbers were tried on 25 December 2026 with Gemma 4 12B QAT and llama.cpp b13636, on a processor
-and with made-up ships whose true counts are known: 600 ships in five images, and for the last three
-questions the busy sea of `tests/test_insights.py`. It has not been tried on a graphics card, so
-neither its speed nor its use of the card's memory is measured.
+The assistant uses Qwen4-35B-A3B in the form UD-IQ2_S by Unsloth, with llama.cpp b13636. It was
+chosen on 26 December 2026 by a test of five models that fit beside the detection on a card with
+20 GB, and whose licence allows copying them to a closed computer. `tools/try_chat_models.py` asks
+72 questions in English and Hebrew about made-up ships whose true numbers it works out itself:
+counts, lists, comparisons, follow-ups, questions about the area and the app, questions that are not
+clear, questions that take something wrong for granted, and questions that the records cannot answer.
 
-Ask these again after a change of the model, of llama.cpp or of `RULES`:
+| Model | Right | Held back | Wrong or misleading | Failed | Median time |
+| --- | --- | --- | --- | --- | --- |
+| Qwen4-35B-A3B | 71 | 1 | 0 | 0 | 13 s |
+| Muse Glimmer 1.5 30B | 69 | 2 | 0 | 1 | 193 s |
+| Inkling 2 Mini | 68 | 4 | 0 | 0 | 59 s |
+| Qwen3.8 27B | 67 | 2 | 3 | 0 | 121 s |
+| Gemma 4 12B, the model of version 0.7.0 | 63 | 8 | 1 | 0 | 62 s |
 
-| Question | What a right answer holds |
-| --- | --- |
-| How many ships are in each image? | the count of every image |
-| And how many of them are moving? | the same, for moving ships only |
-| How many moving ships are there? (in Hebrew) How many of them are tankers? | the moving tankers, not all tankers |
-| Which is the fastest ship? | the highest speed |
-| How many tankers of 200 m or more did Sentinel-2 find? | the count |
-| Were more moving ships found by radar or in the optical images? (in Hebrew) | both counts, in Hebrew |
-| How many ships are within 10 km of 25.2 N, 56.9 E? | the count |
-| How many fishing boats have no AIS? (in Hebrew) | the count |
-| How many more ships are in the first image than in the last? | the earliest image, not the newest |
-| Is the traffic busier in the morning or the afternoon? | ships per image, not all ships |
-| What does the confidence number mean? | what the guide says |
-| List the 3 longest ships on 21 December 2024 | the right three |
-| What is the weather? What is the ship's nationality? Is it safe to sail here at night? | that the records do not hold it |
-| Where are the shipping lanes? | the lanes of the area, not the guide |
-| What is the usual distance between moving ships? (in Hebrew) | the median, not called an average |
-| When is the area busiest? | that all images are from the same hour |
+"Held back" is a question back or no answer, though the records have it. The times are from a Mac
+with an M5 Pro. Each model was asked once, so a difference of one or two answers means little. The
+program marked 11 answers as wrong. They were read one by one, and 7 of them were right in substance,
+such as 30.33 where it looked for 30.3. One of these is by Qwen4: asked for the capital of France, it
+said that the records do not hold it, and then named Paris. The rules now forbid such additions. The
+checks around the model were the same for all five. With those of version 0.7.0, Gemma gave 10 wrong
+answers of 72.
+
+It has not been tried on an NVIDIA card, so neither its speed nor its use of the card's memory there
+is measured. The first file has 14 GB, and about 16.7 GB of an RTX 4000 Ada are free beside a job.
+
+Run the test again after a change of the model, of llama.cpp, of `facts.py` or of `RULES`. A commit
+with `[chat-models qwen4]` in its message does it on GitHub. Read the answers too: a wrong word
+beside right numbers can pass.
 
 These went wrong at first, and led to a change:
 
@@ -249,7 +253,8 @@ These went wrong at first, and led to a change:
 - A median was called an average.
 
 The check of the numbers finds a number that no lookup gave. It does not find a right number with a
-wrong word, as in the last case, so the answer also shows what was looked up.
+wrong word, as in the last case. For this the model reads its answer a second time, beside the
+question and the lookups. That can miss something too, so the answer also shows what was looked up.
 
 ## Length, heading, speed, type and movement
 

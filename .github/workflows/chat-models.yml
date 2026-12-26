@@ -1,7 +1,8 @@
 name: Chat models
 
 # Asks language models the questions of tools/try_chat_models.py. Takes hours, because the runners
-# have no graphics card, so it runs only for commits that ask for it with [chat-models].
+# have no graphics card, so it runs only for commits that ask for it with [chat-models], or with
+# [chat-models qwen] for those with this word in their name.
 on:
   push:
   workflow_dispatch:
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   plan:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[chat-models]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[chat-models')
     runs-on: ubuntu-latest
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
@@ -24,12 +25,16 @@ jobs:
         with:
           persist-credentials: false
       - id: plan
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           python3 - <<'PLAN' >> "$GITHUB_OUTPUT"
-          import json
+          import json, os, re
+          word = re.search(r"\[chat-models ([^\]]+)\]", os.environ["MESSAGE"])
           runs = json.load(open("tools/chat_models.json"))
           parts = [run | {"part": f"{n}/{run['parts']}", "id": f"{run['name']}-{n}".replace(" ", "-")}
-                   for run in runs for n in range(1, run["parts"] + 1)]
+                   for run in runs if not word or word[1] in run["name"]
+                   for n in range(1, run["parts"] + 1)]
           print("parts=" + json.dumps(parts))
           PLAN
 

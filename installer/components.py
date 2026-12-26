@@ -32,7 +32,7 @@ if (place.parent / "chat").is_dir():
     release = about["program"]["url"].split("/")[-2]
     lines |= {
         f"llama.cpp  {release}  {about['program']['licence']}",
-        f"{about['model']['name']}  Google Gemma 4 12B  {about['model']['licence']}",
+        f"{about['model']['name']}  {about['model']['licence']}",
     }
 place.write_text(
     "\n".join(["Libraries in this copy: name, version, licence", "", *sorted(lines, key=str.lower)])
