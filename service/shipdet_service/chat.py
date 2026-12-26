@@ -438,6 +438,8 @@ class Assistant:
         # By name: asked for "the language of this question", it answered English ones in others.
         language = "Hebrew" if HEBREW.search(question.text) else "English"
         asked += f" Answer in {language}."
+        if language == "Hebrew":
+            asked += " Call an image הדמאה, in the plural הדמאות."
         messages = [
             {"role": "system", "content": RULES},
             *before,

@@ -1,4 +1,5 @@
 // Calls to the local service. The types come from its published description.
+import { t } from './language';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -39,7 +40,7 @@ function readKey(): string {
 }
 export const SIGNED = { 'x-shipdet-session': readKey() };
 
-const LOST = 'The app does not answer. Open it again from its icon.';
+const LOST = t`The app does not answer. Open it again from its icon.`;
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const isFile = body instanceof Blob;
@@ -55,7 +56,7 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
   }
   if (!answer.ok) {
     const content = await answer.json().catch(() => null);
-    throw new Problem(typeof content?.message === 'string' ? `${content.message}${content.details ? ` (${content.details})` : ''}` : 'This did not work. Try again.');
+    throw new Problem(typeof content?.message === 'string' ? `${content.message}${content.details ? ` (${content.details})` : ''}` : t`This did not work. Try again.`);
   }
   return answer.status === 204 ? (undefined as T) : answer.json();
 }
@@ -89,6 +90,7 @@ export const api = {
   useVersion: (satellite: OwnDetector['satellite'], id: string | null) => call<void>('PUT', 'detectors/in-use', { satellite, id }),
   selfTest: () => call<void>('POST', 'self-test'),
   saveLog: (path: string) => call<void>('POST', 'support', { path }),
+  setLanguage: (language: 'en' | 'he') => call<void>('PUT', 'language', { language }),
   setOnline: (on: boolean) => call<void>('PUT', 'online', { on }),
   setExtraShapefiles: (on: boolean) => call<void>('PUT', 'extra-shapefiles', { on }),
   limitProcessor: (share: Status['processor']) => call<void>('PUT', 'processor', { share }),
@@ -131,7 +133,7 @@ export const api = {
 /** Asks the assistant. Hears each step, and gives the answer. */
 export async function ask(question: Schemas['ChatQuestion'], hear: (step: ChatStep['step']) => void, signal: AbortSignal): Promise<ChatAnswer> {
   const answer = await fetch('/api/chat', { method: 'POST', signal, headers: { ...SIGNED, 'content-type': 'application/json' }, body: JSON.stringify(question) }).catch(() => null);
-  if (!answer?.ok || !answer.body) throw new Problem(answer ? 'This did not work. Ask again.' : LOST);
+  if (!answer?.ok || !answer.body) throw new Problem(answer ? t`This did not work. Ask again.` : LOST);
   const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
   let text = '';
   for (;;) {
@@ -143,7 +145,7 @@ export async function ask(question: Schemas['ChatQuestion'], hear: (step: ChatSt
     for (const line of lines) {
       const said: ChatStep = JSON.parse(line);
       if (said.answer) return said.answer;
-      if (said.step === 'failed') throw new Problem(said.problem ?? 'This did not work. Ask again.');
+      if (said.step === 'failed') throw new Problem(said.problem ?? t`This did not work. Ask again.`);
       hear(said.step);
     }
   }

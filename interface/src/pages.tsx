@@ -1,5 +1,6 @@
 // A list that shows what fits and turns pages for the rest, because no screen may scroll (UI-1).
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { t } from './language';
 
 interface Props<T> {
   items: T[];
@@ -43,9 +44,9 @@ export function Pages<T>({ items, height, at, empty, extra, children }: Props<T>
         {items.length ? items.slice(shown * fit, (shown + 1) * fit).map((item, i) => children(item, shown * fit + i)) : <p className="soft">{empty}</p>}
       </div>
       <div className="pages" style={{ visibility: total > 1 ? 'visible' : 'hidden' }}>
-        <button disabled={shown === 0} onClick={() => setPage(shown - 1)}>‹ Back</button>
-        <span>Page {shown + 1} of {total}</span>
-        <button disabled={shown === total - 1} onClick={() => setPage(shown + 1)}>Next ›</button>
+        <button disabled={shown === 0} onClick={() => setPage(shown - 1)}>{t`‹ Back`}</button>
+        <span>{t`Page ${shown + 1} of ${total}`}</span>
+        <button disabled={shown === total - 1} onClick={() => setPage(shown + 1)}>{t`Next ›`}</button>
         {extra}
       </div>
     </>

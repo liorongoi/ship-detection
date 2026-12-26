@@ -7,7 +7,8 @@ import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { Pages } from './pages';
 import { type Ships, useApp, useKept } from './state';
-import { AIS, AIS_SHIP, BASIS, FALSE, FLAG, many, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW, WORKFLOW } from './text';
+import { AIS, AIS_SHIP, BASIS, coordinates, distance, FALSE, FLAG, metres, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW, WORKFLOW } from './text';
+import { many, t, word } from './language';
 
 const START: Layers = {
   picture: { on: true, strength: 1 },
@@ -23,12 +24,12 @@ const START: Layers = {
 };
 const PLAIN: Adjustment = { brightness: 0, contrast: 0, saturation: 0 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: 'Chosen image', footprints: 'Image outlines', ships: 'Ships', ais: 'AIS', removed: 'Removed detections', hidden: 'Hidden by clouds', fixed: 'Platforms and turbines', orthophotos: 'Orthophotos', seamarks: 'Sea marks', background: 'Map background',
+  picture: t`Chosen image`, footprints: t`Image outlines`, ships: t`Ships`, ais: 'AIS', removed: t`Removed detections`, hidden: t`Hidden by clouds`, fixed: t`Platforms and turbines`, orthophotos: t`Orthophotos`, seamarks: t`Sea marks`, background: t`Map background`,
 };
 const HELP: Partial<Record<Tool, string>> = {
-  area: 'Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.', ruler: 'Drag between two points.', ship: 'Drag along each ship, from its stern to its bow. Press Esc when you are done.',
+  area: t`Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.`, ruler: t`Drag between two points.`, ship: t`Drag along each ship, from its stern to its bow. Press Esc when you are done.`,
 };
-const REDRAW = 'Drag along the ship, from its stern to its bow.';
+const REDRAW = t`Drag along the ship, from its stern to its bow.`;
 
 export function MapScreen({ dark }: { dark: boolean }) {
   const app = useApp();
@@ -76,12 +77,12 @@ export function MapScreen({ dark }: { dark: boolean }) {
     }
     const middle: [number, number] = [(line.stern[0] + line.bow[0]) / 2, (line.stern[1] + line.bow[1]) / 2];
     if (!image || !covers(image, middle)) {
-      app.say('First choose the image that shows this ship, in the list.');
+      app.say(t`First choose the image that shows this ship, in the list.`);
       return;
     }
     await app.attempt(async () => {
       app.setShip((await api.drawShip(image.id, line)).id);
-      if (app.images.filter((i) => covers(i, middle)).length > 1) app.say(`Several images cover this place. The ship was added to the chosen one, ${imageName(image)}.`);
+      if (app.images.filter((i) => covers(i, middle)).length > 1) app.say(t`Several images cover this place. The ship was added to the chosen one, ${imageName(image)}.`);
     });
   };
   const heard = useRef({ ...app, draw });
@@ -156,7 +157,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const start = async () => {
     const ids = [...app.ticked];
     if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier))) {
-      app.say(`${many(ids.length, 'image')} added to the queue.`);
+      app.say(t`${many(ids.length, 'image')} added to the queue.`);
       app.tick(ids, false);
     }
   };
@@ -167,8 +168,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
     if (!alone && !searching && image) chart?.revealImage(image);
   };
   const outlineSwitch = (
-    <button className="outlines push" aria-label="Only the chosen image" aria-pressed={alone} onClick={switchOutlines}
-      title={alone ? 'The map shows only the chosen image and its ships. Press to show all' : 'The map shows the outlines and ships of all images. Press to show only the chosen one'}>
+    <button className="outlines push" aria-label={t`Only the chosen image`} aria-pressed={alone} onClick={switchOutlines}
+      title={alone ? t`The map shows only the chosen image and its ships. Press to show all` : t`The map shows the outlines and ships of all images. Press to show only the chosen one`}>
       <svg viewBox="0 0 24 24" aria-hidden="true">{!alone && <path d="M8 8V3h13v13h-5" />}<path d={alone ? 'M5 5h14v14H5z' : 'M3 8h13v13H3z'} /></svg>
     </button>
   );
@@ -180,41 +181,41 @@ export function MapScreen({ dark }: { dark: boolean }) {
       <section className={`side${online ? ' tabbed' : ''}`}>
         {online && (
           <div className="row tabs">
-            <button aria-pressed={!searching} onClick={() => app.setSearch({ open: false })}>Library</button>
-            <button aria-pressed={searching} onClick={() => app.setSearch({ open: true })}>Search online{app.now.downloads.length ? ` (${app.now.downloads.length})` : ''}</button>
+            <button aria-pressed={!searching} onClick={() => app.setSearch({ open: false })}>{t`Library`}</button>
+            <button aria-pressed={searching} onClick={() => app.setSearch({ open: true })}>{t`Search online`}{app.now.downloads.length ? ` (${app.now.downloads.length})` : ''}</button>
           </div>
         )}
         {searching ? <SearchPanel draw={() => { setTool('area'); app.say(HELP.area!); }} show={(area) => chart?.showArea(area)} extra={outlineSwitch} /> : <>
         <div className="row">
-          {free.length > 0 && <input type="checkbox" aria-label="Choose all images that can start" checked={all} onChange={() => app.tick(free, !all)} />}
-          <h2>Images</h2><span className="push" /><button onClick={app.add}>Add</button>
+          {free.length > 0 && <input type="checkbox" aria-label={t`Choose all images that can start`} checked={all} onChange={() => app.tick(free, !all)} />}
+          <h2>{t`Images`}</h2><span className="push" /><button onClick={app.add}>{t`Add`}</button>
         </div>
-        <Pages items={app.images} height={3.6} at={app.images.findIndex((i) => i.id === app.imageId)} empty="No images yet. Press Add, or drop them in the window." extra={app.images.length > 1 && outlineSwitch}>
+        <Pages items={app.images} height={3.6} at={app.images.findIndex((i) => i.id === app.imageId)} empty={t`No images yet. Press Add, or drop them in the window.`} extra={app.images.length > 1 && outlineSwitch}>
           {(i) => <Row key={i.id} image={i} />}
         </Pages>
         <div className="begin">
-          {app.area && <div className="row"><span>Only inside the drawn area</span><button className="plain" onClick={() => app.setArea(null)}>Whole image</button></div>}
+          {app.area && <div className="row"><span>{t`Only inside the drawn area`}</span><button className="plain" onClick={() => app.setArea(null)}>{t`Whole image`}</button></div>}
           <button className="main" disabled={!app.ticked.size} onClick={start}>
-            {app.ticked.size ? `Find ships in ${many(app.ticked.size, 'image')}` : 'Tick images to start'}
+            {app.ticked.size ? t`Find ships in ${many(app.ticked.size, 'image')}` : t`Tick images to start`}
           </button>
         </div>
         </>}
       </section>
       <section className="stage">
-        <div className="chart" ref={host} role="application" aria-label="Map. Arrow keys move, plus and minus zoom." />
+        <div className="chart" ref={host} role="application" aria-label={t`Map. Arrow keys move, plus and minus zoom.`} />
         <div className="tools" ref={tools}>
-          {([['move', 'Move'], ['area', 'Draw area'], ['ruler', 'Measure'], ['ship', 'Add ship']] as const).map(([id, name]) => (
+          {([['move', t`Move`], ['area', t`Draw area`], ['ruler', t`Measure`], ['ship', t`Add ship`]] as const).map(([id, name]) => (
             <button key={id} aria-pressed={tool === id} onClick={() => { choose(id); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
           ))}
-          <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>Layers</button>
-          <button aria-pressed={adjusting} title="Brightness, contrast and colours of the chosen image" onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>Adjust</button>
-          <button aria-pressed={auto === 'on'} title="Fits the image to the part in sight, again after each zoom or move" onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>Auto</button>
-          <button aria-label="Zoom in" title="Zoom in" onClick={() => chart?.zoom(1)}>+</button>
-          <button aria-label="Zoom out" title="Zoom out" onClick={() => chart?.zoom(-1)}>−</button>
+          <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>{t`Layers`}</button>
+          <button aria-pressed={adjusting} title={t`Brightness, contrast and colours of the chosen image`} onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>{t`Adjust`}</button>
+          <button aria-pressed={auto === 'on'} title={t`Fits the image to the part in sight, again after each zoom or move`} onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>{t`Auto`}</button>
+          <button aria-label={t`Zoom in`} title={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button>
+          <button aria-label={t`Zoom out`} title={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
         </div>
         <div className="foot">
-          <span>{coordinate(place.lat, 'N', 'S')}, {coordinate(place.lng, 'E', 'W')}</span>
-          <span>{step < 1000 ? `${step} m` : `${step / 1000} km`}<span className="scale" style={{ display: 'block', width: step / place.metres }} /></span>
+          <span>{coordinates(place.lat, place.lng)}</span>
+          <span>{distance(step)}<span className="scale" style={{ display: 'block', width: step / place.metres }} /></span>
           <span className="wide cut" title={credit}>{credit}</span>
         </div>
         {layersOpen ? (
@@ -222,12 +223,12 @@ export function MapScreen({ dark }: { dark: boolean }) {
             {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'ais' || app.aisLayers.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
               <div className="layer" key={name}>
                 <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
-                <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
+                <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={t`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
                   onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
               </div>
             ))}
             {online && (
-              <select aria-label="Map background" value={base} onChange={(e) => setBase(e.target.value as Base)}>
+              <select aria-label={t`Map background`} value={base} onChange={(e) => setBase(e.target.value as Base)}>
                 {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
               </select>
             )}
@@ -235,19 +236,19 @@ export function MapScreen({ dark }: { dark: boolean }) {
         ) : adjusting ? (
           <div className="card top">
             {image && shown ? <>
-              <select aria-label="Colours of the image" value={shown} onChange={(e) => setView(e.target.value)}>
+              <select aria-label={t`Colours of the image`} value={shown} onChange={(e) => setView(e.target.value)}>
                 {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
               </select>
               {(['brightness', 'contrast', 'saturation'] as const).filter((name) => name !== 'saturation' || image.satellite !== 'S1').map((name) => (
-                <label className="layer" key={name}>{sentence(name)}
+                <label className="layer" key={name}>{sentence(word(name))}
                   <input type="range" min="-100" max="100" value={adjustment[name]} onChange={(e) => setAdjustment({ ...adjustment, [name]: Number(e.target.value) })} />
                 </label>
               ))}
               <div className="row">
-                <label><input type="checkbox" checked={auto === 'on'} onChange={(e) => setAuto(e.target.checked ? 'on' : 'off')} />Auto, for the part in sight</label>
-                <button className="push" disabled={adjustment === PLAIN} onClick={() => setAdjustment(PLAIN)}>Reset</button>
+                <label><input type="checkbox" checked={auto === 'on'} onChange={(e) => setAuto(e.target.checked ? 'on' : 'off')} />{t`Auto, for the part in sight`}</label>
+                <button className="push" disabled={adjustment === PLAIN} onClick={() => setAdjustment(PLAIN)}>{t`Reset`}</button>
               </div>
-            </> : <span className="soft">Choose an image in the list first.</span>}
+            </> : <span className="soft">{t`Choose an image in the list first.`}</span>}
           </div>
         ) : app.shipId ? <ShipCard id={app.shipId} redraw={() => { setCorrecting({ id: app.shipId!, after: correcting?.after ?? (tool === 'ship' ? 'ship' : 'move') }); setTool('ship'); app.say(REDRAW); }} /> : seen ? <AisCard ship={seen} more={missed.length} next={nextMissed} draw={() => { choose('ship'); app.say(HELP.ship!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
       </section>
@@ -260,19 +261,18 @@ const shipsOf = (ships: Ships, image: string | null): Ships => (image === null ?
 const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
 type Base = 'plain' | 'satellite' | 'streets';
 const BASE: Record<Base, { name: string; credit: string }> = {
-  plain: { name: 'Plain map (offline)', credit: '' },
-  satellite: { name: 'Satellite map (online)', credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
-  streets: { name: 'Street map (online)', credit: '© OpenStreetMap contributors' },
+  plain: { name: t`Plain map (offline)`, credit: '' },
+  satellite: { name: t`Satellite map (online)`, credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
+  streets: { name: t`Street map (online)`, credit: '© OpenStreetMap contributors' },
 };
 const canStart = (image: Image) => image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed';
-const coordinate = (value: number, plus: string, minus: string) => `${Math.abs(value).toFixed(4)}° ${value < 0 ? minus : plus}`;
 
 function Row({ image }: { image: Image }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   return (
     <div className="item" data-state={image.state} aria-selected={image.id === app.imageId}>
-      <input type="checkbox" aria-label={`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image)}
+      <input type="checkbox" aria-label={t`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image)}
         onChange={(e) => app.tick([image.id], e.target.checked)} />
       <button className="name" title={image.name} onClick={() => app.show(image.id)}>
         <div className="cut">{SATELLITE[image.satellite]}</div>
@@ -292,9 +292,9 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
   const older = app.images.filter((i) => i.satellite === 'S1' && i.orbit_direction === image.orbit_direction && i.time_utc < image.time_utc);
   const locked = app.now.locked_shapefiles.includes(image.name);
   const remove = () => app.confirm({
-    title: 'Remove this image?',
-    about: `This takes the image off the list with its ships and shapefile. ${image.in_library ? 'The copy in the library is deleted. The file you added it from stays.' : 'The original file stays.'}`,
-    yes: 'Remove',
+    title: t`Remove this image?`,
+    about: t`This takes the image off the list with its ships and shapefile. ${image.in_library ? t`The copy in the library is deleted. The file you added it from stays.` : t`The original file stays.`}`,
+    yes: t`Remove`,
     step: () => api.removeImage(image.id),
   });
   return (
@@ -303,25 +303,25 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       <span className="soft">{note(image, job)}</span>
       {!active && <span className="soft">{WORKFLOW[image.satellite]}</span>}
       {image.satellite === 'S1' && (
-        <span className="soft">{earlier ? `Compared with the image of ${earlier.time_utc.slice(0, 10)}` : 'No earlier image in the library, so platforms may be reported as ships'}</span>
+        <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so platforms may be reported as ships`}</span>
       )}
       {image.satellite === 'S1' && !active && older.length > 0 && (
-        <label className="soft">For the next run
-          <select aria-label="Earlier image" value={app.earlier[image.id] ?? image.earlier_image_id ?? ''} onChange={(e) => app.setEarlier(image.id, e.target.value)}>
-            {!image.earlier_image_id && !app.earlier[image.id] && <option value="">no earlier image</option>}
-            {older.map((i) => <option key={i.id} value={i.id}>compare with {time(i.time_utc)}</option>)}
+        <label className="soft">{t`For the next run`}
+          <select aria-label={t`Earlier image`} value={app.earlier[image.id] ?? image.earlier_image_id ?? ''} onChange={(e) => app.setEarlier(image.id, e.target.value)}>
+            {!image.earlier_image_id && !app.earlier[image.id] && <option value="">{t`no earlier image`}</option>}
+            {older.map((i) => <option key={i.id} value={i.id}>{t`compare with ${time(i.time_utc)}`}</option>)}
           </select>
         </label>
       )}
-      {image.hidden && image.hidden.share >= 0.005 && <span className="soft">Clouds hide {Math.round(image.hidden.share * 100)}% of this image. Ships there cannot be seen.</span>}
-      {image.ais_missed > 0 && <span className="row"><span className="soft">{many(image.ais_missed, 'AIS ship')} not detected</span><button onClick={missed}>Show</button></span>}
-      {locked && <strong>The shapefile is open in another program. Close it there, and your changes are saved.</strong>}
-      {image.shapefile && <span className="soft cut" title={image.shapefile}>Shapefile: {image.shapefile}</span>}
+      {image.hidden && image.hidden.share >= 0.005 && <span className="soft">{t`Clouds hide ${Math.round(image.hidden.share * 100)}% of this image. Ships there cannot be seen.`}</span>}
+      {image.ais_missed > 0 && <span className="row"><span className="soft">{t`${many(image.ais_missed, 'AIS ship')} not detected`}</span><button onClick={missed}>{t`Show`}</button></span>}
+      {locked && <strong>{t`The shapefile is open in another program. Close it there, and your changes are saved.`}</strong>}
+      {image.shapefile && <span className="soft cut" title={image.shapefile}>{t`Shapefile: ${image.shapefile}`}</span>}
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}
-      {!image.views.length && <span className="soft">The picture for the map is being made.</span>}
+      {!image.views.length && <span className="soft">{t`The picture for the map is being made.`}</span>}
       <div className="row wrap"><JobButtons image={image} />
-        {job?.details && <button onClick={() => app.confirm({ title: 'Details of the failure', about: job.details!, yes: 'Copy', step: () => navigator.clipboard.writeText(job.details!) })}>Details</button>}
-        <button className="bad" disabled={active} onClick={remove}>Remove image</button></div>
+        {job?.details && <button onClick={() => app.confirm({ title: t`Details of the failure`, about: job.details!, yes: t`Copy`, step: () => navigator.clipboard.writeText(job.details!) })}>{t`Details`}</button>}
+        <button className="bad" disabled={active} onClick={remove}>{t`Remove image`}</button></div>
     </div>
   );
 }
@@ -332,8 +332,8 @@ function CutOff({ image }: { image: Image }) {
   const [value, setValue] = useState(image.cutoff!);
   const save = () => { if (value !== image.cutoff) void app.attempt(() => api.setCutoff(image.id, value)); };
   return (
-    <label className="soft">Lowest score {Math.round(value * 100)}%
-      <input type="range" min="0.05" max="0.95" step="0.05" value={value} aria-label="Lowest score"
+    <label className="soft">{t`Lowest score ${Math.round(value * 100)}%`}
+      <input type="range" min="0.05" max="0.95" step="0.05" value={value} aria-label={t`Lowest score`}
         onChange={(e) => setValue(Number(e.target.value))} onPointerUp={save} onKeyUp={save} onBlur={save} />
     </label>
   );
@@ -345,14 +345,14 @@ function AisCard({ ship, more, next, draw }: { ship: GeoJSON.Feature<GeoJSON.Poi
   const [lon, lat] = ship.geometry.coordinates as [number, number];
   return (
     <div className="card">
-      <h3>AIS ship {p.mmsi}</h3>
+      <h3>{t`AIS ship ${p.mmsi}`}</h3>
       <dl>
-        {p.length !== null && <><dt>Length</dt><dd>{Math.round(p.length)} m</dd></>}
-        {p.speed !== null && <><dt>Speed</dt><dd>{p.speed.toFixed(1)} knots{p.course !== null && p.speed >= 1 ? `, towards ${Math.round(p.course)}°` : ''}</dd></>}
-        <dt>Place</dt><dd>{coordinate(lat, 'N', 'S')}, {coordinate(lon, 'E', 'W')}</dd>
+        {p.length !== null && <><dt>{t`Length`}</dt><dd>{metres(p.length)}</dd></>}
+        {p.speed !== null && <><dt>{t`Speed`}</dt><dd>{t`${p.speed.toFixed(1)} knots`}{p.course !== null && p.speed >= 1 ? t`, towards ${Math.round(p.course)}°` : ''}</dd></>}
+        <dt>{t`Place`}</dt><dd>{coordinates(lat, lon)}</dd>
       </dl>
       <span className="soft">{sentence(AIS_SHIP[p.state] ?? p.state)}{p.why ? `: ${FALSE[p.why] ?? p.why}` : ''}</span>
-      {p.state === 'missed' && <div className="row wrap"><button className="main" onClick={draw}>Draw the ship</button>{more > 1 && <button className="push" onClick={next}>Next one</button>}</div>}
+      {p.state === 'missed' && <div className="row wrap"><button className="main" onClick={draw}>{t`Draw the ship`}</button>{more > 1 && <button className="push" onClick={next}>{t`Next one`}</button>}</div>}
     </div>
   );
 }
@@ -366,12 +366,12 @@ function AisMatch({ ship }: { ship: Ship }) {
   const chosen = ship.ais_by_operator ? ship.mmsi ?? 'none' : 'automatic';
   const known = near.some((n) => n.mmsi === ship.mmsi);
   return (
-    <select aria-label="AIS ship" value={chosen} title={ship.ais_distance_m !== null ? `${Math.round(ship.ais_distance_m)} m from its AIS position` : undefined}
+    <select aria-label={t`AIS ship`} value={chosen} title={ship.ais_distance_m !== null ? t`${Math.round(ship.ais_distance_m)} m from its AIS position` : undefined}
       onChange={(e) => app.attempt(() => api.chooseAis(ship.id, e.target.value === 'automatic' ? { automatic: true } : { automatic: false, mmsi: e.target.value === 'none' ? null : e.target.value }))}>
-      <option value="automatic">{ship.ais_by_operator ? 'Let the app choose' : ship.mmsi ?? sentence(AIS[ship.ais_status!])}</option>
-      <option value="none">None of the AIS ships</option>
+      <option value="automatic">{ship.ais_by_operator ? t`Let the app choose` : ship.mmsi ?? sentence(AIS[ship.ais_status!])}</option>
+      <option value="none">{t`None of the AIS ships`}</option>
       {ship.ais_by_operator && ship.mmsi && !known && <option value={ship.mmsi}>{ship.mmsi}</option>}
-      {near.map((n) => <option key={n.mmsi} value={n.mmsi}>{n.mmsi}, {n.distance_m.toFixed(0)} m away{n.length_m ? `, ${Math.round(n.length_m)} m long` : ''}</option>)}
+      {near.map((n) => <option key={n.mmsi} value={n.mmsi}>{t`${n.mmsi}, ${n.distance_m.toFixed(0)} m away`}{n.length_m ? t`, ${Math.round(n.length_m)} m long` : ''}</option>)}
     </select>
   );
 }
@@ -392,43 +392,43 @@ function ShipCard({ id, redraw }: { id: string; redraw: () => void }) {
   const isFixed = ship.filter_reason === 'fixed_object';
   const setFixed = (fixed: boolean) => app.attempt(async () => {
     setShip(await api.setFixed(id, fixed));
-    app.say(fixed ? 'Marked. Detections at this place are left out in every image.' : 'Taken off the map of fixed objects.');
+    app.say(fixed ? t`Marked. Detections at this place are left out in every image.` : t`Taken off the map of fixed objects.`);
   });
   const removed = ship.filter_reason && ship.review === 'unreviewed';
   return (
     <div className="card">
       <dl>
-        <dt>Confidence</dt><dd title="Of 100 ships like this in the test images, so many were real. The lowest score of an image is about the score.">{ship.score === null ? 'drawn by hand' : `${percent(ship.confidence ?? ship.score)}, score ${percent(ship.score)}`}</dd>
-        {ship.length_m !== null && <><dt>Length</dt><dd>{ship.length_m.toFixed(0)} m</dd></>}
-        {ship.width_m !== null && ship.source === 'auto' && <><dt>Width</dt><dd>{ship.width_m.toFixed(0)} m</dd></>}
-        {ship.ship_type && <><dt>Type</dt><dd>{TYPE[ship.ship_type] ?? ship.ship_type}</dd></>}
-        <dt>Motion</dt><dd title={BASIS[ship.motion_by]}><select aria-label="Motion" value={ship.motion} onChange={(e) => void app.correct([id], e.target.value as Ship['motion'])}>
-          <option value="moving">moving</option>
-          <option value="standing">standing</option>
+        <dt>{t`Confidence`}</dt><dd title={t`Of 100 ships like this in the test images, so many were real. The lowest score of an image is about the score.`}>{ship.score === null ? t`drawn by hand` : t`${percent(ship.confidence ?? ship.score)}, score ${percent(ship.score)}`}</dd>
+        {ship.length_m !== null && <><dt>{t`Length`}</dt><dd>{metres(ship.length_m)}</dd></>}
+        {ship.width_m !== null && ship.source === 'auto' && <><dt>{t`Width`}</dt><dd>{metres(ship.width_m)}</dd></>}
+        {ship.ship_type && <><dt>{t`Type`}</dt><dd>{TYPE[ship.ship_type] ?? word(ship.ship_type)}</dd></>}
+        <dt>{t`Motion`}</dt><dd title={BASIS[ship.motion_by]}><select aria-label={t`Motion`} value={ship.motion} onChange={(e) => void app.correct([id], e.target.value as Ship['motion'])}>
+          <option value="moving">{t`moving`}</option>
+          <option value="standing">{t`standing`}</option>
         </select></dd>
-        {ship.motion === 'moving' && <><dt>Speed</dt><dd>{ship.speed_kn ? `about ${ship.speed_kn.toFixed(0)} knots` : 'not known'}</dd></>}
-        {ship.heading_deg !== null && <><dt>Heading</dt><dd>{ship.heading_deg.toFixed(0)}°{ship.motion === 'standing' && ship.source === 'auto' ? ' or opposite' : ''}</dd></>}
-        {ship.ais_status && <><dt>AIS</dt><dd><AisMatch ship={ship} /></dd></>}
-        <dt>Place</dt><dd>{coordinate(ship.lat, 'N', 'S')}, {coordinate(ship.lon, 'E', 'W')}</dd>
-        <dt>Zone</dt><dd>{ship.zone}</dd>
-        {ship.flags.length > 0 && <><dt>Note</dt><dd>{ship.flags.map((f) => FLAG[f] ?? f).join(', ')}</dd></>}
-        <dt>Review</dt><dd>{removed ? 'removed' : REVIEW[ship.review]}</dd>
+        {ship.motion === 'moving' && <><dt>{t`Speed`}</dt><dd>{ship.speed_kn ? t`about ${ship.speed_kn.toFixed(0)} knots` : t`not known`}</dd></>}
+        {ship.heading_deg !== null && <><dt>{t`Heading`}</dt><dd>{ship.heading_deg.toFixed(0)}°{ship.motion === 'standing' && ship.source === 'auto' ? t` or opposite` : ''}</dd></>}
+        {ship.ais_status && <><dt>{t`AIS`}</dt><dd><AisMatch ship={ship} /></dd></>}
+        <dt>{t`Place`}</dt><dd>{coordinates(ship.lat, ship.lon)}</dd>
+        <dt>{t`Zone`}</dt><dd>{word(ship.zone)}</dd>
+        {ship.flags.length > 0 && <><dt>{t`Note`}</dt><dd>{ship.flags.map((f) => FLAG[f] ?? f).join(', ')}</dd></>}
+        <dt>{t`Review`}</dt><dd>{removed ? t`removed` : REVIEW[ship.review]}</dd>
       </dl>
-      {removed && <span className="soft">{REMOVED[ship.filter_reason!] ?? ship.filter_reason}. Put it back if it is a ship.</span>}
-      <input key={ship.id} aria-label="Note" placeholder="Note" maxLength={1000} defaultValue={ship.note ?? ''}
+      {removed && <span className="soft">{t`${REMOVED[ship.filter_reason!] ?? ship.filter_reason!}. Put it back if it is a ship.`}</span>}
+      <input key={ship.id} aria-label={t`Note`} placeholder={t`Note`} maxLength={1000} defaultValue={ship.note ?? ''}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         onBlur={(e) => { const note = e.target.value; if (note !== (ship.note ?? '')) void app.attempt(() => api.changeShip(id, { note })); }} />
       <div className="row wrap">
-        <button className="main" disabled={ship.review === 'accepted'} onClick={() => decide('accepted')}>{removed ? 'Put back' : 'Accept'}</button>
-        <button disabled={ship.review === 'declined'} onClick={() => decide('declined')}>Decline</button>
+        <button className="main" disabled={ship.review === 'accepted'} onClick={() => decide('accepted')}>{removed ? t`Put back` : t`Accept`}</button>
+        <button disabled={ship.review === 'declined'} onClick={() => decide('declined')}>{t`Decline`}</button>
         {ship.source === 'auto' && ship.filter_reason !== 'land' && (
-          <button title={isFixed ? 'Ships here are reported again, in every image' : 'A platform, turbine, rock or buoy. Detections here are left out, in every image'} onClick={() => setFixed(!isFixed)}>
-            {isFixed ? 'No fixed object here' : 'Fixed object'}
+          <button title={isFixed ? t`Ships here are reported again, in every image` : t`A platform, turbine, rock or buoy. Detections here are left out, in every image`} onClick={() => setFixed(!isFixed)}>
+            {isFixed ? t`No fixed object here` : t`Fixed object`}
           </button>
         )}
-        <button title="Draw it again, to correct its place, length and heading" onClick={redraw}>Redraw</button>
-        <button title="Back to the review, with M" onClick={() => app.go('gallery')}>Gallery</button>
-        <button className="push" disabled={!waiting.length} onClick={following}>Next ship</button>
+        <button title={t`Draw it again, to correct its place, length and heading`} onClick={redraw}>{t`Redraw`}</button>
+        <button title={t`Back to the review, with M`} onClick={() => app.go('gallery')}>{t`Gallery`}</button>
+        <button className="push" disabled={!waiting.length} onClick={following}>{t`Next ship`}</button>
       </div>
     </div>
   );

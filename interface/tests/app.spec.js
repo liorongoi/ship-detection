@@ -452,6 +452,7 @@ test('Ctrl+A ticks every ship in the list, on all pages', async ({ page }) => {
   await service.close();
   service = await serve(records(80));
   await page.setViewportSize({ width: 1024, height: 600 });
+  await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 ships');
   await expect(page.locator('.pages')).toContainText('Page 1 of');
@@ -486,6 +487,7 @@ test('PgUp and PgDn turn the pages of the review', async ({ page }) => {
   await service.close();
   service = await serve(records(80));
   await page.setViewportSize({ width: 1024, height: 600 });
+  await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 ships');
   const pages = page.locator('.pages');
@@ -509,6 +511,7 @@ test('M goes to the map and back to the same place in the review', async ({ page
   await service.close();
   service = await serve(records(80));
   await page.setViewportSize({ width: 1024, height: 600 });
+  await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 ships');
   await page.selectOption('[aria-label=Order]', 'long');
@@ -817,4 +820,23 @@ test('the map shows the ships and wakes of all images, or only of the chosen one
   await page.locator('.crop > button').first().click();
   await page.keyboard.press('m');
   await expect(page.locator('.side .item').nth(5)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the review shows many rows, as many as the size of the pictures allows', async ({ page }) => {
+  const ship = service.data.ships[0];
+  service.data.ships = Array.from({ length: 200 }, (_, i) => ({ ...ship, properties: { ...ship.properties, id: `s${i}`, review: 'unreviewed', removed: null } }));
+  await page.goto(service.address);
+  await go(page, 'Review');
+  const rows = () => page.locator('.crop').evaluateAll((all) => new Set(all.map((c) => Math.round(c.getBoundingClientRect().top))).size);
+  for (const [width, height, least] of [[1280, 720, 3], [1440, 810, 4], [1920, 1080, 4]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(rows, `${width}`).toBeGreaterThanOrEqual(least);
+    expect(await page.evaluate(misfits)).toEqual([]);
+  }
+  const small = await page.locator('.crop').count();
+  await page.selectOption('[aria-label="Size of the pictures"]', 'large');
+  await expect.poll(() => page.locator('.crop').count()).toBeLessThan(small);
+  await page.reload();
+  await go(page, 'Review');
+  await expect(page.locator('[aria-label="Size of the pictures"]')).toHaveValue('large');
 });

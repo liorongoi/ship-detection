@@ -25,7 +25,7 @@ a { color: var(--main) }
 nav { --main: var(--here) }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 1px }
 table { border-collapse: collapse; width: 100% }
-td, th { text-align: start; vertical-align: top; padding: .22rem .9rem .22rem 0; border-bottom: 1px solid var(--line) }
+td, th { text-align: start; vertical-align: top; padding-block: .22rem; padding-inline: 0 .9rem; border-bottom: 1px solid var(--line) }
 .two { columns: 2; column-gap: 2.4rem } .two div { break-inside: avoid; padding: .16rem 0; border-bottom: 1px solid var(--line) }
-code, kbd { font: .93em Consolas, monospace; background: var(--field); border-radius: .25rem; padding: .05rem .3rem }
+code, kbd { font: .93em Consolas, monospace; background: var(--field); border-radius: .25rem; padding: .05rem .3rem; direction: ltr; unicode-bidi: isolate }
 .soft { color: var(--soft) }

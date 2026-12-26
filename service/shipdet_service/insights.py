@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
-from shipdet_contracts.api import AreaImages, Insights, Report
+from shipdet_contracts.api import AreaImages, Insights, Language, Report
 from shipdet_worker.align import VIEWS
 
 from . import report
@@ -167,11 +167,13 @@ class InsightsMaker:
             mode="json", exclude={"grid": True, "shapes": True, "lanes": {"__all__": {"line"}}}
         )
 
-    def report(self, image_ids: Sequence[str], area: dict | None = None) -> Report:
+    def report(
+        self, image_ids: Sequence[str], area: dict | None = None, language: Language = "en"
+    ) -> Report:
         """Writes the report of these images into a folder of its own."""
         found = self.make(image_ids, area)
         try:
-            place, files = report.write(found, self.folder, self.area, datetime.now())
+            place, files = report.write(found, self.folder, self.area, datetime.now(), language)
         except OSError as error:
             raise JobProblem("The report could not be saved. Is the disk full?") from error
         return Report(folder=str(place), files=files)

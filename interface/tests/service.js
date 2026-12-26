@@ -7,6 +7,7 @@ const PAGE = new URL('../../service/shipdet_service/interface/', import.meta.url
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
 /** Made by the analysis itself, from the made-up sea of tests/test_insights.py. */
 const INSIGHTS = JSON.parse(await readFile(new URL('insights.json', import.meta.url)));
+const HEBREW_INSIGHTS = { ...INSIGHTS, ...JSON.parse(await readFile(new URL('insights-he.json', import.meta.url))) };
 const STATES = ['running', 'queued', 'paused', 'failed', 'stopped', 'needs_review', 'reviewed', 'new'];
 
 export function records(count = 24) {
@@ -68,6 +69,7 @@ export async function serve(data = records()) {
       try {
         const file = await readFile(join(PAGE, path === '/' ? 'index.html' : path));
         answer.setHeader('content-type', TYPES[extname(path === '/' ? '.html' : path) || '.html'] ?? 'application/octet-stream');
+        if (path === '/' && data.language === 'he') return answer.end(file.toString().replace('<html lang="en">', '<html lang="he" dir="rtl">'));
         return answer.end(file);
       } catch { answer.statusCode = 404; return answer.end(); }
     }
@@ -77,6 +79,7 @@ export async function serve(data = records()) {
     const body = Buffer.concat(chunks).toString();
     if (request.method !== 'GET') asked.push(`${request.method} ${path.slice(5)}${body && body.length < 300 ? ` ${body}` : ''}`);
     const call = `${request.method} ${path}`;
+    if (call === 'PUT /api/language') { data.language = JSON.parse(body).language; return json({ language: data.language }); }
     if (call === 'GET /api/events') {
       answer.setHeader('content-type', 'text/event-stream');
       answer.write(`data: ${now()}\n\n`);
@@ -87,7 +90,7 @@ export async function serve(data = records()) {
       const image_ids = data.images.filter((i) => ['needs_review', 'reviewed'].includes(i.state)).map((i) => i.id);
       return json(image_ids.length ? [{ image_ids, to_review: Object.fromEntries(data.images.filter((i) => i.to_review).map((i) => [i.id, i.to_review])) }] : []);
     }
-    if (call === 'POST /api/insights') return json(INSIGHTS);
+    if (call === 'POST /api/insights') return json(data.language === 'he' ? HEBREW_INSIGHTS : INSIGHTS);
     if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
@@ -140,7 +143,7 @@ export async function serve(data = records()) {
         ship_type: null, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'GET /api/detectors') return json({ detectors: data.detectors, problem: null });
     if (call === 'POST /api/detectors/training') { data.training = { satellite: JSON.parse(body).satellite, stage: 'Training', progress: 0.37 }; change(); }

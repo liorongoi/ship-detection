@@ -1,7 +1,8 @@
 // The same job buttons and words everywhere (UI-4).
 import { api, type Image, type Job } from './api';
 import { useApp } from './state';
-import { duration, many, SATELLITE, STATE, time } from './text';
+import { duration, SATELLITE, STATE, time } from './text';
+import { many, t, word } from './language';
 
 export function JobButtons({ image }: { image: Image }) {
   const app = useApp();
@@ -15,22 +16,22 @@ export function JobButtons({ image }: { image: Image }) {
   };
   const remove = () =>
     app.confirm({
-      title: 'Delete this work?',
+      title: t`Delete this work?`,
       about: job?.state === 'done'
-        ? `This removes the job, ${many(image.ships + image.removed, 'detection')} with your review, and the shapefile. The image itself stays.`
-        : 'This removes the job and what it found so far. The image itself stays.',
-      yes: 'Delete',
+        ? t`This removes the job, ${many(image.ships + image.removed, 'detection')} with your review, and the shapefile. The image itself stays.`
+        : t`This removes the job and what it found so far. The image itself stays.`,
+      yes: t`Delete`,
       step: () => api.deleteJob(job!.id),
     });
   const ended = state === 'failed' || state === 'stopped';
   return (
     <>
       <button disabled={!(state === undefined || state === 'paused' || ended)} onClick={start}>
-        {state === 'paused' ? 'Resume' : ended ? 'Try again' : 'Start'}
+        {state === 'paused' ? t`Resume` : ended ? t`Try again` : t`Start`}
       </button>
-      <button disabled={state !== 'running' && state !== 'queued'} onClick={() => change('pause')}>Pause</button>
-      <button disabled={state !== 'running' && state !== 'queued' && state !== 'paused'} onClick={() => change('stop')}>Stop</button>
-      <button className="bad" disabled={!job} onClick={remove}>Delete</button>
+      <button disabled={state !== 'running' && state !== 'queued'} onClick={() => change('pause')}>{t`Pause`}</button>
+      <button disabled={state !== 'running' && state !== 'queued' && state !== 'paused'} onClick={() => change('stop')}>{t`Stop`}</button>
+      <button className="bad" disabled={!job} onClick={remove}>{t`Delete`}</button>
     </>
   );
 }
@@ -42,17 +43,17 @@ export function note(image: Image, job: Job | undefined): string {
   const percent = `${Math.floor((job?.progress ?? 0) * 100)}%`;
   switch (image.state) {
     case 'running': {
-      if (!job || job.stage !== 'Finding ships') return `${job?.stage ?? 'Starting'}…`;
-      const left = job.seconds_left ? `, about ${duration(job.seconds_left)} left` : '';
-      return `Finding ships, ${percent}${left}. ${many(job.ships_so_far, 'ship')} so far`;
+      if (!job || job.stage !== 'Finding ships') return `${word(job?.stage ?? 'Starting')}…`;
+      const left = job.seconds_left ? t`, about ${duration(job.seconds_left)} left` : '';
+      return t`Finding ships, ${percent}${left}. ${many(job.ships_so_far, 'ship')} so far`;
     }
-    case 'paused': return `Paused at ${percent}. Nothing is lost`;
-    case 'queued': return 'Waiting for its turn';
-    case 'stopped': return `Stopped at ${percent}. ${many(image.ships, 'ship')} found, marked incomplete`;
-    case 'failed': return job?.error ?? 'Failed';
-    case 'needs_review': return `${many(image.to_review, 'ship')} to review`;
-    case 'reviewed': return image.ships ? `${many(image.ships, 'ship')}, all reviewed` : 'No ships found';
-    case 'new': return 'Not searched for ships yet';
+    case 'paused': return t`Paused at ${percent}. Nothing is lost`;
+    case 'queued': return t`Waiting for its turn`;
+    case 'stopped': return t`Stopped at ${percent}. ${many(image.ships, 'ship')} found, marked incomplete`;
+    case 'failed': return job?.error ?? t`Failed`;
+    case 'needs_review': return t`${many(image.to_review, 'ship')} to review`;
+    case 'reviewed': return image.ships ? t`${many(image.ships, 'ship')}, all reviewed` : t`No ships found`;
+    case 'new': return t`Not searched for ships yet`;
   }
 }
 
