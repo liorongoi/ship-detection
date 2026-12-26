@@ -39,15 +39,16 @@ The database counts changes that a shapefile does not have yet (`shapefile_due`)
 ## The chat assistant
 
 `chat.py` starts llama.cpp, gives the question to the model, and lets it ask for lookups until it
-answers. `facts.py` holds the lookups. The model has to begin with a lookup, never calculates, and
-an answer with a number that no lookup returned goes back once and is then withheld. To try it
-without a graphics card, put `llama-server` in `D:\chat\llama`, the model in `D:\chat`, and add
-`--chat D:\chat --chat-on-processor`. An answer then takes minutes.
+answers. `facts.py` holds the lookups. The model has to begin with a lookup or a question
+back, and leaves sums to `calculate`. An answer goes back if it holds a number that no lookup
+returned, or if a second reading objects to it. After two such refusals it is withheld. To try it
+without a graphics card, put `llama-server` in `D:\chat\llama`, the two files of the model in
+`D:\chat`, and add `--chat D:\chat --chat-on-processor`. An answer then takes minutes.
 
 - **A new lookup:** add its choices and its function to `facts.py`, its name to `ChatLookup` in
   `api.py`, and its words to `text.ts`. Return finished counts with notes, not raw rows.
 - **Another model or a newer llama.cpp:** change `installer/chat.json`, and `MODEL` in `chat.py`.
-  Then ask the questions in `docs/models.md` again.
+  Then run the test in `docs/models.md` again.
 
 ## Usual changes
 

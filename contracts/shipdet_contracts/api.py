@@ -430,6 +430,7 @@ class ChatLookup(Record):
         "list_images",
         "area_insights",
         "guide",
+        "calculate",
         "not_in_data",
     ]
     choices: dict[str, Any] = Field(description="What it asked for, only what it chose itself")
@@ -445,9 +446,12 @@ class ChatShip(Record):
 
 class ChatAnswer(Record):
     text: str
-    basis: Literal["data", "no_data", "withheld"] = Field(
-        description="no_data: nothing in the records was used. withheld: the assistant wrote "
-        "numbers that are not in what it looked up, so its answer is not shown"
+    basis: Literal["data", "no_data", "question", "withheld"] = Field(
+        description="no_data: nothing in the records was used. question: the assistant asks the "
+        "operator what was meant. withheld: its answer failed a check, so it is not shown"
+    )
+    options: list[str] = Field(
+        default_factory=list, description="Answers to choose from, if it asks something"
     )
     lookups: list[ChatLookup]
     ships: list[ChatShip]
@@ -456,7 +460,7 @@ class ChatAnswer(Record):
 class ChatStep(Record):
     """Sent while a question is answered, one line of JSON each. The last one ends it."""
 
-    step: Literal["starting", "thinking", "looking", "done", "failed"]
+    step: Literal["starting", "thinking", "looking", "checking", "done", "failed"]
     answer: ChatAnswer | None = None
     problem: str | None = None
 

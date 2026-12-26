@@ -46,7 +46,7 @@ export function Chat({ talks, setTalks, close }: { talks: Talk[]; setTalks: (tal
         <button aria-label="Close the chat" onClick={close}>✕</button>
       </div>
       {!card ? <p>The assistant found no NVIDIA graphics card that it can use. The rest of the app works without it.</p>
-        : talks.length ? <Conversation talks={talks} step={step} />
+        : talks.length ? <Conversation talks={talks} step={step} send={send} />
           : (
             <div className="ideas">
               <p className="soft">Answers come from the records on this computer. Nothing is sent anywhere.</p>
@@ -64,7 +64,7 @@ export function Chat({ talks, setTalks, close }: { talks: Talk[]; setTalks: (tal
   );
 }
 
-function Conversation({ talks, step }: { talks: Talk[]; step: ChatStep['step'] | null }) {
+function Conversation({ talks, step, send }: { talks: Talk[]; step: ChatStep['step'] | null; send: (text: string) => void }) {
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
@@ -96,6 +96,9 @@ function Conversation({ talks, step }: { talks: Talk[]; step: ChatStep['step'] |
                 {talk.answer.text.split('\n').filter(Boolean).map((line, n) => <p key={n} dir="auto" className={line.startsWith('- ') ? 'point' : undefined}>{line.replace(/^- /, '')}</p>)}
                 {talk.answer.ships.length > 0 && (
                   <div className="row wrap">{talk.answer.ships.map((ship, n) => <button key={ship.id} onClick={() => app.show(ship.image_id, ship.id)}>{talk.answer!.ships.length > 1 ? `Ship ${n + 1}` : 'Show the ship'}</button>)}</div>
+                )}
+                {i === talks.length - 1 && !!talk.answer.options?.length && (
+                  <div className="row wrap">{talk.answer.options.map((option) => <button key={option} dir="auto" onClick={() => send(option)}>{option}</button>)}</div>
                 )}
                 <p className="soft">{BASIS_OF_ANSWER[talk.answer.basis]}{lookupWords(talk.answer.lookups)}</p>
               </>

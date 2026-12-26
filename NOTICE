@@ -13,8 +13,8 @@ from the same projects and are not stored in this repository. A copy of the
 licence is at https://www.apache.org/licenses/LICENSE-2.0
 
 The NVIDIA installer can install a chat assistant. It holds llama.cpp, MIT License, whose text is in
-installer/llama-licence.txt, and uses the language model Gemma 4 12B by Google, Apache License,
-Version 2.0, https://ai.google.dev/gemma. The model is not stored in this repository.
+installer/llama-licence.txt, and uses the language model Qwen4-35B-A3B by Alibaba Cloud, Apache
+License, Version 2.0, https://huggingface.co/Qwen/Qwen4-35B-A3B, made smaller by Unsloth. The model is not stored in this repository.
 
 interface/mockup shows Copernicus Sentinel data 2020-2024, changed in size and
 contrast, and ship positions published by Ai2.

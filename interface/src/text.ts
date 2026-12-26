@@ -56,18 +56,19 @@ export const BASIS: Record<Ship['motion_by'], string> = {
 
 export const CHAT_IDEAS = ['How many ships were found in each image?', 'Which are the 5 longest ships?', 'What is usual in this area?', 'How do I compare with AIS?'];
 export const CHAT_STEP: Record<ChatStep['step'], string> = {
-  starting: 'Starting. The first question takes longer.', thinking: 'Thinking…', looking: 'Looking it up…', done: '', failed: '',
+  starting: 'Starting. The first question takes longer.', thinking: 'Thinking…', looking: 'Looking it up…', checking: 'Checking the answer…', done: '', failed: '',
 };
 export const BASIS_OF_ANSWER: Record<ChatAnswer['basis'], string> = {
-  data: 'Looked up: ', no_data: 'Not from your data. ', withheld: 'Its numbers did not match the records, so the answer is not shown. ',
+  data: 'Looked up: ', no_data: 'Not from your data. ', question: 'It asks, so that it does not have to guess. ', withheld: 'Its answer failed a check, so it is not shown. ',
 };
 const LOOKUP: Record<ChatAnswer['lookups'][number]['name'], string> = {
-  overview: 'the whole library', count_ships: 'number of ships', list_ships: 'list of ships', ship_details: 'one ship', list_images: 'list of images', area_insights: 'the insights of the area', guide: 'the guide', not_in_data: '',
+  overview: 'the whole library', count_ships: 'number of ships', list_ships: 'list of ships', ship_details: 'one ship', list_images: 'list of images', area_insights: 'the insights of the area', guide: 'the guide', calculate: 'worked out', not_in_data: '',
 };
 const ORDERING = ['limit', 'largest_first', 'ship'];
 /** What an answer rests on, such as "number of ships (motion moving): 14". */
 export function lookupWords(lookups: ChatAnswer['lookups']): string {
   const words = lookups.filter((l) => l.name !== 'not_in_data').map(({ name, choices, found }) => {
+    if (name === 'calculate') return `${LOOKUP[name]} (${choices.what} of ${choices.a} and ${choices.b})`;
     const chosen = Object.entries(choices).filter(([key]) => !ORDERING.includes(key)).map(([key, value]) => `${key.replaceAll('_', ' ')} ${String(value).replaceAll('_', ' ')}`);
     return `${LOOKUP[name]}${chosen.length ? ` (${chosen.join(', ')})` : ''}${found == null ? '' : `: ${found.toLocaleString('en')}`}`;
   });
