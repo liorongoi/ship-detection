@@ -57,10 +57,10 @@ Copy-Item "$repository\interface\public\guide" $app -Recurse
 Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\models" "$app\area"
 Copy-Item "$repository\NOTICE", "$repository\installer\ship-finder.ico" $app
 
+$chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json
 if ($Gpu) {
     # The program that runs the language model. It uses the NVIDIA libraries that PyTorch brings,
     # so its own copies are left out. The model itself lies beside the installer (chat.json).
-    $chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json
     $archive = "$Output\llama.zip"
     Invoke-WebRequest $chat.program.url -OutFile $archive
     $found = (Get-FileHash $archive).Hash.ToLower()
