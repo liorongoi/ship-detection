@@ -10,7 +10,7 @@ and `docs/security.md` the protections.
 |---|---|---|
 | `interface` | The browser | Shows and asks. It knows only the web API |
 | `service` | One, on 127.0.0.1 | Owns the database, the queue and the shapefiles. It never opens an image and never loads a model |
-| `worker` | One for each job, picture or check | Reads images, runs the networks, writes a result file. It never opens the database |
+| `worker` | One for each job, picture or check, and up to five more that read along with a radar job on a graphics card | Reads images, runs the networks, writes a result file. It never opens the database |
 | `llama-server` | One, on 127.0.0.1, while questions are asked | Runs the language model. Only in the NVIDIA version, if chosen in the installer |
 | `contracts` | None | What the others share: the API records, `schema.sql`, the detector description |
 

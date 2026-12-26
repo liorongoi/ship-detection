@@ -83,6 +83,13 @@ def _inspect(_: argparse.Namespace) -> None:
         print(json.dumps(inspect(Path(json.loads(line)))), flush=True)
 
 
+def _read(_: argparse.Namespace) -> None:
+    """Pieces of an image for the job that started this process."""
+    from .readers import serve
+
+    serve()
+
+
 def _picture(args: argparse.Namespace) -> None:
     from .picture import make_picture
 
@@ -151,6 +158,9 @@ def main() -> int:
 
     command = commands.add_parser("inspect", help="check products named on the input")
     command.set_defaults(run=_inspect)
+
+    command = commands.add_parser("read", help="read pieces of an image for a job")
+    command.set_defaults(run=_read)
 
     command = commands.add_parser("picture", help="make a copy of an image for the map")
     command.add_argument("product", type=Path)

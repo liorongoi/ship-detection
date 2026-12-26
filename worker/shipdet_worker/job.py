@@ -20,14 +20,14 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
 import torch
-from shipdet_contracts.detector import RawDetection, ShipDetection
+from shipdet_contracts.detector import RawDetection, Satellite, ShipDetection
 
 from .area import inside, touches
 from .attributes import describe_ships
@@ -38,6 +38,7 @@ from .device import DeviceChoice, choose_device
 from .land import LandMap
 from .priority import lower_priority
 from .products import Product, ProductError, recognise
+from .readers import DistantScene, how_many, more_readers
 from .scenes import Scene, open_scene
 from .sea import sea_flags
 from .surf import SEEN_ABOVE, looks_like_wave
@@ -254,8 +255,12 @@ def run_job(
         tiles = _useful(scene, plan, order, clouds)
         progress = Progress(folder)
         try:
-            if not _search(scene, detector, order, tiles, progress, say, paused, choice):
-                return False
+            count = _helpers(product, order, choice)
+            with more_readers(order.product, order.earlier, count) as helpers:
+                if not _search(
+                    scene, detector, order, tiles, progress, say, paused, choice, helpers
+                ):
+                    return False
             say({"stage": "Checking the ships"})
             found = finish(scene, detector, progress.found, _cutoff(detector, order), True)
             ships = _keep_inside(found, order)
@@ -268,6 +273,17 @@ def run_job(
             return True
         finally:
             progress.close()
+
+
+def _helpers(product: Product, order: Order, choice: DeviceChoice) -> int:
+    """How many processes read along with this one.
+
+    Only a graphics card finds ships faster than one process reads a radar image. Sentinel-2
+    images gain nothing: their files are already unpacked on all cores.
+    """
+    if not choice.is_gpu or product.satellite != Satellite.SENTINEL_1:
+        return 0
+    return how_many(order.threads) - 1
 
 
 def _cutoff(detector: SkylightDetector, order: Order) -> float:
@@ -283,6 +299,7 @@ def _search(
     say: Callable[[dict], None],
     paused: threading.Event,
     choice: DeviceChoice,
+    helpers: Sequence[DistantScene] = (),
 ) -> bool:
     """Runs the detector over the tiles that are left. False if it was paused before the end."""
     about = detector.description
@@ -309,7 +326,7 @@ def _search(
         )
 
     report()
-    for result in search(scene, detector, tiles[progress.done :], group):
+    for result in search(scene, detector, tiles[progress.done :], group, helpers):
         progress.add(result.tiles, result.skipped, result.ships)
         report()
         if paused.is_set() and progress.done < len(tiles):

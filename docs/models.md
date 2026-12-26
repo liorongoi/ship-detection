@@ -103,6 +103,23 @@ The limit of 0.9 was chosen on these same areas. Split into 150 and 250 areas, i
 choice in both parts. Ai2 has since replaced this second look with a model built on OlmoEarth,
 which has not been tried here.
 
+## Reading radar images
+
+Bending a Sentinel-1 image to the map takes longer than finding its ships on a graphics card. With a
+card, further processes therefore read along (`readers.py`), up to six with the job itself, one core
+staying free. Measured on 26 December 2026 on a processor with 4 cores, on an image off Fujairah with
+an earlier one, on every eighth row of tiles:
+
+| Processes | Reading a whole image, estimated | Memory |
+|---|---|---|
+| 1 | 18.8 min | 1.6 GB |
+| 4 | 3.4 min | 3.6 GB |
+
+The first of these also filled the disk cache; another measurement gave 12.9 and 4.1 minutes. The tiles
+were the same to the last bit, and a job around Fujairah gave the same 71 detections, also after a pause.
+Not yet measured with a graphics card. Sentinel-2 gains nothing: its files are unpacked on all cores
+anyway. Landsat was not tried.
+
 ## Sentinel-2 marks
 
 152 areas of about 8 by 8 km from around the world, set aside by Ai2 for checking, with 486
