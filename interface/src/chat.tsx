@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ask, type ChatAnswer, type ChatStep, type ChatTable } from './api';
 import { BASIS_OF_ANSWER, CHAT_IDEAS, CHAT_STEP, lookupWords } from './text';
+import { t } from './language';
 
 export interface Talk { question: string; answer?: ChatAnswer; problem?: string }
 
@@ -52,24 +53,24 @@ export function Chat({ talking, card, show }: { talking: Talking; card: boolean;
   const field = useRef<HTMLTextAreaElement>(null);
   const send = async (question: string) => { await talking.send(question); field.current?.focus(); };
   return (
-    <section className="chat" aria-label="Chat" onKeyDown={(e) => e.stopPropagation()}>
+    <section className="chat" aria-label={t`Chat`} onKeyDown={(e) => e.stopPropagation()}>
       <div className="row">
-        <h2>Chat</h2><span className="push" />
-        {card && <button disabled={!talks.length || !!step} onClick={talking.clear}>New chat</button>}
+        <h2>{t`Chat`}</h2><span className="push" />
+        {card && <button disabled={!talks.length || !!step} onClick={talking.clear}>{t`New chat`}</button>}
       </div>
-      {!card ? <p>The assistant found no NVIDIA graphics card that it can use. The rest of the app works without it.</p>
+      {!card ? <p>{t`The assistant found no NVIDIA graphics card that it can use. The rest of the app works without it.`}</p>
         : talks.length ? <Conversation talks={talks} step={step} send={send} show={(ship) => { talking.lay(null); show(ship); }} lay={talking.lay} />
           : (
             <div className="talk" tabIndex={0}>
               <div className="ideas">{CHAT_IDEAS.map((idea) => <button key={idea} onClick={() => void send(idea)}>{idea}</button>)}</div>
-              <p className="soft">Answers come from the records on this computer. Nothing is sent anywhere.</p>
+              <p className="soft">{t`Answers come from the records on this computer. Nothing is sent anywhere.`}</p>
             </div>
           )}
       {card && (
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); void send(text); }}>
-          <textarea ref={field} dir="auto" rows={2} maxLength={2000} aria-label="Your question" placeholder="Write a question about ships, images or the app" value={text}
+          <textarea ref={field} dir="auto" rows={2} maxLength={2000} aria-label={t`Your question`} placeholder={t`Write a question about ships, images or the app`} value={text}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
-          {step ? <button key="stop" type="button" onClick={talking.stop}>Stop</button> : <button key="send" className="main" disabled={!text.trim()}>Send</button>}
+          {step ? <button key="stop" type="button" onClick={talking.stop}>{t`Stop`}</button> : <button key="send" className="main" disabled={!text.trim()}>{t`Send`}</button>}
         </form>
       )}
     </section>
@@ -83,7 +84,7 @@ function Conversation({ talks, step, send, show, lay }: { lay: Talking['lay']; t
   useLayoutEffect(() => { host.current!.scrollTop = newest.current!.offsetTop - host.current!.offsetTop; }, [talks]);
 
   return (
-    <div className="talk" ref={host} tabIndex={0} aria-label="Conversation" aria-live="polite">
+    <div className="talk" ref={host} tabIndex={0} aria-label={t`Conversation`} aria-live="polite">
       {talks.map((talk, i) => (
         <div key={i} ref={i === talks.length - 1 ? newest : undefined}>
           <p className="asked" dir="auto">{talk.question}</p>
@@ -91,7 +92,7 @@ function Conversation({ talks, step, send, show, lay }: { lay: Talking['lay']; t
             <>
               {talk.answer.text.split('\n').filter(Boolean).map((line, n) => <p key={n} dir="auto" className={line.startsWith('- ') ? 'point' : undefined}>{line.replace(/^- /, '')}</p>)}
               {(talk.answer.ships.length > 0 || !!talk.answer.tables?.length) && (
-                <div className="row wrap">{!!talk.answer.tables?.length && <button onClick={() => lay(talk.answer!.tables!)}>{talk.answer.tables[0]!.chart.length ? 'Show the chart' : 'Show the table'}</button>}{talk.answer.ships.map((ship, n) => <button key={ship.id} onClick={() => show(ship)}>{talk.answer!.ships.length > 1 ? `Ship ${n + 1}` : 'Show the ship'}</button>)}</div>
+                <div className="row wrap">{!!talk.answer.tables?.length && <button onClick={() => lay(talk.answer!.tables!)}>{talk.answer.tables[0]!.chart.length ? t`Show the chart` : t`Show the table`}</button>}{talk.answer.ships.map((ship, n) => <button key={ship.id} onClick={() => show(ship)}>{talk.answer!.ships.length > 1 ? t`Ship ${n + 1}` : t`Show the ship`}</button>)}</div>
               )}
               {i === talks.length - 1 && !!talk.answer.options?.length && (
                 <div className="row wrap">{talk.answer.options.map((option) => <button key={option} dir="auto" onClick={() => send(option)}>{option}</button>)}</div>

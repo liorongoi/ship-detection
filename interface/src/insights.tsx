@@ -7,32 +7,33 @@ import { InsightMap, RAMP, type Surface } from './insightmap';
 import { imageName } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
-import { AIS, many, percent, SATELLITE, TYPE } from './text';
+import { AIS, distance, metres, percent, SATELLITE, TYPE } from './text';
+import { leftToRight, many, t, word } from './language';
 
 type Topic = 'short' | 'crowding' | 'traffic' | 'standing' | 'spacing' | 'time' | 'ships' | 'odd' | 'accuracy' | 'checks';
 type Finding = Insights['findings'][number];
 type Bars = { name: string; value: number }[];
 
 const TOPIC: Record<Topic, string> = {
-  short: 'In short', crowding: 'Crowding', traffic: 'Lanes', standing: 'Standing', spacing: 'Spacing', time: 'Days', ships: 'Ships', odd: 'Unusual', accuracy: 'Accuracy', checks: 'Checks',
+  short: t`In short`, crowding: t`Crowding`, traffic: t`Lanes`, standing: t`Standing`, spacing: t`Spacing`, time: t`Days`, ships: t`Ships`, odd: t`Unusual`, accuracy: t`Accuracy`, checks: t`Checks`,
 };
 /** What the map shows first for each topic. */
 const SURFACE: Partial<Record<Topic, Surface>> = { traffic: 'moving', standing: 'standing', spacing: 'moving' };
 /** A port is measured in single square kilometres, the open sea in thousands. */
-const water = (found: Insights) => `${found.per_km2.toLocaleString('en')} km²`;
-const near = (metres: number) => (metres < 1000 ? `${Math.round(metres)} m` : `${metres / 1000} km`);
+const water = (found: Insights) => t`${found.per_km2.toLocaleString('en')} km²`;
+const near = (metres: number) => distance(metres < 1000 ? Math.round(metres) : metres);
 const SURFACES: Record<Surface, { name: string; unit: string }> = {
-  all: { name: 'All ships', unit: 'ships on AREA' },
-  moving: { name: 'Moving ships', unit: 'moving ships on AREA' },
-  standing: { name: 'Standing ships', unit: 'standing ships on AREA' },
-  occupied: { name: 'How often a ship is near', unit: 'of images with a ship within NEAR' },
-  seen: { name: 'How often it was seen', unit: 'images show this place' },
+  all: { name: t`All ships`, unit: t`ships on AREA` },
+  moving: { name: t`Moving ships`, unit: t`moving ships on AREA` },
+  standing: { name: t`Standing ships`, unit: t`standing ships on AREA` },
+  occupied: { name: t`How often a ship is near`, unit: t`of images with a ship within NEAR` },
+  seen: { name: t`How often it was seen`, unit: t`images show this place` },
 };
 const ODD: Record<Insights['odd'][number]['why'], string> = {
-  against_lane: 'Against a lane', same_spot: 'Always at one spot', side_by_side: 'Side by side', alone: 'Standing alone',
+  against_lane: t`Against a lane`, same_spot: t`Always at one spot`, side_by_side: t`Side by side`, alone: t`Standing alone`,
 };
 const PAIR: Record<Insights['accuracy']['pairs'][number]['kind'], string> = {
-  'optical-optical': 'Optical to optical', 'radar-radar': 'Radar to radar', 'optical-radar': 'Optical to radar',
+  'optical-optical': t`Optical to optical`, 'radar-radar': t`Radar to radar`, 'optical-radar': t`Optical to radar`,
 };
 
 // Kept while other screens are open.
@@ -85,43 +86,43 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   return (
     <div className="map insights">
       <div className="side">
-        <section className="known" aria-label="Insights">
+        <section className="known" aria-label={t`Insights`}>
         <div className="row">
-          <h2>Insights</h2>
+          <h2>{t`Insights`}</h2>
           {areas && areas.length > 1 && (
-            <select aria-label="Area" value={group?.image_ids[0]} onChange={(e) => change({ first: e.target.value, skip: false, off: new Set() })}>
-              {areas.map((a, i) => <option key={a.image_ids[0]} value={a.image_ids[0]}>Area {i + 1}, {many(a.image_ids.length, 'image')}</option>)}
+            <select aria-label={t`Area`} value={group?.image_ids[0]} onChange={(e) => change({ first: e.target.value, skip: false, off: new Set() })}>
+              {areas.map((a, i) => <option key={a.image_ids[0]} value={a.image_ids[0]}>{t`Area ${i + 1}, ${many(a.image_ids.length, 'image')}`}</option>)}
             </select>
           )}
-          {group && <button className="push" aria-pressed={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? 'Done' : `Images: ${chosen.length}`}</button>}
-          {found && !choosing && (report?.folder ? <button className="main" title={report.folder} onClick={open}>Open the report</button>
-            : <button className="main" disabled={report?.busy} onClick={write}>{report?.busy ? 'Writing…' : 'Write the report'}</button>)}
+          {group && <button className="push" aria-pressed={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? t`Done` : t`Images: ${chosen.length}`}</button>}
+          {found && !choosing && (report?.folder ? <button className="main" title={report.folder} onClick={open}>{t`Open the report`}</button>
+            : <button className="main" disabled={report?.busy} onClick={write}>{report?.busy ? t`Writing…` : t`Write the report`}</button>)}
         </div>
         {areas && !group ? (
           <div className="begin">
-            <p>Here you will see where ships gather, the lanes they follow and how far apart they keep.</p>
-            <p className="soft">Search some images of the same water for ships first, and review the ships.</p>
-            <button className="main" onClick={() => app.go('map')}>Go to the map</button>
+            <p>{t`Here you will see where ships gather, the lanes they follow and how far apart they keep.`}</p>
+            <p className="soft">{t`Search some images of the same water for ships first, and review the ships.`}</p>
+            <button className="main" onClick={() => app.go('map')}>{t`Go to the map`}</button>
           </div>
         ) : choosing && group ? (
           <Choose group={group} off={view.off} change={(off) => change({ off })} />
         ) : waiting.length > 0 && !view.skip ? (
           <div className="begin">
-            <h3>Review first</h3>
-            <p>{many(waiting.reduce((sum, id) => sum + group!.to_review[id]!, 0), 'ship')} in {many(waiting.length, 'image')} still {waiting.length === 1 ? 'waits' : 'wait'} for your decision.</p>
-            <p className="soft">Insights count only ships that you kept, so that a wave or a platform does not become traffic.</p>
+            <h3>{t`Review first`}</h3>
+            <p>{waitingFor(many(waiting.reduce((sum, id) => sum + group!.to_review[id]!, 0), 'ship'), waiting.length)}</p>
+            <p className="soft">{t`Insights count only ships that you kept, so that a wave or a platform does not become traffic.`}</p>
             <div className="row wrap">
-              <button className="main" onClick={() => app.go('gallery')}>Review the ships</button>
-              {ready > 0 && <button onClick={() => change({ skip: true })}>Go on without {waiting.length === 1 ? 'this image' : 'these images'}</button>}
+              <button className="main" onClick={() => app.go('gallery')}>{t`Review the ships`}</button>
+              {ready > 0 && <button onClick={() => change({ skip: true })}>{waiting.length === 1 ? t`Go on without this image` : t`Go on without these images`}</button>}
             </div>
           </div>
         ) : found ? (
           <Told found={found} topic={view.topic} choose={(topic) => change({ topic })} />
         ) : (
           <div className="begin">
-            {busy && <><h3>Looking at {many(ready, 'image')}…</h3><p className="soft">The first time, each radar image is compared with the optical images. That can take a few minutes.</p></>}
+            {busy && <><h3>{t`Looking at ${many(ready, 'image')}…`}</h3><p className="soft">{t`The first time, each radar image is compared with the optical images. That can take a few minutes.`}</p></>}
             {problem && <p>{problem}</p>}
-            {areas && !chosen.length && <p>Choose at least one image.</p>}
+            {areas && !chosen.length && <p>{t`Choose at least one image.`}</p>}
           </div>
         )}
         </section>
@@ -132,18 +133,21 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   );
 }
 
+const waitingFor = (ships: string, images: number) =>
+  images === 1 ? t`${ships} in ${many(images, 'image')} still waits for your decision.` : t`${ships} in ${many(images, 'image')} still wait for your decision.`;
+
 /** Which images count. */
 function Choose({ group, off, change }: { group: AreaImages; off: Set<string>; change: (off: Set<string>) => void }) {
   const app = useApp();
   const images = group.image_ids.map((id) => app.images.find((i) => i.id === id)).filter((i) => !!i);
   return (
     <div className="told">
-      <Pages items={images} height={2.9} empty="No images.">
+      <Pages items={images} height={2.9} empty={t`No images.`}>
         {(image) => (
           <label className="item" key={image.id}>
             <input type="checkbox" checked={!off.has(image.id)} onChange={() => { const now = new Set(off); if (!now.delete(image.id)) now.add(image.id); change(now); }} />
             <span className="cut">{imageName(image)}</span>
-            <span className="state">{group.to_review[image.id] ? `${group.to_review[image.id]} to review` : many(image.ships, 'ship')}</span>
+            <span className="state">{group.to_review[image.id] ? t`${group.to_review[image.id]!} to review` : many(image.ships, 'ship')}</span>
           </label>
         )}
       </Pages>
@@ -163,15 +167,15 @@ function Told({ found, topic, choose }: { found: Insights; topic: Topic; choose:
   const names = new Map(app.images.map((i) => [i.id, imageName(i)]));
   return (
     <div className="told">
-      <div className="topics" role="group" aria-label="Topic">
+      <div className="topics" role="group" aria-label={t`Topic`}>
         {(Object.keys(TOPIC) as Topic[]).map((t) => <button key={t} aria-pressed={t === topic} onClick={() => choose(t)}>{TOPIC[t]}{t === 'checks' && failed ? ' !' : ''}</button>)}
       </div>
       {topic === 'odd' ? (
-        <Pages key={topic} items={found.odd} height={5} empty="Every ship fits the pattern.">
+        <Pages key={topic} items={found.odd} height={5} empty={t`Every ship fits the pattern.`}>
           {(o) => (
             <div className="item odd" key={o.why + o.ship_id}>
               <div><b>{ODD[o.why]}</b><span className="soft two-lines" title={o.about}>{o.about}</span></div>
-              <button title={`Open ${names.get(o.image_id) ?? 'its image'} on the map`} onClick={() => app.show(o.image_id, o.ship_id)}>Show</button>
+              <button title={t`Open ${names.get(o.image_id) ?? t`its image`} on the map`} onClick={() => app.show(o.image_id, o.ship_id)}>{t`Show`}</button>
             </div>
           )}
         </Pages>
@@ -179,18 +183,18 @@ function Told({ found, topic, choose }: { found: Insights; topic: Topic; choose:
         <Pages key={topic} items={[null, ...found.accuracy.pairs]} height={5.4} empty="">
           {(p) => p ? (
             <div className="item one" key={p.first + p.second}>
-              <b>{PAIR[p.kind]}: {p.good ? `${Math.round(Math.hypot(p.east_m!, p.north_m!))} m apart, within ${Math.round(p.doubt_m!)} m` : 'could not be measured'}</b>
+              <b>{PAIR[p.kind]}: {p.good ? t`${Math.round(Math.hypot(p.east_m!, p.north_m!))} m apart, within ${Math.round(p.doubt_m!)} m` : t`could not be measured`}</b>
               <span className="soft cut">{names.get(p.first)}</span><span className="soft cut">{names.get(p.second)}</span>
             </div>
           ) : <Summary key="summary" found={found} />}
         </Pages>
       ) : topic === 'checks' ? (
-        <Pages key={topic} items={found.checks} height={5.4} empty="Too few ships to check anything.">
-          {(c) => <div className="item one" key={c.what}><b>{c.passed ? '✓ Agrees' : '! Differs, so it is left out'}</b><span className="soft two-lines" title={c.what}>{c.what}</span><span className="soft cut">{c.first} and {c.second}</span></div>}
+        <Pages key={topic} items={found.checks} height={5.4} empty={t`Too few ships to check anything.`}>
+          {(c) => <div className="item one" key={c.what}><b>{c.passed ? t`✓ Agrees` : t`! Differs, so it is left out`}</b><span className="soft two-lines" title={c.what}>{c.what}</span><span className="soft cut">{t`${c.first} and ${c.second}`}</span></div>}
         </Pages>
       ) : (
-        <Pages key={topic} items={shown} height={10.4} empty={found.withheld.includes(topic as Finding['topic']) ? 'Left out, because a check failed. See Checks.' : 'The images do not show enough to say anything here.'}>
-          {(f, i) => <div className="finding" key={i}><p title={f.text}>{f.strength === 'possible' && <b className="maybe">Possible: </b>}{f.text}</p><small title={f.based_on}>{f.based_on}</small></div>}
+        <Pages key={topic} items={shown} height={10.4} empty={found.withheld.includes(topic as Finding['topic']) ? t`Left out, because a check failed. See Checks.` : t`The images do not show enough to say anything here.`}>
+          {(f, i) => <div className="finding" key={i}><p title={f.text}>{f.strength === 'possible' && <b className="maybe">{t`Possible:`} </b>}{f.text}</p><small title={f.based_on}>{f.based_on}</small></div>}
         </Pages>
       )}
     </div>
@@ -202,8 +206,8 @@ function Summary({ found }: { found: Insights }) {
   const between = a.typical_m['optical-radar'];
   return (
     <div className="item one">
-      <b>{between !== undefined ? `Radar and optical images lie ${Math.round(between)} m apart` : found.basis === 'both' ? 'Radar to optical could not be measured' : 'Only one kind of image, nothing to compare'}</b>
-      <span className="soft two-lines">{Object.keys(a.corrected).length ? 'The radar ships were moved by what was measured, so that they fit.' : 'The ships stay where the images show them.'}</span>
+      <b>{between !== undefined ? t`Radar and optical images lie ${Math.round(between)} m apart` : found.basis === 'both' ? t`Radar to optical could not be measured` : t`Only one kind of image, nothing to compare`}</b>
+      <span className="soft two-lines">{Object.keys(a.corrected).length ? t`The radar ships were moved by what was measured, so that they fit.` : t`The ships stay where the images show them.`}</span>
     </div>
   );
 }
@@ -240,28 +244,28 @@ function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking;
   const unit = found ? SURFACES[surface].unit.replace('AREA', water(found)).replace('NEAR', near(found.near_m)) : '';
   return (
     <section className="stage">
-      <div className="chart" ref={host} role="application" aria-label="Map of the insights. The mouse wheel zooms, dragging moves." />
+      <div className="chart" ref={host} role="application" aria-label={t`Map of the insights. The mouse wheel zooms, dragging moves.`} />
       <div className="tools">
-        <select aria-label="Colours show" value={surface} disabled={!found} onChange={(e) => setSurface(e.target.value as Surface)}>
+        <select aria-label={t`Colours show`} value={surface} disabled={!found} onChange={(e) => setSurface(e.target.value as Surface)}>
           {Object.entries(SURFACES).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <button aria-pressed={ships} onClick={() => setShips(!ships)}>Ships</button>
-        <button aria-label="Zoom in" title="Zoom in" onClick={() => chart?.zoom(1)}>+</button>
-        <button aria-label="Zoom out" title="Zoom out" onClick={() => chart?.zoom(-1)}>−</button>
+        <button aria-pressed={ships} onClick={() => setShips(!ships)}>{t`Ships`}</button>
+        <button aria-label={t`Zoom in`} title={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button>
+        <button aria-label={t`Zoom out`} title={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
       </div>
       {found && (
         <div className="foot key">
           <span>0</span>
           <span className="ramp" style={{ background: `linear-gradient(90deg, ${RAMP[dark ? 'dark' : 'light'].map((c) => `rgb(${c.join()})`).join()})` }} />
-          <span>{say(most)}{surface === 'occupied' || surface === 'seen' ? '' : '+'}</span>
-          <span className="soft cut">{under === null ? unit : `here ${say(under)} ${unit}`}</span>
+          <span>{leftToRight(`${say(most)}${surface === 'occupied' || surface === 'seen' ? '' : '+'}`)}</span>
+          <span className="soft cut">{under === null ? unit : t`here ${say(under)} ${unit}`}</span>
         </div>
       )}
       {ship && image ? (
-        <div className="card" aria-label="Ship from an answer">
+        <div className="card" aria-label={t`Ship from an answer`}>
           <h3>{imageName(image)}</h3>
-          <dl><dt>Length</dt><dd>{named?.properties!.length ? `${Math.round(named.properties!.length)} m` : 'not known'}</dd><dt>Motion</dt><dd>{named?.properties!.motion ?? 'not known'}</dd></dl>
-          <div className="row wrap"><button className="main" onClick={() => app.show(ship.image_id, ship.id)}>See it in the image</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>Back to the area</button></div>
+          <dl><dt>{t`Length`}</dt><dd>{named?.properties!.length ? metres(named.properties!.length) : t`not known`}</dd><dt>{t`Motion`}</dt><dd>{named ? word(named.properties!.motion) : t`not known`}</dd></dl>
+          <div className="row wrap"><button className="main" onClick={() => app.show(ship.image_id, ship.id)}>{t`See it in the image`}</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>{t`Back to the area`}</button></div>
         </div>
       ) : found && <Graphs found={found} topic={topic} />}
       {talking.tables && <Board tables={talking.tables} close={() => talking.lay(null)} />}
@@ -284,17 +288,17 @@ function Graphs({ found, topic }: { found: Insights; topic: Topic }) {
   const charts: { name: string; about: React.ReactNode; says?: string }[] = [];
   const bars = (name: string, values: Bars, says?: string) => { if (some(values)) charts.push({ name, says, about: <Chart name={name} bars={values} /> }); };
   if (topic === 'traffic') {
-    if (some(found.courses)) charts.push({ name: 'Directions', says: 'Where moving ships head. A larger wedge means more ships.', about: <Rose bars={found.courses} /> });
-    bars('Speed', found.speeds, 'How many moving ships sail at each speed.');
+    if (some(found.courses)) charts.push({ name: t`Directions`, says: t`Where moving ships head. A larger wedge means more ships.`, about: <Rose bars={found.courses} /> });
+    bars(t`Speed`, found.speeds, t`How many moving ships sail at each speed.`);
   }
   if (topic === 'spacing') { // to the nearest other ship
-    bars('Moving ships', found.moving_gaps?.bars ?? []);
-    bars('Standing ships', found.standing_gaps?.bars ?? []);
+    bars(t`Moving ships`, found.moving_gaps?.bars ?? []);
+    bars(t`Standing ships`, found.standing_gaps?.bars ?? []);
   }
-  if (topic === 'time') charts.push({ name: `Ships on ${water(found)}`, about: <Days images={found.images} on={water(found)} /> });
+  if (topic === 'time') charts.push({ name: t`Ships on ${water(found)}`, about: <Days images={found.images} on={water(found)} /> });
   if (topic === 'ships') {
-    bars('Length', found.lengths);
-    bars(found.ais.length ? 'AIS' : 'Type, a guess', found.ais.length ? found.ais.map((b) => ({ ...b, name: AIS[b.name as keyof typeof AIS] ?? b.name })) : found.types.slice(0, 7).map((b) => ({ ...b, name: TYPE[b.name] ?? b.name })));
+    bars(t`Length`, found.lengths);
+    bars(found.ais.length ? 'AIS' : t`Type, a guess`, found.ais.length ? found.ais.map((b) => ({ ...b, name: AIS[b.name as keyof typeof AIS] ?? b.name })) : found.types.slice(0, 7).map((b) => ({ ...b, name: TYPE[b.name] ?? word(b.name) })));
   }
   if (!charts.length) return null;
   const now = charts[second && charts.length > 1 ? 1 : 0]!;
@@ -320,11 +324,11 @@ function Days({ images, on }: { on: string; images: Insights['images'] }) {
       <div className="days">
         {images.map((i) => (
           <i key={i.id} className={i.satellite === 'S1' ? 'radar' : undefined} style={{ height: `${Math.max(2, ((i.density ?? 0) / most) * 100)}%` }}
-            title={`${SATELLITE[i.satellite]}, ${i.time_utc.slice(0, 10)}, ${i.clock} by the sun: ${i.ships} ships, ${i.density === null ? 'too little water seen' : `${i.density} on ${on}`}, ${percent(i.seen_share)} of the water seen`} />
+            title={t`${SATELLITE[i.satellite]}, ${i.time_utc.slice(0, 10)}, ${i.clock} by the sun: ${i.ships} ships, ${i.density === null ? t`too little water seen` : t`${i.density} on ${on}`}, ${percent(i.seen_share)} of the water seen`} />
         ))}
       </div>
       <div className="row soft"><span>{images[0]!.time_utc.slice(0, 10)}</span><span className="push">{images.at(-1)!.time_utc.slice(0, 10)}</span></div>
-      <div className="row soft"><i className="dot" />optical <i className="dot radar" />radar <span className="push">highest {most}</span></div>
+      <div className="row soft"><i className="dot" />{t`optical`} <i className="dot radar" />{t`radar`} <span className="push">{t`highest ${most}`}</span></div>
     </>
   );
 }
@@ -334,7 +338,7 @@ function Rose({ bars }: { bars: Bars }) {
   const most = Math.max(...bars.map((b) => b.value));
   const at = (far: number, degrees: number) => `${(far * Math.sin((degrees * Math.PI) / 180)).toFixed(1)},${(-far * Math.cos((degrees * Math.PI) / 180)).toFixed(1)}`;
   return (
-    <svg className="rose" viewBox="-115 -112 230 224" role="img" aria-label={`Directions: ${bars.filter((b) => b.value).map((b) => `${b.name} ${b.value}`).join(', ')}`}>
+    <svg className="rose" viewBox="-115 -112 230 224" role="img" aria-label={t`Directions: ${bars.filter((b) => b.value).map((b) => `${b.name} ${b.value}`).join(', ')}`}>
       <circle r="45" /><circle r="90" />
       {bars.map((b, i) => { const far = 90 * Math.sqrt(b.value / most); return b.value > 0 && <path key={b.name} d={`M0,0L${at(far, i * 22.5 - 10)}A${far},${far} 0 0 1 ${at(far, i * 22.5 + 10)}Z`}><title>{`${b.name}: ${b.value}`}</title></path>; })}
       {['N', 'E', 'S', 'W'].map((w, i) => <text key={w} x={102 * Math.sin((i * Math.PI) / 2)} y={5 - 100 * Math.cos((i * Math.PI) / 2)}>{w}</text>)}

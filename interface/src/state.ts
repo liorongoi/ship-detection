@@ -1,6 +1,7 @@
 // What all screens share: the library, the jobs and the ships, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, follow, type AisLayer, type FoundImage, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
+import { many, t, word } from './language';
 
 export type Screen = 'home' | 'map' | 'gallery' | 'insights' | 'settings';
 export type Ships = GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -152,7 +153,7 @@ export function useLive(say: (message: string) => void) {
       }),
     });
     setCanUndo(true);
-    say(`Marked as ${motion}, and accepted${ids.length > 1 ? ` (${ids.length} ships)` : ''}.`);
+    say(ids.length > 1 ? t`Marked as ${word(motion)}, and accepted (${many(ids.length, 'ship')}).` : t`Marked as ${word(motion)}, and accepted.`);
     return true;
   }, [refresh, say]);
   /** Returns the ship to go back to. */
@@ -161,7 +162,7 @@ export function useLive(say: (message: string) => void) {
     setCanUndo(undone.current.length > 0);
     if (!last) return null;
     last.step();
-    say(`Undone for ${last.ids.length === 1 ? 'one ship' : `${last.ids.length} ships`}.`);
+    say(last.ids.length === 1 ? t`Undone for one ship.` : t`Undone for ${many(last.ids.length, 'ship')}.`);
     return last.ids[0] ?? null;
   }, [say]);
 

@@ -7,14 +7,17 @@ import subprocess
 import sys
 from datetime import date
 
+from shipdet_contracts.api import Language
+
+from .language import told
 from .processes import QUIET
 
 ENDINGS = "*.zip *.tar *.tar.gz *.tgz"
 
 
-def choose(kind: str) -> list[str]:
+def choose(kind: str, language: Language = "en") -> list[str]:
     done = subprocess.run(  # noqa: S603
-        [sys.executable, "-I", "-m", __name__, kind],
+        [sys.executable, "-I", "-m", __name__, kind, language],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
@@ -29,33 +32,41 @@ def main() -> None:
     import tkinter
     from tkinter import filedialog
 
+    def say(text: str) -> str:
+        return told(text, "he" if sys.argv[2:] == ["he"] else "en")
+
     window = tkinter.Tk()
     window.withdraw()
     window.attributes("-topmost", True)  # otherwise it opens behind the browser
     if sys.argv[1] == "files":
-        types = [("Satellite products", ENDINGS), ("All files", "*.*")]
-        chosen = filedialog.askopenfilenames(parent=window, title="Add images", filetypes=types)
-    elif sys.argv[1] == "orthophoto":
-        types = [("GeoTIFF or MBTiles", "*.tif *.tiff *.mbtiles"), ("All files", "*.*")]
+        types = [(say("Satellite products"), ENDINGS), (say("All files"), "*.*")]
         chosen = filedialog.askopenfilenames(
-            parent=window, title="Add an orthophoto", filetypes=types
+            parent=window, title=say("Add images"), filetypes=types
+        )
+    elif sys.argv[1] == "orthophoto":
+        types = [(say("GeoTIFF or MBTiles"), "*.tif *.tiff *.mbtiles"), (say("All files"), "*.*")]
+        chosen = filedialog.askopenfilenames(
+            parent=window, title=say("Add an orthophoto"), filetypes=types
         )
     elif sys.argv[1] == "area":
-        types = [("Areas", "*.shp *.gpkg *.geojson *.json *.kml"), ("All files", "*.*")]
-        path = filedialog.askopenfilename(parent=window, title="Load an area", filetypes=types)
+        types = [(say("Areas"), "*.shp *.gpkg *.geojson *.json *.kml"), (say("All files"), "*.*")]
+        path = filedialog.askopenfilename(parent=window, title=say("Load an area"), filetypes=types)
         chosen = [path] if path else []
     elif sys.argv[1] == "ais":
-        types = [("AIS files", "*.csv *.txt *.shp *.gpkg *.geojson *.json"), ("All files", "*.*")]
-        path = filedialog.askopenfilename(parent=window, title="Add AIS", filetypes=types)
+        types = [
+            (say("AIS files"), "*.csv *.txt *.shp *.gpkg *.geojson *.json"),
+            (say("All files"), "*.*"),
+        ]
+        path = filedialog.askopenfilename(parent=window, title=say("Add AIS"), filetypes=types)
         chosen = [path] if path else []
     elif sys.argv[1] in ("backup", "new_backup"):
-        types = [("Navalytics backup", "*.shipbackup")]
+        types = [(say("Navalytics backup"), "*.shipbackup")]
         if sys.argv[1] == "backup":
-            path = filedialog.askopenfilename(parent=window, title="Restore", filetypes=types)
+            path = filedialog.askopenfilename(parent=window, title=say("Restore"), filetypes=types)
         else:
             path = filedialog.asksaveasfilename(
                 parent=window,
-                title="Save a backup",
+                title=say("Save a backup"),
                 filetypes=types,
                 defaultextension=".shipbackup",
                 initialfile=f"{date.today()}.shipbackup",
@@ -64,15 +75,17 @@ def main() -> None:
     elif sys.argv[1] == "new_log":
         path = filedialog.asksaveasfilename(
             parent=window,
-            title="Save a file for support",
-            filetypes=[("Zip file", "*.zip")],
+            title=say("Save a file for support"),
+            filetypes=[(say("Zip file"), "*.zip")],
             defaultextension=".zip",
             initialfile=f"Navalytics log {date.today()}.zip",
         )
         chosen = [path] if path else []
     else:
         folder = filedialog.askdirectory(
-            parent=window, title="Choose a product folder, or a folder with several", mustexist=True
+            parent=window,
+            title=say("Choose a product folder, or a folder with several"),
+            mustexist=True,
         )
         chosen = [folder] if folder else []
     print(json.dumps(list(chosen)))

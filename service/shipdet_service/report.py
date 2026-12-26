@@ -20,10 +20,11 @@ import rasterio
 import shapefile
 from PIL import Image
 from rasterio.transform import from_bounds
-from shipdet_contracts.api import Bar, Finding, Insights
+from shipdet_contracts.api import Bar, Finding, Insights, Language
 from shipdet_worker.align import mercator
 from shipdet_worker.land import METRES_PER_DEGREE, LandMap
 
+from .language import page as translated
 from .shapefiles import WGS84
 
 SATELLITE = {"S1": "Sentinel-1", "S2": "Sentinel-2", "L8": "Landsat 8", "L9": "Landsat 9"}
@@ -66,12 +67,13 @@ STYLE = """
 body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#10213a;max-width:60rem;margin:2rem auto;padding:0 1.2rem}
 h1{font-size:2rem;line-height:1.15;margin:0 0 .3rem}h2{font-size:1.3rem;margin:2.2rem 0 .5rem;break-after:avoid}
 p{margin:.4rem 0}.soft,.on{color:#4c5b70}.on{font-size:.88rem;display:block}
-ul{padding-left:1.1rem}li{margin:.55rem 0}.maybe::before{content:"Possible: ";font-weight:600;color:#8a4b00}
-table{border-collapse:collapse;width:100%;font-size:.9rem;margin:.6rem 0}th,td{text-align:left;padding:.3rem .5rem;border-bottom:1px solid #cfd7dc;vertical-align:top}
-th{font-weight:600;color:#4c5b70}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}thead{display:table-header-group}tr{break-inside:avoid}
-figure{margin:1rem 0;break-inside:avoid}figcaption{color:#4c5b70;font-size:.88rem}svg{width:100%;height:auto;display:block}.two svg{max-width:29rem}
+ul{padding-inline-start:1.1rem}li{margin:.55rem 0}.maybe::before{content:"Possible: ";font-weight:600;color:#8a4b00}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:.6rem 0}th,td{text-align:start;padding:.3rem .5rem;border-bottom:1px solid #cfd7dc;vertical-align:top}
+th{font-weight:600;color:#4c5b70}td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}thead{display:table-header-group}tr{break-inside:avoid}
+figure{margin:1rem 0;break-inside:avoid}figcaption{color:#4c5b70;font-size:.88rem}svg{direction:ltr;width:100%;height:auto;display:block}.two svg{max-width:29rem}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem 1.6rem}.two figure{margin:.4rem 0}
 .key{display:inline-block;width:9rem;height:.7rem;vertical-align:middle;margin:0 .4rem;border:1px solid #cfd7dc}
+[dir=rtl] .maybe::before{content:"אפשרי: "}[dir=rtl] .key{transform:scaleX(-1)}
 .warn{border:2px solid #a92a1c;border-radius:.4rem;padding:.6rem .9rem}
 @media print{body{margin:0;max-width:none;font-size:11pt}@page{margin:16mm}}
 """
@@ -81,14 +83,16 @@ def many(count: int, one: str) -> str:
     return f"{count:,} {one}{'' if count == 1 else 's'}"
 
 
-def write(found: Insights, folder: Path, area: Path, now: datetime) -> tuple[Path, list[str]]:
+def write(
+    found: Insights, folder: Path, area: Path, now: datetime, language: Language = "en"
+) -> tuple[Path, list[str]]:
     """Makes a new folder with the report and its layers. It appears only when it is complete."""
     name = f"Area report {now:%Y-%m-%d %H%M%S}"
     target, draft = folder / name, folder / f".{name}"
     shutil.rmtree(draft, ignore_errors=True)
     draft.mkdir(parents=True)
     try:
-        (draft / "report.html").write_text(page(found, area, now), "utf-8")
+        (draft / "report.html").write_text(translated(page(found, area, now), language), "utf-8")
         if found.lanes:
             _lanes(found, draft / "lanes")
         if found.places:

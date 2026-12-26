@@ -13,13 +13,14 @@ import { MapScreen } from './map';
 import { Settings } from './settings';
 import { APP } from './text';
 import { AppContext, useKept, useLive, type App, type Question, type Screen, type Search, type Theme } from './state';
+import { many, rtl, t } from './language';
 
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
-  { id: 'home', name: 'Home', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
-  { id: 'map', name: 'Map', icon: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14' },
-  { id: 'gallery', name: 'Review', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
-  { id: 'insights', name: 'Insights', icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' },
-  { id: 'settings', name: 'Settings', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M11 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0' },
+  { id: 'home', name: t`Home`, icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
+  { id: 'map', name: t`Map`, icon: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14' },
+  { id: 'gallery', name: t`Review`, icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
+  { id: 'insights', name: t`Insights`, icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' },
+  { id: 'settings', name: t`Settings`, icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M11 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0' },
 ];
 
 function Whole() {
@@ -96,18 +97,18 @@ function Whole() {
 
   return (
     <AppContext value={app}>
-      <div className={`whole${over ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.relatedTarget) setOver(false); }} onDrop={drop}>
-        <nav aria-label="Main">
+      <div className={`whole${over ? ' over' : ''}`} data-drop={t`Drop images here`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.relatedTarget) setOver(false); }} onDrop={drop}>
+        <nav aria-label={t`Main`}>
           <img src="/logo.png" alt="" />
           {SCREENS.map(({ id, name, icon }) => (
             <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => go(id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
             </button>
           ))}
-          <a href="/guide/index.html" target="_blank" rel="noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.4v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" /></svg>Guide
+          <a href={`/guide/${rtl ? 'he/' : ''}index.html`} target="_blank" rel="noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.4v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" /></svg>{t`Guide`}
           </a>
-          {live.now.making_pictures > 0 && <span className="aside">Making {live.now.making_pictures} map {live.now.making_pictures === 1 ? 'picture' : 'pictures'}</span>}
+          {live.now.making_pictures > 0 && <span className="aside">{t`Making ${many(live.now.making_pictures, 'map picture')}`}</span>}
           {live.status && <span className="version" title={`${APP} ${live.status.version}`}>v{live.status.version}</span>}
         </nav>
         <main>
@@ -125,13 +126,13 @@ function Whole() {
             <h2>{question.title}</h2>
             <p>{question.about}</p>
             <div className="row"><span className="push" />
-              <button autoFocus onClick={() => setQuestion(null)}>Cancel</button>
+              <button autoFocus onClick={() => setQuestion(null)}>{t`Cancel`}</button>
               <button className="bad" onClick={() => { void attempt(question.step); setQuestion(null); }}>{question.yes}</button></div>
           </div>
         </Dialog>
       )}
       <div id="toast" role="status" className={message || live.lost ? 'on' : ''}>
-        {live.lost ? 'The app is closed or does not answer. Open it again from its icon.' : message}
+        {live.lost ? t`The app is closed or does not answer. Open it again from its icon.` : message}
       </div>
     </AppContext>
   );

@@ -5,7 +5,8 @@ import { Chart } from './chart';
 import { Dialog, useCtrl } from './dialog';
 import { imageName } from './jobs';
 import { useApp, useKept } from './state';
-import { percent, REVIEW, VIEW } from './text';
+import { distance, metres, percent, REVIEW, VIEW } from './text';
+import { t, word } from './language';
 
 interface Props {
   ship: GeoJSON.Feature<GeoJSON.Point>;
@@ -27,7 +28,7 @@ export function Closer({ ship, image, dark, close, step, decide, other, correct,
   const [chart, setChart] = useState<Chart | null>(null);
   const [view, setView] = useState<string | null>(null);
   const [auto, setAuto] = useKept<'on' | 'off'>('auto', 'off');
-  const [metres, setMetres] = useState(1);
+  const [wide, setWide] = useState(1);
   const boxes = useCtrl();
   const shown = image && (view && image.views.includes(view) ? view : image.views[0]);
   const at = ship.geometry.coordinates as [number, number];
@@ -37,7 +38,7 @@ export function Closer({ ship, image, dark, close, step, decide, other, correct,
     const nothing = () => undefined;
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
       ship: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing,
-      moved: (_, wide) => setMetres(wide),
+      moved: (_, metres) => setWide(metres),
     }, at);
     setChart(made);
     return () => made.close();
@@ -52,39 +53,39 @@ export function Closer({ ship, image, dark, close, step, decide, other, correct,
   useEffect(() => chart?.onlyWakesOf(p.image), [chart, p.image]);
   useEffect(() => chart?.showBoxes(boxes), [chart, boxes]);
 
-  const scale = [5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5].find((m) => m / metres > 60) ?? 1e6;
+  const scale = [5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5].find((m) => m / wide > 60) ?? 1e6;
   const about = [
-    p.score === null ? 'drawn by hand' : percent(p.confidence ?? p.score), p.length && `${Math.round(p.length)} m`, p.motion,
-    p.removed && p.review === 'unreviewed' ? 'removed' : REVIEW[p.review as Ship['review']],
+    p.score === null ? t`drawn by hand` : percent(p.confidence ?? p.score), p.length && metres(p.length), word(p.motion),
+    p.removed && p.review === 'unreviewed' ? t`removed` : REVIEW[p.review as Ship['review']],
   ].filter(Boolean).join(', ');
   return (
     <Dialog look close={close}>
       <div className="closer">
-        <div className="row"><b className="cut">{about}</b><span className="soft cut">{image && imageName(image)}</span><button className="push" autoFocus onClick={close}>Close</button></div>
+        <div className="row"><b className="cut">{about}</b><span className="soft cut">{image && imageName(image)}</span><button className="push" autoFocus onClick={close}>{t`Close`}</button></div>
         <div className="stage">
-          <div className="chart" ref={host} role="application" aria-label="The image around the ship. The mouse wheel zooms, dragging moves." />
+          <div className="chart" ref={host} role="application" aria-label={t`The image around the ship. The mouse wheel zooms, dragging moves.`} />
           <div className="tools">
-            <button aria-label="Zoom in" title="Zoom in" onClick={() => chart?.zoom(1)}>+</button>
-            <button aria-label="Zoom out" title="Zoom out" onClick={() => chart?.zoom(-1)}>−</button>
-            <button title="Back to the ship" onClick={() => chart?.centre(at)}>Ship</button>
-            <button aria-pressed={auto === 'on'} title="Fits the image to the part in sight, again after each zoom or move" onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>Auto</button>
+            <button aria-label={t`Zoom in`} title={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button>
+            <button aria-label={t`Zoom out`} title={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
+            <button title={t`Back to the ship`} onClick={() => chart?.centre(at)}>{t`Ship`}</button>
+            <button aria-pressed={auto === 'on'} title={t`Fits the image to the part in sight, again after each zoom or move`} onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>{t`Auto`}</button>
             {image && image.views.length > 1 && (
-              <select aria-label="Colours of the image" value={shown} onChange={(e) => setView(e.target.value)}>
+              <select aria-label={t`Colours of the image`} value={shown} onChange={(e) => setView(e.target.value)}>
                 {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
               </select>
             )}
           </div>
-          <div className="foot"><span>{scale < 1000 ? `${scale} m` : `${scale / 1000} km`}<span className="scale" style={{ display: 'block', width: scale / metres }} /></span></div>
+          <div className="foot"><span>{distance(scale)}<span className="scale" style={{ display: 'block', width: scale / wide }} /></span></div>
         </div>
         <div className="row wrap">
-          <button className="main" onClick={() => decide('accepted')}>Accept</button>
-          <button onClick={() => decide('declined')}>Decline</button>
-          <button title="Corrects the motion, and accepts the ship" onClick={correct}>Mark as {other}</button>
-          <button onClick={map}>Show on the map</button>
-          <span className="soft wide">Hold <kbd>Ctrl</kbd> for the boxes</span>
+          <button className="main" onClick={() => decide('accepted')}>{t`Accept`}</button>
+          <button onClick={() => decide('declined')}>{t`Decline`}</button>
+          <button title={t`Corrects the motion, and accepts the ship`} onClick={correct}>{t`Mark as ${word(other)}`}</button>
+          <button onClick={map}>{t`Show on the map`}</button>
+          <span className="soft wide"><kbd>Ctrl</kbd> {t`shows the boxes`}</span>
           <span className="push" />
-          <button onClick={() => step(-1)}>‹ Previous</button>
-          <button onClick={() => step(1)}>Next ›</button>
+          <button onClick={() => step(-1)}>{t`‹ Previous`}</button>
+          <button onClick={() => step(1)}>{t`Next ›`}</button>
         </div>
       </div>
     </Dialog>
