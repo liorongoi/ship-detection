@@ -145,20 +145,32 @@ def _read(
     for number, image in enumerate(images):
         say({"stage": "Reading the images", "done": number, "total": len(images)})
         tiles = others if image["check"] else ours
-        try:
-            product = recognise(Path(image["path"]))
-            earlier = recognise(Path(image["earlier"])) if image["earlier"] else None
-            with open_scene(product, earlier) as scene:
-                most = MOST_TILES // len(images) + 1
-                wanted = list(examples(scene, image["ships"], side))
-                if len(wanted) > most:
-                    wanted = random.Random(0).sample(wanted, most)  # noqa: S311
-                for tile, example in wanted:
-                    pixels = detector.prepare(scene.read(tile))
-                    tiles.add(_hide(pixels, example.unknown), example)
-        except (ProductError, OSError):  # its files were moved, or the disk is away
-            lost += 1
+        prepared = _prepared(image, detector, MOST_TILES // len(images) + 1)
+        while True:
+            try:
+                piece = next(prepared, None)
+            except (ProductError, OSError):  # its files were moved, or the disk is away
+                lost += 1
+                break
+            if piece is None:
+                break
+            # Outside the `try`: half a tile, from a full disk, would shift all that follow.
+            tiles.add(*piece)
     return ours, others, lost
+
+
+def _prepared(
+    image: dict, detector: SkylightDetector, most: int
+) -> Iterator[tuple[Tensor, Example]]:
+    product = recognise(Path(image["path"]))
+    earlier = recognise(Path(image["earlier"])) if image["earlier"] else None
+    with open_scene(product, earlier) as scene:
+        wanted = list(examples(scene, image["ships"], detector.description.tile_size))
+        if len(wanted) > most:
+            wanted = random.Random(0).sample(wanted, most)  # noqa: S311
+        for tile, example in wanted:
+            pixels = detector.prepare(scene.read(tile))
+            yield _hide(pixels, example.unknown), example
 
 
 def _views(detector: SkylightDetector, tiles: Tensor) -> list[Tensor]:

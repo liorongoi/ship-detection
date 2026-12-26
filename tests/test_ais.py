@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import shapefile
-from shipdet_contracts.api import AisChoice, AisColumns, AisImport, Decisions
+from shipdet_contracts.api import AisChoice, AisColumns, AisImport, Decisions, Motions
 from shipdet_service.ais import Ais, Clock
 from shipdet_service.jobs import JobProblem
 from shipdet_service.matcher import Matcher
@@ -118,6 +118,42 @@ def test_ships_are_matched_and_the_match_tells_whether_they_move(library):
     assert (ships.one("sails").motion_by, ships.one("sails").ais_status) == ("no_wake", None)
     with shapefile.Reader(str(folder / "output" / "n")) as reader:
         assert "wave" not in [r["DET_ID"] for r in reader.records()]
+
+
+def test_a_corrected_motion_is_taken_back_with_how_it_was_known(library):
+    store, matcher, ships, ais, folder = library
+    detect(store, "a", 56.5, 25.5)
+    detect(store, "b", 56.6, 25.5)
+    with store.transaction() as db:
+        db.execute("UPDATE detection SET motion = 'moving', motion_by = 'wake', speed_kn = 12")
+
+    def known(name="a"):
+        ship = ships.one(name)
+        return ship.motion, ship.motion_by, ship.speed_kn, ship.review
+
+    before = ships.correct(Motions(ids=["a", "b"], motion="standing"))
+    assert known() == known("b") == ("standing", "operator", None, "edited")
+    ships.take_back(before)
+    assert known() == known("b") == ("moving", "wake", 12, "unreviewed")
+
+    # An AIS file that came in between counts again, and one that was there stays.
+    before = ships.correct(Motions(ids=["a"], motion="standing"))
+    layer = load(ais, table(folder / "a.csv", [(470000001, ago(-1), 25.5, 56.5, 0.1, 0, 100)]))
+    matcher.match_due()
+    ships.take_back(before)
+    matcher.match_due()
+    assert known() == ("standing", "ais", 0.1, "unreviewed")
+    before = ships.correct(Motions(ids=["a"], motion="moving"))
+    ships.take_back(before)
+    assert known() == ("standing", "ais", 0.1, "unreviewed")
+    ais.remove(layer.id)
+    matcher.match_due()
+    assert known() == ("moving", "wake", 12, "unreviewed")
+
+    # All or nothing.
+    with pytest.raises(JobProblem, match="no longer exists"):
+        ships.correct(Motions(ids=["a", "gone"], motion="standing"))
+    assert known() == ("moving", "wake", 12, "unreviewed")
 
 
 def test_what_the_operator_matched_by_hand_stays(library):

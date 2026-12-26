@@ -113,6 +113,17 @@ export async function serve(data = records()) {
     }
     if (call === 'POST /api/ais') return json(data.aisLayers[0]);
     if (call.startsWith('GET /api/ships/') && path.endsWith('/ais')) return json([{ mmsi: '470000001', distance_m: 812, length_m: 183, speed_kn: 11 }]);
+    if (call.startsWith('PUT /api/ships/motion')) {
+      const wanted = JSON.parse(body);
+      const before = (wanted.ids ?? wanted.map((b) => b.id)).map((id, i) => {
+        const p = data.ships.find((s) => s.properties.id === id).properties;
+        const old = { id, motion: p.motion, motion_by: 'wake', speed_kn: 12, review: p.review };
+        Object.assign(p, wanted.ids ? { motion: wanted.motion, review: 'edited' } : { motion: wanted[i].motion, review: wanted[i].review });
+        return old;
+      });
+      change();
+      return json(before);
+    }
     if (call.startsWith('PUT /api/ships/')) return json({});
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });

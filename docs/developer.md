@@ -96,3 +96,7 @@ GitHub then checks that no detector became more than a tenth slower than in the 
 (`tools/compare_speed.py`), and builds the standard and the NVIDIA installer. It installs each
 without a network, finds the ships of a test image with it, and keeps it as an artifact with
 `checksums.txt`. GitHub has no graphics card, so test the NVIDIA version on one as well.
+
+Then push a commit with `[update]` in its message. It installs these over the older version that
+`.github/workflows/update.yml` names, and checks that the update keeps the folder, the choices, the
+language model and the library, and leaves no old icon behind.

@@ -27,6 +27,10 @@ from .store import Store, own
 
 log = logging.getLogger("shipdet.trainer")
 SHIPS_NEEDED, IMAGES_NEEDED = 100, 4
+UNEXPECTED = (
+    "The training stopped unexpectedly. Try again. If it happens twice, run the self-test in "
+    "Settings."
+)
 # The part of the ships that is kept apart to compare the versions with, and its limits.
 KEPT_APART, AT_LEAST, AT_MOST = 0.2, 0.1, 0.4
 DOUBTFUL_ABOVE = 0.3  # score; most detections below are waves, which nobody has to review
@@ -73,6 +77,7 @@ class Trainer:
         self._progress: TrainingProgress | None = None
         self._stopped = False
         self._problem: str | None = None
+        self._damaged: set[str] = set()  # versions that the log names already
         jobs.learned, jobs.learned_part = self.in_use, self.part
         for left in self._folders():  # the app ended while it trained
             if not (left / "about.json").is_file():
@@ -85,18 +90,33 @@ class Trainer:
 
     def _versions(self, about: DetectorDescription) -> list[dict]:
         every = [
-            json.loads((folder / "about.json").read_text("utf-8")) | {"id": folder.name}
+            version
             for folder in self._folders()
-            if (folder / "about.json").is_file()
+            if (folder / "about.json").is_file() and (version := self._version(folder))
         ]
         mine = [v for v in every if v["detector"] == f"{about.name} {about.version}"]
         return sorted(mine, key=lambda v: v["number"])
 
+    def _version(self, folder: Path) -> dict | None:
+        """Nothing for a damaged one, which must not hold up the jobs and the other versions."""
+        try:
+            version = json.loads((folder / "about.json").read_text("utf-8")) | {"id": folder.name}
+            if not all(isinstance(version[name], str) for name in ("detector", "sha256")):
+                raise ValueError("not a version")
+            _shown(version, in_use=False)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if folder.name not in self._damaged:
+                self._damaged.add(folder.name)
+                log.error("the trained version %s cannot be read: %s", folder.name, error)
+            return None
+        return version
+
     def _chosen(self) -> dict[str, str]:
         try:
-            return json.loads((self.folder / IN_USE).read_text("utf-8"))
+            chosen = json.loads((self.folder / IN_USE).read_text("utf-8"))
         except (OSError, ValueError):
             return {}
+        return chosen if isinstance(chosen, dict) else {}
 
     def in_use(self, satellite: str) -> InUse | None:
         """The version for new jobs. None: the published one."""
@@ -156,10 +176,7 @@ class Trainer:
                     images=images,
                     missing=_missing(ships, images),
                     versions=[
-                        OwnVersion(
-                            **{k: v for k, v in version.items() if k not in NOT_SHOWN},
-                            in_use=version["id"] == chosen.get(about.name),
-                        )
+                        _shown(version, in_use=version["id"] == chosen.get(about.name))
                         for version in self._versions(about)
                     ],
                 )
@@ -234,21 +251,39 @@ class Trainer:
         self.stop()
 
     def _follow(self, about: DetectorDescription, folder: Path) -> None:
+        """Whatever happens here, the images that wait must go on."""
+        try:
+            self._listen(about, folder)
+        except Exception:
+            log.exception("the training was lost")
+            self._process.kill()
+            self._process.wait()
+            self._problem = UNEXPECTED
+        finally:
+            if not (folder / "about.json").is_file():
+                shutil.rmtree(folder, ignore_errors=True)
+            with self._lock:
+                self._process = self._progress = None
+            self.jobs.release()
+            self._changed()
+
+    def _listen(self, about: DetectorDescription, folder: Path) -> None:
         problem = None
         for line in self._process.stdout or ():
             try:
                 message = json.loads(line)
-            except ValueError:
-                continue
-            problem = message.get("problem", problem)
-            if "stage" in message:
-                total = message.get("total")
-                self._progress = TrainingProgress(
-                    satellite=about.satellites[0],
-                    stage=message["stage"],
-                    progress=message["done"] / total if total else None,
-                )
-                self._progressed()
+                if "stage" in message:
+                    total = message.get("total")
+                    self._progress = TrainingProgress(
+                        satellite=about.satellites[0],
+                        stage=message["stage"],
+                        progress=message["done"] / total if total else None,
+                    )
+                    self._progressed()
+                elif "problem" in message:
+                    problem = str(message["problem"])
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue  # a library may print anything
         code = self._process.wait()
         self._process.stdout.close()
         try:
@@ -257,21 +292,12 @@ class Trainer:
             elif not self._stopped:
                 words = (folder / "worker.log").read_text("utf-8", "replace")[-4000:]
                 log.error("the training ended with code %s\n%s", code, words)
-                self._problem = problem or (
-                    "The training stopped unexpectedly. Try again. If it happens twice, run the "
-                    "self-test in Settings."
-                )
+                self._problem = problem or UNEXPECTED
         except (OSError, ValueError, KeyError):
             log.exception("the training could not be kept")
             self._problem = (
                 "The trained version could not be saved. Check that the disk is not full."
             )
-        if not (folder / "about.json").is_file():
-            shutil.rmtree(folder, ignore_errors=True)
-        with self._lock:
-            self._process = self._progress = None
-        self.jobs.release()
-        self._changed()
 
     def _keep(self, about: DetectorDescription, folder: Path) -> None:
         result = json.loads((folder / "result.json").read_text("utf-8"))
@@ -294,6 +320,10 @@ class Trainer:
         new = folder / "about.json.new"
         new.write_text(json.dumps(record), "utf-8")
         new.replace(folder / "about.json")
+
+
+def _shown(version: dict, in_use: bool) -> OwnVersion:
+    return OwnVersion(**{k: v for k, v in version.items() if k not in NOT_SHOWN}, in_use=in_use)
 
 
 def _name(about: DetectorDescription, number: int) -> str:

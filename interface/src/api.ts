@@ -118,6 +118,9 @@ export const api = {
   ship: (id: string) => call<Ship>('GET', `ships/${id}`),
   setFixed: (id: string, fixed: boolean) => call<Ship>('POST', `ships/${id}/fixed`, { fixed }),
   changeShip: (id: string, change: { line?: Line; note?: string; motion?: Ship['motion'] }) => call<Ship>('PATCH', `ships/${id}`, change),
+  /** Both save all or nothing. The first answers with what the second needs to undo it. */
+  setMotion: (ids: string[], motion: Ship['motion']) => call<Schemas['MotionBefore'][]>('PUT', 'ships/motion', { ids, motion }),
+  takeMotionBack: (before: Schemas['MotionBefore'][]) => call<void>('PUT', 'ships/motion/before', before),
   drawShip: (image_id: string, line: Line) => call<Ship>('POST', 'ships', { image_id, line }),
   decide: (ids: string[], review: Ship['review']) => call<void>('PATCH', 'ships', { ids, review }),
   insightAreas: () => call<AreaImages[]>('GET', 'insights'),

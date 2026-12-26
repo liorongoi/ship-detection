@@ -536,7 +536,7 @@ class Facts:
         self._must_exist(ShipFilter(image=asked.name))
         with self.store.transaction() as db:
             errors = {
-                row["image_id"]: (row["error"] or "").partition("\n")[0]
+                row["image_id"]: (row["error"] or "").partition("\n")[0][:300]
                 for row in db.execute("SELECT image_id, error FROM job WHERE state = 'failed'")
             }
         found = [

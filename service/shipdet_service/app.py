@@ -13,7 +13,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
+from fastapi import BackgroundTasks, Body, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from shipdet_contracts.api import (
@@ -47,6 +47,8 @@ from shipdet_contracts.api import (
     LanguageChoice,
     Levels,
     LoadedArea,
+    MotionBefore,
+    Motions,
     NewShip,
     Now,
     Orthophoto,
@@ -606,6 +608,14 @@ def create_app(
     @app.patch("/api/ships", status_code=204, responses=problems)
     def decide(request: Decisions) -> None:
         ships.decide(request)
+
+    @app.put("/api/ships/motion", responses=problems)
+    def correct_motion(request: Motions) -> list[MotionBefore]:
+        return ships.correct(request)
+
+    @app.put("/api/ships/motion/before", status_code=204, responses=problems)
+    def take_motion_back(before: Annotated[list[MotionBefore], Body(max_length=100_000)]) -> None:
+        ships.take_back(before)
 
     @app.put("/api/images/{image_id}/cutoff", status_code=204, responses=problems)
     def set_cutoff(image_id: str, change: Cutoff) -> None:

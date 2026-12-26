@@ -447,6 +447,8 @@ class Assistant:
         ]
         # Numbers that may be in the answer. Earlier answers passed the same check.
         known = [question.text, *(turn["content"] for turn in before)]
+        by_operator = [question.text, *(t["content"] for t in before if t["role"] == "user")]
+        names: list[str] = []  # and other words of the records, which prove no number
         lookups: list[ChatLookup] = []
         results: list[dict] = []
         ships: dict[str, ChatShip] = {}
@@ -474,7 +476,7 @@ class Assistant:
                     if call["function"]["name"] == "ask_operator" and choices:
                         text = _tidy(str(choices.get("question") or ""))
                         options = _options(choices.get("options"))
-                        if text and not unknown_numbers("\n".join([text, *options]), known):
+                        if text and not unknown_numbers("\n".join([text, *options]), known, names):
                             return ChatAnswer(
                                 text=text, basis="question", options=options, lookups=lookups,
                                 ships=[],
@@ -482,13 +484,14 @@ class Assistant:
                         found = {"error": "Ask without numbers or names that were not looked up."}
                     else:
                         found = self._look_up(
-                            call["function"]["name"], choices, known, lookups, ships
+                            call["function"]["name"], choices, known, by_operator, lookups, ships
                         )
                     results.append(
                         {"lookup": call["function"]["name"], "choices": choices, "result": found}
                     )
                     words = json.dumps(found, ensure_ascii=False, separators=(",", ":"))
-                    known.append(words)
+                    if "error" not in found:  # it repeats what the model asked for
+                        known.append(json.dumps(_evidence(found, names), ensure_ascii=False))
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": words})
                 continue
             text = _once(_tidy(said.get("content") or ""), bool(said.get("cut_off")))
@@ -496,8 +499,10 @@ class Assistant:
                 why = "It was empty."
             elif not lookups:  # the program does not force a first lookup on every model
                 why = "Nothing was looked up. Use a lookup, not_in_data or ask_operator first."
-            elif wrong := unknown_numbers(text, [asked, *known]):
+            elif wrong := unknown_numbers(text, [asked, *known], names):
                 why = f"These numbers in it are not in the lookups: {', '.join(wrong)}."
+                if any(number in name for number in wrong for name in names):
+                    why += " Put words from a name or a note in quotation marks."
             else:
                 tell("checking")
                 why = self._objection(before, f"({asked})\n{question.text}", results, text, stopped)
@@ -559,6 +564,7 @@ class Assistant:
         name: str,
         choices: dict | None,
         known: list[str],
+        by_operator: list[str],
         lookups: list[ChatLookup],
         ships: dict[str, ChatShip],
     ) -> dict:
@@ -570,7 +576,7 @@ class Assistant:
                 answer = _calculate(choices, known)
                 lookups.append(ChatLookup(name=name, choices=choices, found=None))
                 return answer
-            if made_up := _invented(choices, known):
+            if made_up := _invented(choices, known, by_operator):
                 raise NoSuchLookup(
                     f"Neither the operator nor a lookup gave this limit: {', '.join(made_up)}. "
                     "Leave it out if the question does not need it. Otherwise use ask_operator."
@@ -721,10 +727,38 @@ def _options(given: Any) -> list[str]:
     return list(dict.fromkeys(word for word in words if word))[:4]
 
 
-def _invented(choices: dict, known: Sequence[str]) -> list[str]:
+# Where the records hold words that anyone may have written, such as the maker of a backup.
+WORDS_IN = {"image", "name", "left_out", "to_review", "note_of_the_operator", "ship_type",
+            "sea_area", "warnings", "removed_by_filter", "why_it_failed", "missing",
+            "field"}  # fmt: skip
+NAMED_HERE = {"lanes", "places_where_ships_stand"}
+VALUES_IN = {"old_value", "new_value", "mmsi"}  # numbers, if nothing else is in them
+
+
+def _evidence(found: Any, names: list[str], key: str = "") -> Any:
+    """What a lookup proves: all of it but the words in names and notes, which go to `names`."""
+    if isinstance(found, dict):
+        if key in WORDS_IN:  # by name
+            names += found
+            return list(found.values())
+        return {
+            k: value if k in NAMED_HERE else _evidence(value, names, k)
+            for k, value in found.items()
+        }
+    if isinstance(found, list):
+        return [_evidence(one, names, key) for one in found]
+    if isinstance(found, str) and (
+        key in WORDS_IN or (key in VALUES_IN and not re.fullmatch(r"-?\d+(\.\d+)?", found))
+    ):
+        names.append(found)
+        return ""
+    return found
+
+
+def _invented(choices: dict, known: Sequence[str], by_operator: Sequence[str]) -> list[str]:
     """The limits in a lookup that neither the operator nor an earlier lookup gave."""
     said = {value for text in known for _, value, _ in numbers_in(text)}
-    in_words = any(IN_WORDS.search(text) for text in known)  # such as "two hundred metres"
+    in_words = any(IN_WORDS.search(text) for text in by_operator)  # such as "two hundred metres"
     wrong = []
     for name in LIMITS:
         value = choices.get(name)
@@ -774,6 +808,7 @@ IN_WORDS = re.compile(
     re.IGNORECASE,
 )
 IN_NAME = re.compile(r"\S*[A-Za-z]\w*_\w+\S*")  # an image name
+QUOTED = re.compile('"([^"]+)"|\u201c([^\u201d]+)\u201d|\u05f4([^\u05f4]+)\u05f4')
 ITEM = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # the number of an item in a list
 
 SATELLITE = re.compile(
@@ -788,13 +823,23 @@ def numbers_in(text: str) -> Iterator[tuple[str, float, int]]:
         yield found[0], float(plain), len(plain.partition(".")[2])
 
 
-def unknown_numbers(answer: str, known: Sequence[str]) -> list[str]:
-    """The numbers and image names in an answer that nothing in `known` holds, even rounded."""
+def unknown_numbers(answer: str, known: Sequence[str], names: Sequence[str] = ()) -> list[str]:
+    """The numbers and image names in an answer that nothing in `known` holds, even rounded.
+
+    A number in one of the `names` counts only where the answer quotes it.
+    """
+    quotes = "\n".join(names)
+    answer = QUOTED.sub(
+        lambda found: " " if any(part and part in quotes for part in found.groups()) else found[0],
+        answer,
+    )
     held = "\n".join(known)
     wrong = [
         name
         for name in IN_NAME.findall(answer)
-        if re.search(r"\d", name) and name.strip(".,;:()\"'") not in held
+        if re.search(r"\d", name)
+        and name.strip(".,;:()\"'") not in held
+        and name.strip(".,;:()\"'") not in quotes
     ]
     for pattern in (IN_NAME, ITEM, SATELLITE):
         answer = pattern.sub(" ", answer)

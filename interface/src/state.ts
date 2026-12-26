@@ -136,21 +136,16 @@ export function useLive(say: (message: string) => void) {
     setCanUndo(true);
   }, [save]);
   const correct = useCallback(async (ids: string[], motion: Ship['motion']): Promise<boolean> => {
-    const before = latest.current.features.filter((f) => ids.includes(f.properties!.id)).map((f) => f.properties!);
+    let before: Awaited<ReturnType<typeof api.setMotion>> = [];
     const run = (step: () => Promise<void>) => {
       const done = line.current.then(step).then(() => true, (error) => { say((error as Error).message); return false; });
       line.current = done.then(refresh);
       return done;
     };
-    if (!(await run(async () => { for (const id of ids) await api.changeShip(id, { motion }); }))) return false;
+    if (!(await run(async () => { before = await api.setMotion(ids, motion); }))) return false;
     undone.current.push({
       ids,
-      step: () => void run(async () => {
-        for (const p of before) {
-          await api.changeShip(p.id, { motion: p.motion });
-          await api.decide([p.id], p.review);
-        }
-      }),
+      step: () => void run(() => api.takeMotionBack(before)),
     });
     setCanUndo(true);
     say(ids.length > 1 ? t`Marked as ${word(motion)}, and accepted (${many(ids.length, 'ship')}).` : t`Marked as ${word(motion)}, and accepted.`);

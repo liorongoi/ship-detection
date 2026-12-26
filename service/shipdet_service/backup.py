@@ -45,6 +45,13 @@ TABLES = (
 # What this app gives to the rows whose numbers it uses as names.
 HEX, UUID = r"[0-9a-f]{32}", r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 NUMBERS = {"image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID, "wake": UUID}
+# Words reach the screen and the chat assistant, so they have an end. In bytes, up to 4 a letter:
+# a file name has at most 255 letters, and a note 1000.
+LONGEST, LONGEST_NOTE = 1300, 4000
+NOTES = ("note", "old_value", "new_value", "path", "source_path")
+# The app reads these itself, and `error` is cut before it is shown to the assistant.
+SHAPES = ("footprint", "usable_area", "settings", "outline", "line", "before_ais",
+          "column_mapping", "error")  # fmt: skip
 LONGEST_S = 1800
 BAD = "This file is not a backup of this app, or it is damaged."
 
@@ -188,6 +195,15 @@ def _check_rows(db: sqlite3.Connection) -> None:
         for (number,) in db.execute(f"SELECT id FROM main.{table}"):  # noqa: S608
             if not re.fullmatch(form, number):
                 raise ValueError("a number that this app did not make")
+    for table in TABLES:
+        long = " OR ".join(
+            # As bytes, because the length of a text ends at a zero in it.
+            f"length(CAST({name} AS BLOB)) > {LONGEST_NOTE if name in NOTES else LONGEST}"
+            for _, name, kind, *_ in db.execute(f"PRAGMA main.table_info({table})")
+            if kind == "TEXT" and name not in SHAPES
+        )
+        if long and db.execute(f"SELECT 1 FROM main.{table} WHERE {long} LIMIT 1").fetchone():  # noqa: S608
+            raise ValueError(f"endless words in {table}")
     for footprint, usable in db.execute("SELECT footprint, usable_area FROM main.image"):
         _check_shape(json.loads(footprint), "Polygon", 1)
         if usable:
