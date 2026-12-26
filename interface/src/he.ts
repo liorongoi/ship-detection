@@ -411,6 +411,8 @@ export const HEBREW: Record<string, string> = {
   Done: 'סיום',
   'Images: {0}': 'הדמאות: {0}',
   'Open the report': 'פתיחת הדוח',
+  'The report is written': 'הדוח נכתב',
+  'Save as PDF': 'שמירה כ-PDF',
   'Writing…': 'כותב…',
   'Write the report': 'כתיבת הדוח',
   'Here you will see where ships gather, the lanes they follow and how far apart they keep.': 'כאן תראו היכן ספינות מתקבצות, באילו נתיבים הן שטות ואיזה מרחק הן שומרות.',

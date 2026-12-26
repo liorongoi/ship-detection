@@ -27,7 +27,7 @@ from numpy.typing import NDArray
 from shipdet_contracts.api import AreaImages, Insights, Language, Report
 from shipdet_worker.align import VIEWS
 
-from . import report
+from . import pdf, report
 from .jobs import JobProblem, _ring
 from .processes import QUIET, WORKER
 from .store import Store, own, safe_parts
@@ -180,10 +180,29 @@ class InsightsMaker:
 
     def open_report(self, name: str) -> None:
         """Shows a report in the browser, as a file of its own."""
+        webbrowser.open(self._report(name).resolve().as_uri())
+
+    def save_pdf(self, name: str, path: Path) -> None:
+        """Saves a written report as a PDF where the operator chose."""
+        made = pdf.make(self._report(name))
+        if made is None:
+            raise JobProblem(
+                "Edge and Chrome could not make the PDF. Open the report, press Ctrl+P and choose "
+                "to save it as a PDF."
+            )
+        try:
+            path.write_bytes(made)
+        except OSError as error:
+            raise JobProblem(
+                "The PDF could not be saved. If it is open in another program, close it there, or "
+                "choose another name."
+            ) from error
+
+    def _report(self, name: str) -> Path:
         path = self.folder / name / "report.html"
         if safe_parts(name) != (name,) or not path.is_file():
             raise JobProblem("This report is not there any more.")
-        webbrowser.open(path.resolve().as_uri())
+        return path
 
     def _load(self, image_ids: list[str], ring: list | None) -> tuple:
         looks, ships, left_out, state = [], [], [], []

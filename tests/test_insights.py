@@ -3,6 +3,7 @@
 import html
 import json
 import math
+import re
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 import rasterio
 import shapefile
-from shipdet_service import insights, patterns, report, study
+from shipdet_service import insights, patterns, pdf, report, study
 from shipdet_service.insights import InsightsMaker, within
 from shipdet_service.jobs import JobProblem
 from shipdet_service.store import Store
@@ -460,3 +461,31 @@ def test_images_of_one_place_are_not_all_compared(sea, monkeypatch):
     assert [len(a.image_ids) for a in sea.maker.areas()] == [40, 3, 1]
     assert set(sea.maker.areas()[1].image_ids) == set(bridge)
     assert len(compared) < 200
+
+
+@pytest.mark.skipif(not pdf.browsers(), reason="needs Edge or Chrome")
+@pytest.mark.parametrize("language", ["en", "he"])
+def test_the_report_is_saved_as_a_pdf(sea, tmp_path, caplog, language):
+    name = Path(sea.maker.report(busy(sea), None, language).folder).name
+    target = tmp_path / "דוח 1.pdf"
+    sea.maker.save_pdf(name, target)
+    assert not caplog.records  # the first browser made it, in Windows that is Edge
+    made = target.read_bytes()
+    assert made.startswith(b"%PDF-") and len(made) > 50_000
+    # A4 upright, and more than one page.
+    sizes = re.findall(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", made)
+    assert len(sizes) > 1
+    assert {(round(float(w)), round(float(h))) for w, h in sizes} <= {(595, 842), (596, 842)}
+
+
+def test_the_operator_is_told_why_there_is_no_pdf(sea, tmp_path, monkeypatch):
+    name = Path(sea.maker.report(busy(sea)).folder).name
+    monkeypatch.setattr(pdf, "browsers", lambda: [tmp_path / "gone.exe"])
+    with pytest.raises(JobProblem, match="Ctrl"):
+        sea.maker.save_pdf(name, tmp_path / "a.pdf")
+    assert not (tmp_path / "a.pdf").exists()
+    monkeypatch.setattr(pdf, "make", lambda page: b"%PDF-")
+    with pytest.raises(JobProblem, match="open in another program"):
+        sea.maker.save_pdf(name, tmp_path / "no folder" / "a.pdf")
+    with pytest.raises(JobProblem, match="not there"):
+        sea.maker.save_pdf("../insights", tmp_path / "a.pdf")

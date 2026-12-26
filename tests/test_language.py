@@ -22,7 +22,7 @@ SOURCES = [
     *Path("worker/shipdet_worker").glob("*.py"),
 ]
 # Names that Hebrew writes in Latin letters too.
-NAMES = r"AIS|MMSI|UTC|Sentinel|Landsat|Level|GRD|NVIDIA|Intel|RGB|CSV|KML|Shapefile|GeoPackage|GeoJSON|GeoTIFF|MBTiles|Navalytics|Zip|zip|tar|shp|prj"
+NAMES = r"AIS|MMSI|UTC|Sentinel|Landsat|Level|GRD|NVIDIA|Intel|RGB|CSV|KML|Shapefile|GeoPackage|GeoJSON|GeoTIFF|MBTiles|Navalytics|Zip|zip|tar|shp|prj|PDF|Edge|Chrome|Ctrl"
 
 PROBLEMS = {
     "JobProblem",

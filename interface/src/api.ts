@@ -69,7 +69,7 @@ export const api = {
   addImages: (paths: string[], copy: boolean) =>
     call<ImportResult[]>('POST', 'images', { paths, copy_to_library: copy }),
   removeImage: (id: string) => call<void>('DELETE', `images/${id}`),
-  choose: (kind: 'files' | 'folder' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log') => call<string[]>('POST', 'choose', { kind }),
+  choose: (kind: 'files' | 'folder' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log' | 'new_pdf') => call<string[]>('POST', 'choose', { kind }),
   orthophotos: () => call<Orthophoto[]>('GET', 'orthophotos'),
   addOrthophoto: (path: string) => call<void>('POST', 'orthophotos', { path }),
   removeOrthophoto: (id: string) => call<void>('DELETE', `orthophotos/${id}`),
@@ -126,6 +126,7 @@ export const api = {
   insightAreas: () => call<AreaImages[]>('GET', 'insights'),
   insights: (image_ids: string[], area: Polygon | null) => call<Insights>('POST', 'insights', { image_ids, area }),
   writeReport: (image_ids: string[], area: Polygon | null) => call<Schemas['Report']>('POST', 'insights/report', { image_ids, area }),
+  savePdf: (name: string, path: string) => call<void>('POST', `insights/report/${encodeURIComponent(name)}/pdf`, { path }),
   openReport: (name: string) => call<void>('POST', `insights/report/${encodeURIComponent(name)}`),
   setCutoff: (id: string, cutoff: number) => call<void>('PUT', `images/${id}/cutoff`, { cutoff }),
 };

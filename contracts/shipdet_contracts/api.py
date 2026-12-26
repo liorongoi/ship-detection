@@ -169,7 +169,9 @@ class JobPlace(Record):
 
 
 class Choice(Record):
-    kind: Literal["files", "folder", "orthophoto", "backup", "new_backup", "area", "ais", "new_log"]
+    kind: Literal[
+        "files", "folder", "orthophoto", "backup", "new_backup", "area", "ais", "new_log", "new_pdf"
+    ]
 
 
 class Orthophoto(Record):
@@ -185,6 +187,10 @@ class OrthophotoRequest(Record):
 
 
 class SupportRequest(Record):
+    path: str
+
+
+class PdfRequest(Record):
     path: str
 
 

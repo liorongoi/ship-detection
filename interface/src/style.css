@@ -219,7 +219,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
 /* Insights */
 .insights { grid-template-columns: 29rem minmax(0, 1fr) }
 .insights .side { grid-template-rows: minmax(0, 1fr) } .insights .side:has(.chat) { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) } .insights .side:has(.chat):not(:has(.talk)) { grid-template-rows: minmax(0, 1fr) auto }
-.known { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; overflow: hidden } .known > .row > select { flex: 0 1 auto; width: 9rem }
+.known { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; overflow: hidden } .known:has(.written) { grid-template-rows: auto auto minmax(0, 1fr) } .written .cut { flex: 1 } .known > .row > select { flex: 0 1 auto; width: 9rem }
 .insights .begin { align-content: start; gap: .7rem }
 .told { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .5rem; overflow: hidden } .told:not(:has(.topics)) { grid-template-rows: minmax(0, 1fr) auto }
 .topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem } .topics button { padding: .2rem 0; min-height: 2rem; font-size: .88rem }

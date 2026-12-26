@@ -204,6 +204,9 @@ test('Insights wait for the review, draw the area and write the report', async (
   await page.click('text=Write the report');
   await page.click('text=Open the report');
   await expect.poll(() => service.asked).toContain('POST insights/report/Area report 2026-12-25 120000');
+  await page.click('text=Save as PDF');
+  await expect(page.locator('text=Saved as C:\\images\\good.zip')).toBeVisible();
+  expect(service.asked).toContain('POST insights/report/Area report 2026-12-25 120000/pdf {"path":"C:\\\\images\\\\good.zip"}');
 });
 
 test('Auto follows the map until it is switched off, and the sliders reset', async ({ page }) => {

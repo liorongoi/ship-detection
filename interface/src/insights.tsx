@@ -50,6 +50,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   const [choosing, setChoosing] = useState(false);
   const [ship, setShip] = useState<ShownShip | null>(null); // from an answer
   const [report, setReport] = useState<{ folder: string; busy: boolean } | null>(null);
+  const [saving, setSaving] = useState(false); // the report as a PDF
 
   useEffect(() => {
     let here = true;
@@ -81,7 +82,18 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
     const done = await app.attempt(async () => setReport({ folder: (await api.writeReport(chosen, app.area)).folder, busy: false }));
     if (!done) setReport(null);
   };
-  const open = () => app.attempt(() => api.openReport(report!.folder.split(/[\\/]/).pop()!));
+  const name = report?.folder.split(/[\\/]/).pop() ?? '';
+  const open = () => app.attempt(() => api.openReport(name));
+  const savePdf = async () => {
+    setSaving(true);
+    await app.attempt(async () => {
+      const [path] = await api.choose('new_pdf');
+      if (!path) return;
+      await api.savePdf(name, path);
+      app.say(t`Saved as ${path}`);
+    });
+    setSaving(false);
+  };
 
   return (
     <div className="map insights">
@@ -95,9 +107,15 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
             </select>
           )}
           {group && <button className="push" aria-pressed={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? t`Done` : t`Images: ${chosen.length}`}</button>}
-          {found && !choosing && (report?.folder ? <button className="main" title={report.folder} onClick={open}>{t`Open the report`}</button>
-            : <button className="main" disabled={report?.busy} onClick={write}>{report?.busy ? t`Writing…` : t`Write the report`}</button>)}
+          {found && !choosing && !report?.folder && <button className="main" disabled={report?.busy} onClick={write}>{report?.busy ? t`Writing…` : t`Write the report`}</button>}
         </div>
+        {found && !choosing && report?.folder && (
+          <div className="row written">
+            <span className="cut" title={report.folder}>{t`The report is written`}</span>
+            <button className="main" onClick={open}>{t`Open the report`}</button>
+            <button disabled={saving} onClick={savePdf}>{saving ? t`Saving…` : t`Save as PDF`}</button>
+          </div>
+        )}
         {areas && !group ? (
           <div className="begin">
             <p>{t`Here you will see where ships gather, the lanes they follow and how far apart they keep.`}</p>

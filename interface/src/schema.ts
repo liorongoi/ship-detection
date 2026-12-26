@@ -1011,6 +1011,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/report/{name}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Report As Pdf
+         * @description Made by the Edge or Chrome of this computer, without a window and without internet.
+         */
+        post: operations["save_report_as_pdf_api_insights_report__name__pdf_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/background": {
         parameters: {
             query?: never;
@@ -1462,7 +1482,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "files" | "folder" | "orthophoto" | "backup" | "new_backup" | "area" | "ais" | "new_log";
+            kind: "files" | "folder" | "orthophoto" | "backup" | "new_backup" | "area" | "ais" | "new_log" | "new_pdf";
         };
         /**
          * Coverage
@@ -2335,6 +2355,11 @@ export interface components {
             after: components["schemas"]["CheckedShips"];
             /** In Use */
             in_use: boolean;
+        };
+        /** PdfRequest */
+        PdfRequest: {
+            /** Path */
+            path: string;
         };
         /** Problem */
         Problem: {
@@ -6564,6 +6589,75 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_report_as_pdf_api_insights_report__name__pdf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PdfRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
