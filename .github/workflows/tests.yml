@@ -31,6 +31,10 @@ jobs:
   interface:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2] # the maps are drawn without a graphics card, which is too much for one machine
     defaults:
       run:
         working-directory: interface
@@ -46,4 +50,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install chromium
-      - run: npm test
+      - run: npm test -- --shard=${{ matrix.part }}/2

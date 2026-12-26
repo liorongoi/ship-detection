@@ -126,7 +126,7 @@ for (const [width, height] of SIZES) {
   });
 
   test(`the insights fit in Hebrew ${width} x ${height}`, async ({ page }) => {
-    test.slow(); // the map is drawn without a graphics card here
+    test.setTimeout(240_000); // as above
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
     const fits = async (name) => {
@@ -147,7 +147,7 @@ for (const [width, height] of SIZES) {
       tables: [{ title: 'ספינות בתנועה לפי הדמאה', columns: ['הדמאה', 'ספינות', 'אורך חציוני, מ׳'], rows: [['Sentinel-1', 3, 182], ['Sentinel-2', 6, null]], chart: [1], note: '' }],
     });
     await page.click('.ideas button');
-    await expect(page.locator('.talk button')).toHaveCount(4); // the chart and three ships
+    await expect(page.locator('.talk button')).toHaveCount(4, { timeout: 15_000 }); // the chart and three ships
     await fits('answer');
     await page.click(`text="${he('Back to the map')}"`);
     await page.click(`text="${he('Write the report')}"`);
