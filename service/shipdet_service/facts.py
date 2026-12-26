@@ -76,7 +76,9 @@ class ShipFilter(Question):
     first_day: date | None = Field(None, description="Day the image was taken, or later")
     last_day: date | None = Field(None, description="Day the image was taken, or earlier")
     motion: Literal["moving", "standing"] | None = None
-    review: Literal["unreviewed", "accepted", "edited", "declined"] | None = None
+    review: Literal["unreviewed", "reviewed", "accepted", "edited", "declined"] | None = Field(
+        None, description="reviewed: accepted or edited, so confirmed as ships"
+    )
     ais: Literal["matched", "ambiguous", "no_match", "unreliable", "no_coverage"] | None = Field(
         None, description="no_match: an AIS file covers the place, but no AIS ship is there"
     )
@@ -302,9 +304,11 @@ class Facts:
             add("d.review = 'unreviewed'")
         elif asked.review != "declined":
             add(COUNTED)
+        if asked.review == "reviewed":
+            add("d.review IN ('accepted', 'edited')")
         for column, value in {
             "d.motion": asked.motion,
-            "d.review": asked.review,
+            "d.review": None if asked.review == "reviewed" else asked.review,
             "d.ais_status": asked.ais,
             "p.mmsi": asked.mmsi,
         }.items():

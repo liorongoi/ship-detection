@@ -124,6 +124,7 @@ def test_counting_leaves_out_what_does_not_count(facts):
         ({"motion": "moving", "min_speed_kn": 12}, 2),
         ({"review": "declined"}, 1),
         ({"review": "accepted"}, 3),
+        ({"review": "reviewed"}, 4),
         ({"removed_by_filter": True}, 1),
         ({"ais": "no_match"}, 2),
         ({"ship_type": "Tanker"}, 3),
@@ -335,6 +336,10 @@ def test_the_app_does_the_sums(facts, tmp_path):
     share = look("calculate", what="percent", a=3, b=6)
     answer = ask(Scripted(facts, tmp_path, look("count_ships"), share, "50% are moving."))
     assert answer.text == "50% are moving." and answer.lookups[-1].name == "calculate"
+    less = look("calculate", what="difference", a=3, b=6)
+    assistant = Scripted(facts, tmp_path, look("count_ships"), less, "3 fewer.")
+    ask(assistant)
+    assert assistant.heard[-1][1][-1]["content"] == '{"difference":3,"larger":"b"}'
     for wrong, why in (({"what": "sum", "a": 700, "b": 6}, "700"),
                        ({"what": "ratio", "a": 6, "b": 0}, "b is 0")):  # fmt: skip
         said = [look("count_ships"), look("calculate", **wrong), "There are 6."]

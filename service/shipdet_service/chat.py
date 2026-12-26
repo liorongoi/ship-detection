@@ -185,7 +185,8 @@ OWN = [
         "type": "function",
         "function": {
             "name": "calculate",
-            "description": "Works out a result from two numbers of the lookups. difference: a - b. "
+            "description": "Works out a result from two numbers of the lookups. "
+            "difference: how far apart they are, and which is larger. "
             "sum: a + b. percent: a as a share of b. ratio: a / b.",
             "parameters": {
                 "type": "object",
@@ -676,7 +677,10 @@ def _calculate(choices: dict, known: Sequence[str]) -> dict:
     if wrong := unknown_numbers(f"{a:.6g} and {b:.6g}", known):
         raise NoSuchLookup(f"Look these numbers up first: {', '.join(wrong)}.")
     results = {
-        "difference": lambda: {"difference": round(a - b, 2), "size": round(abs(a - b), 2)},
+        "difference": lambda: {
+            "difference": round(abs(a - b), 2),
+            "larger": "a" if a > b else "b" if b > a else "neither",
+        },
         "sum": lambda: {"sum": round(a + b, 2)},
         "percent": lambda: {"percent": round(100 * a / b, 1)},
         "ratio": lambda: {"ratio": round(a / b, 2)},

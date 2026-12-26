@@ -229,8 +229,8 @@ def cases() -> list[Case]:
             "reason",
             "Did radar or optical find more ships per image?",
             [
-                round(len(radars) / 3, 1),
-                round(len(optical) / 4, 1),
+                len(radars) / 3,
+                len(optical) / 4,
                 "optical" if len(optical) / 4 > len(radars) / 3 else "radar",
             ],
         ),
@@ -499,7 +499,9 @@ def main() -> None:
         program = Path(place) / "chat"
         program.mkdir()
         (program / "llama").symlink_to((folder / "llama").resolve(), target_is_directory=True)
-        (program / model.name).symlink_to(model.resolve())
+        first = re.sub(r"-00001-of-\d+\.gguf$", "", model.name)  # a model can be in several files
+        for file in model.parent.glob(f"{first}*.gguf") if first != model.name else [model]:
+            (program / file.name).symlink_to(file.resolve())
         arguments = ("--reasoning", asked.reasoning, *shlex.split(asked.arguments))
         request = {"temperature": 0, **json.loads(asked.request)}
         assistant = chat.Assistant(program, Path(place), ships, on_processor=True)
