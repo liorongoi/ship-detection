@@ -13,12 +13,13 @@ from shipdet_worker.learn import Example, Score, compare, examples
 from shipdet_worker.nets import ShipNet
 from shipdet_worker.products import recognise
 from shipdet_worker.scenes import open_scene
+from torchvision.ops import FeaturePyramidNetwork
 
 CPU = DeviceChoice(torch.device("cpu"), "Not using a graphics card.")
 
 
 class SmallNet(ShipNet):
-    """The real light part behind a small stand-in for the heavy one."""
+    """The real last parts behind a small stand-in for the backbone."""
 
     def __init__(self, channels: int, dates: int = 1, fpn_channels: int = 128) -> None:
         torch.nn.Module.__init__(self)
@@ -27,11 +28,11 @@ class SmallNet(ShipNet):
         self.backbone = torch.nn.ModuleList(
             torch.nn.Conv2d(channels * dates, fpn_channels, 1, stride) for stride in (4, 8, 16, 32)
         )
-        self.fpn = torch.nn.Identity()
+        self.fpn = FeaturePyramidNetwork([fpn_channels] * 4, fpn_channels)
         self.rpn, self.roi_heads = ShipNet.light_part(fpn_channels)
 
-    def features(self, tiles):
-        return tuple(layer(tiles) for layer in self.backbone)
+    def views(self, tiles):
+        return [layer(tiles) for layer in self.backbone]
 
 
 @pytest.fixture
@@ -89,8 +90,9 @@ def test_the_new_cutoff_finds_as_many_ships_as_before():
     assert score.cutoff_for(0) == 0.95 and Score().cutoff_for(3) == 0.95
 
 
-def test_a_training_changes_only_the_light_part(small_detector, large_image, tmp_path, monkeypatch):
+def test_a_training_changes_only_the_last_parts(small_detector, large_image, tmp_path, monkeypatch):
     monkeypatch.setattr(learn, "ROUNDS", 2)
+    monkeypatch.setattr(learn, "SEEN", 0)
     with open_scene(recognise(large_image)) as scene:
         places = [scene.lonlat(x, y) for x, y in ((100, 100), (900, 900))]
     images = [

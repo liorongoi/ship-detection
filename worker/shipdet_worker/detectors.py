@@ -49,7 +49,7 @@ def load_weights(folder: Path, file: WeightsFile) -> dict[str, Tensor]:
 
 @dataclass(frozen=True)
 class LearnedPart:
-    """What the operator's own training made of the light part of a detector (DET-9)."""
+    """What the operator's own training made of the last parts of a detector (DET-9)."""
 
     folder: str
     file: str
@@ -57,9 +57,8 @@ class LearnedPart:
     version: str
 
 
-# The names of its weights begin with these. The heavy part never changes, so OpenVINO's copy
-# of that part serves a trained detector too.
-LEARNED = ("rpn.", "roi_heads.")
+# The names of its weights begin with these. The backbone, nine tenths of a detector, stays.
+LEARNED = ("fpn.", "rpn.", "roi_heads.")
 
 
 class SkylightDetector:
@@ -73,7 +72,7 @@ class SkylightDetector:
         self.net = net.eval().to(device)
 
     def use(self, learned: LearnedPart) -> None:
-        """Puts the operator's own training in the place of the published light part."""
+        """Puts the operator's own training in the place of the published last parts."""
         weights = load_weights(Path(learned.folder), WeightsFile(learned.file, learned.sha256))
         wanted = {k: v.shape for k, v in self.net.state_dict().items() if k.startswith(LEARNED)}
         if {name: value.shape for name, value in weights.items()} != wanted:
@@ -215,6 +214,7 @@ def load_detector(
         detector = LandsatDetector(models, device)
     if learned:
         detector.use(learned)
+        fast = False  # OpenVINO's copy holds a part that has learned since
     if fast and device.type == "cpu":
         detector.speed_up(models, threads, allow_graphics)
     return detector

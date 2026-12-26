@@ -50,6 +50,15 @@ without a graphics card, put `llama-server` in `D:\chat\llama`, the two files of
 - **Another model or a newer llama.cpp:** change `installer/chat.json`, and `MODEL` in `chat.py`.
   Then run the test in `docs/models.md` again.
 
+## Training on the operator's own ships
+
+`trainer.py` gathers the reviewed ships, keeps about a fifth apart in whole images, and starts the
+worker with `learn` while the queue waits (`JobManager.hold`). `worker/learn.py` always begins from
+the published detector and lets only the pyramid and the two networks after it learn. It leaves
+`learned.safetensors` in `trained/<number>`, and `trainer.py` adds `about.json`. A job stores the
+number of the version it uses, and gets the file and its checksum from `trainer.py` when it runs.
+A new version of a published detector starts without trained versions, because they do not fit it.
+
 ## Usual changes
 
 - **A field in the API:** change `contracts/shipdet_contracts/api.py`, run

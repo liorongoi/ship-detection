@@ -91,8 +91,8 @@ class ShipNet(nn.Module):
                 maps.append(x.permute(0, 3, 1, 2))
         return maps
 
-    def features(self, tiles: Tensor) -> tuple[Tensor, ...]:
-        """The heavy part: feature maps of a batch, from fine to coarse."""
+    def views(self, tiles: Tensor) -> list[Tensor]:
+        """The heaviest part: what the backbone sees, from fine to coarse."""
         batch, _, height, width = tiles.shape
         if height % 32 or width % 32:
             raise ValueError("tile sides must be multiples of 32")
@@ -100,7 +100,15 @@ class ShipNet(nn.Module):
         if self.dates > 1:
             # Put the features of the dates of one place side by side.
             maps = [m.reshape(batch, self.dates * m.shape[1], *m.shape[2:]) for m in maps]
+        return maps
+
+    def pyramid(self, maps: list[Tensor]) -> tuple[Tensor, ...]:
+        """Joins the coarse maps with the fine ones."""
         return tuple(self.fpn(OrderedDict(zip(LEVELS, maps, strict=True))).values())
+
+    def features(self, tiles: Tensor) -> tuple[Tensor, ...]:
+        """The heavy part: feature maps of a batch, from fine to coarse."""
+        return self.pyramid(self.views(tiles))
 
     def ships(self, tiles: Tensor, maps: tuple[Tensor, ...]) -> list[dict[str, Tensor]]:
         """The light part: ships from the feature maps."""

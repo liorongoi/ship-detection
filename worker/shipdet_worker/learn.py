@@ -1,8 +1,9 @@
 """Trains a detector further on the operator's own reviewed ships (DET-9).
 
-Only its last part learns: the two small networks that point at ships in the feature maps.
-The large part before them stays as it was published. It knows satellite images already, and
-the few hundred ships of one library would teach it less than they would make it forget.
+Only its last parts learn: the pyramid that joins the feature maps, and the two small networks
+that point at ships in them. The backbone before them stays as it was published. It knows
+satellite images already, and the few hundred ships of one library would teach it less than they
+would make it forget.
 
 The service starts this with a folder that holds `order.json`, and may end it at any moment.
 When it is done, the folder also holds the trained part and `result.json`, which compares it
@@ -37,9 +38,9 @@ from .tiling import Tile, plan_tiles
 ORDER, RESULT, WEIGHTS = "order.json", "result.json", "learned.safetensors"
 TILES = ("learn.bin", "check.bin")  # prepared pixels, so that each image is read once
 MOST_TILES = 3000  # 14 GB on the disk for Sentinel-2
-ROUNDS = 6
+ROUNDS, SEEN = 3, 1200  # each tile at least so often, and at least so many tiles in all
 GROUP = 4  # tiles
-SPEED = 5e-5  # learning rate
+SPEED = 1e-4  # learning rate at the start, slowing down to nothing at the end
 REACH = 15  # half the side of the boxes that the published detectors learned from, in pixels
 SAME_SHIP = 10  # pixels between a detection and the ship it stands for
 LOWEST_CUTOFF, HIGHEST_CUTOFF = 0.3, 0.95
@@ -160,12 +161,12 @@ def _read(
     return ours, others, lost
 
 
-def _maps(detector: SkylightDetector, tiles: Tensor) -> tuple[Tensor, ...]:
-    """The large part. Half the precision gives the same ships in half the time."""
-    kind = detector.device.type
-    with torch.no_grad(), torch.autocast(kind, dtype=torch.bfloat16):
-        maps = detector.net.features(tiles.to(detector.device))
-    return tuple(m.float() for m in maps)
+def _views(detector: SkylightDetector, tiles: Tensor) -> list[Tensor]:
+    """The backbone, which does not learn. Half the precision gives the same ships in half the
+    time."""
+    with torch.no_grad(), torch.autocast(detector.device.type, dtype=torch.bfloat16):
+        maps = detector.net.views(tiles.to(detector.device))
+    return [m.float() for m in maps]
 
 
 def _near(x: float, y: float, places: list[tuple[float, float]], reach: float) -> int | None:
@@ -194,7 +195,8 @@ def check(detector: SkylightDetector, tiles: Tiles, say: Callable[[int], None]) 
     for numbers in batched(range(len(tiles.examples)), GROUP):
         pixels = tiles[numbers]
         with torch.inference_mode():
-            results = detector.net.ships(pixels.to(detector.device), _maps(detector, pixels))
+            maps = detector.net.pyramid(_views(detector, pixels))
+            results = detector.net.ships(pixels, maps)
         for number, result in zip(numbers, results, strict=True):
             boxes, scores = result["boxes"].cpu().tolist(), result["scores"].cpu().tolist()
             found = [
@@ -218,7 +220,7 @@ def learn(detector: SkylightDetector, tiles: Tiles, say: Callable[[int, int], No
     net, device = detector.net, detector.device
     side = detector.description.tile_size
     net.requires_grad_(False)
-    parts = [net.rpn, net.roi_heads]
+    parts = [net.fpn, net.rpn, net.roi_heads]
     values = [value for part in parts for value in part.requires_grad_(True).parameters()]
     for part in parts:
         part.train()
@@ -226,8 +228,12 @@ def learn(detector: SkylightDetector, tiles: Tiles, say: Callable[[int, int], No
     chance = random.Random(0)  # noqa: S311
     torch.manual_seed(0)
     order = list(range(len(tiles.examples)))
-    done, total = 0, ROUNDS * len(order)
-    for _ in range(ROUNDS):
+    rounds = max(ROUNDS, math.ceil(SEEN / len(order)))
+    done, total = 0, rounds * len(order)
+    slower = torch.optim.lr_scheduler.CosineAnnealingLR(
+        steps, math.ceil(len(order) / GROUP) * rounds
+    )
+    for _ in range(rounds):
         chance.shuffle(order)
         for numbers in batched(order, GROUP):
             turned = [
@@ -242,13 +248,14 @@ def learn(detector: SkylightDetector, tiles: Tiles, say: Callable[[int, int], No
                 wanted.append(
                     {"boxes": boxes, "labels": torch.ones(len(boxes), device=device).long()}
                 )
-            loss = net.loss(pixels.to(device), _maps(detector, pixels), wanted)
+            loss = net.loss(pixels, net.pyramid(_views(detector, pixels)), wanted)
             if not torch.isfinite(loss):
                 raise ModelError("The training went wrong and was stopped. Nothing was changed.")
             steps.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(values, 10)
             steps.step()
+            slower.step()
             done += len(numbers)
             say(done, total)
     net.eval()
