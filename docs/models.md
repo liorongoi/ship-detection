@@ -232,6 +232,11 @@ said that the records do not hold it, and then named Paris. The rules now forbid
 checks around the model were the same for all five. With those of version 0.7.0, Gemma gave 10 wrong
 answers of 72.
 
+After that, three rules were added: an answer needs a lookup, knowledge from elsewhere is not told,
+and a model that repeats itself is stopped. With these, Qwen4 answered all 72 questions rightly on the
+processors of GitHub on 26 December 2026, where the median was 164 s. The answers were also read. The
+rules were improved with the same questions, so expect somewhat less with others.
+
 It has not been tried on an NVIDIA card, so neither its speed nor its use of the card's memory there
 is measured. The first file has 14 GB, and about 16.7 GB of an RTX 4000 Ada are free beside a job.
 
