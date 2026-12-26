@@ -4,7 +4,7 @@ export function misfits() {
   const dialog = document.querySelector('dialog[open]');
   for (const e of (dialog ?? document).querySelectorAll('button, input, select, h1, h2, h3, p, dt, dd, small, label, kbd')) {
     const box = e.getBoundingClientRect();
-    if (!e.checkVisibility() || !box.width || e.closest('#toast')) continue;
+    if (!e.checkVisibility() || !box.width || e.closest('#toast, .talk')) continue; // the conversation of the assistant scrolls
     let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight];
     for (let p = e.parentElement; p; p = p.parentElement) {
       if (getComputedStyle(p).overflow === 'visible') continue;
@@ -15,7 +15,7 @@ export function misfits() {
       found.push(`${e.tagName} ${(e.textContent || e.id).trim().slice(0, 30)}`);
     }
   }
-  for (const e of document.querySelectorAll('*')) {
+  for (const e of document.querySelectorAll(':not(.talk)')) {
     if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2) found.push(`${e.tagName} scrolls`);
   }
   return found;

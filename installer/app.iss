@@ -1,10 +1,11 @@
 ; Installs for the current user only, without administrator rights (SEC-6).
 [Setup]
 AppId={{6B0C6A53-2E0B-4B6F-9C5C-0E5C1E6A7D11}
-AppName=Ship Finder
+AppName=Navalytics
 AppVersion={#Version}
-AppPublisher=Ship Finder
-DefaultDirName={localappdata}\Programs\Ship Finder
+AppPublisher=Navalytics
+; An update stays in the folder of the version before it, which was named Ship Finder up to 0.9.
+DefaultDirName={localappdata}\Programs\Navalytics
 DisableProgramGroupPage=yes
 ; Always in the user's own profile, where other users cannot change the program.
 DisableDirPage=yes
@@ -12,9 +13,9 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputBaseFilename=ship-finder-{#Version}-{#Kind}
-SetupIconFile=ship-finder.ico
-UninstallDisplayIcon={app}\ship-finder.ico
+OutputBaseFilename=navalytics-{#Version}-{#Kind}
+SetupIconFile=app.ico
+UninstallDisplayIcon={app}\app.ico
 Compression=lzma2/fast
 SolidCompression=no
 ; One file may not be larger than 2.1 GB, so the rest goes in .bin files beside it.
@@ -37,6 +38,11 @@ Source: "{src}\{#ChatModel2}"; DestDir: "{app}\chat"; Tasks: chat; Flags: extern
 
 [InstallDelete]
 ; Files that an older version had and this one does not must not stay behind.
+; The icons of the versions that were named Ship Finder
+Type: files; Name: "{autoprograms}\Ship Finder.lnk"
+Type: files; Name: "{autoprograms}\Ship Finder guide.lnk"
+Type: files; Name: "{autodesktop}\Ship Finder.lnk"
+Type: files; Name: "{app}\ship-finder.ico"
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\chat\llama"
 #if Kind == "nvidia"
@@ -57,12 +63,12 @@ Name: "chat"; Description: "Install the chat assistant, which answers questions 
 #endif
 
 [Icons]
-Name: "{autoprograms}\Ship Finder"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\ship-finder.ico"
-Name: "{autoprograms}\Ship Finder guide"; Filename: "{app}\guide\index.html"
-Name: "{autodesktop}\Ship Finder"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\ship-finder.ico"
+Name: "{autoprograms}\Navalytics"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+Name: "{autoprograms}\Navalytics guide"; Filename: "{app}\guide\index.html"
+Name: "{autodesktop}\Navalytics"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; Description: "Open Ship Finder"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; Description: "Open Navalytics"; Flags: postinstall nowait skipifsilent
 
 [Messages]
 ; The library with the operator's images and shapefiles is outside this folder (INS-6).

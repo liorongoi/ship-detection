@@ -1,21 +1,26 @@
-// The box for questions about the ships and images. Only the NVIDIA version with its language
-// model has it. Nothing scrolls, so the conversation is laid out in columns and turns pages.
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { ask, type ChatAnswer, type ChatStep } from './api';
-import { useApp } from './state';
+// The questions about the ships and images, under the insights. Only the NVIDIA version with its
+// language model has it. The conversation scrolls, which nothing else does.
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { ask, type ChatAnswer, type ChatStep, type ChatTable } from './api';
 import { BASIS_OF_ANSWER, CHAT_IDEAS, CHAT_STEP, lookupWords } from './text';
 
 export interface Talk { question: string; answer?: ChatAnswer; problem?: string }
 
 const KEPT = 4; // earlier questions that the assistant is told about
 
-export function Chat({ talks, setTalks, close }: { talks: Talk[]; setTalks: (talks: Talk[]) => void; close: () => void }) {
-  const app = useApp();
+export interface Talking {
+  talks: Talk[]; step: ChatStep['step'] | null; text: string;
+  setText: (text: string) => void; send: (question: string) => Promise<void>; stop: () => void; clear: () => void;
+  tables: ChatTable[] | null; lay: (tables: ChatTable[] | null) => void; // what lies over the map
+}
+
+/** Lives as long as the window, so that an answer goes on while another screen is open. */
+export function useTalking(imageId: string | null): Talking {
+  const [talks, setTalks] = useState<Talk[]>([]);
   const [text, setText] = useState('');
   const [step, setStep] = useState<ChatStep['step'] | null>(null);
+  const [tables, lay] = useState<ChatTable[] | null>(null);
   const running = useRef<AbortController | null>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { field.current?.focus(); return () => running.current?.abort(); }, []);
 
   const send = async (question: string) => {
     if (!question.trim() || step) return;
@@ -24,95 +29,80 @@ export function Chat({ talks, setTalks, close }: { talks: Talk[]; setTalks: (tal
     const before = talks.filter((t) => t.answer && t.answer.basis !== 'withheld').slice(-KEPT)
       .flatMap((t) => [{ by: 'operator' as const, text: t.question }, { by: 'assistant' as const, text: t.answer!.text }]);
     setText('');
+    lay(null);
     setTalks([...talks, { question: asked }]);
     setStep('starting');
     try {
-      const answer = await ask({ text: asked, before, image_id: app.imageId }, setStep, end.signal);
+      const answer = await ask({ text: asked, before, image_id: imageId }, setStep, end.signal);
       setTalks([...talks, { question: asked, answer }]);
+      if (answer.tables?.[0]?.chart.length) lay(answer.tables); // it compares something
     } catch (error) {
       if (end.signal.aborted) { setTalks(talks); setText(asked); } else setTalks([...talks, { question: asked, problem: (error as Error).message }]);
     }
     running.current = null;
     setStep(null);
-    field.current?.focus();
   };
+  return { talks, step, text, setText, send, stop: () => running.current?.abort(), clear: () => { setTalks([]); lay(null); }, tables, lay };
+}
 
-  const card = app.status?.chat !== 'no_card';
+export type ShownShip = ChatAnswer['ships'][number];
+
+export function Chat({ talking, card, show }: { talking: Talking; card: boolean; show: (ship: ShownShip) => void }) {
+  const { talks, step, text, setText } = talking;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const send = async (question: string) => { await talking.send(question); field.current?.focus(); };
   return (
-    <aside className="chat" aria-label="Ask" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
+    <section className="chat" aria-label="Chat" onKeyDown={(e) => e.stopPropagation()}>
       <div className="row">
-        <h2>Ask about your data</h2><span className="push" />
-        <button disabled={!talks.length || !!step} onClick={() => setTalks([])}>New chat</button>
-        <button aria-label="Close the chat" onClick={close}>✕</button>
+        <h2>Chat</h2><span className="push" />
+        {card && <button disabled={!talks.length || !!step} onClick={talking.clear}>New chat</button>}
       </div>
       {!card ? <p>The assistant found no NVIDIA graphics card that it can use. The rest of the app works without it.</p>
-        : talks.length ? <Conversation talks={talks} step={step} send={send} />
+        : talks.length ? <Conversation talks={talks} step={step} send={send} show={(ship) => { talking.lay(null); show(ship); }} lay={talking.lay} />
           : (
-            <div className="ideas">
+            <div className="talk" tabIndex={0}>
+              <div className="ideas">{CHAT_IDEAS.map((idea) => <button key={idea} onClick={() => void send(idea)}>{idea}</button>)}</div>
               <p className="soft">Answers come from the records on this computer. Nothing is sent anywhere.</p>
-              {CHAT_IDEAS.map((idea) => <button key={idea} onClick={() => void send(idea)}>{idea}</button>)}
             </div>
           )}
       {card && (
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); void send(text); }}>
-          <textarea ref={field} dir="auto" rows={2} maxLength={2000} aria-label="Your question" placeholder="Ask about ships, images or the app" value={text}
+          <textarea ref={field} dir="auto" rows={2} maxLength={2000} aria-label="Your question" placeholder="Write a question about ships, images or the app" value={text}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
-          {step ? <button key="stop" type="button" onClick={() => running.current?.abort()}>Stop</button> : <button key="ask" className="main" disabled={!text.trim()}>Ask</button>}
+          {step ? <button key="stop" type="button" onClick={talking.stop}>Stop</button> : <button key="send" className="main" disabled={!text.trim()}>Send</button>}
         </form>
       )}
-    </aside>
+    </section>
   );
 }
 
-function Conversation({ talks, step, send }: { talks: Talk[]; step: ChatStep['step'] | null; send: (text: string) => void }) {
-  const app = useApp();
+function Conversation({ talks, step, send, show, lay }: { lay: Talking['lay']; talks: Talk[]; step: ChatStep['step'] | null; send: (text: string) => void; show: (ship: ShownShip) => void }) {
   const host = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
-  const [pages, setPages] = useState(1);
   const newest = useRef<HTMLDivElement>(null);
-  const width = () => host.current!.clientWidth + parseFloat(getComputedStyle(host.current!).columnGap);
-
-  useLayoutEffect(() => {
-    const box = host.current!;
-    const measure = () => setPages(Math.max(1, Math.round((box.scrollWidth + parseFloat(getComputedStyle(box).columnGap)) / width())));
-    measure();
-    const watcher = new ResizeObserver(measure);
-    watcher.observe(box);
-    return () => watcher.disconnect();
-  }, [talks, step]);
-  // A new question or answer turns to the page where it begins.
-  useLayoutEffect(() => { setPage(Math.round(newest.current!.offsetLeft / width())); }, [talks]);
-  const shown = Math.min(page, pages - 1);
-  useLayoutEffect(() => { host.current!.scrollLeft = shown * width(); });
+  // A new question or answer scrolls to where it begins, or to the end if all of it fits.
+  useLayoutEffect(() => { host.current!.scrollTop = newest.current!.offsetTop - host.current!.offsetTop; }, [talks]);
 
   return (
-    <>
-      <div className="talk" ref={host} aria-live="polite">
-        {talks.map((talk, i) => (
-          <div key={i} ref={i === talks.length - 1 ? newest : undefined}>
-            <p className="asked" dir="auto">{talk.question}</p>
-            {talk.answer && (
-              <>
-                {talk.answer.text.split('\n').filter(Boolean).map((line, n) => <p key={n} dir="auto" className={line.startsWith('- ') ? 'point' : undefined}>{line.replace(/^- /, '')}</p>)}
-                {talk.answer.ships.length > 0 && (
-                  <div className="row wrap">{talk.answer.ships.map((ship, n) => <button key={ship.id} onClick={() => app.show(ship.image_id, ship.id)}>{talk.answer!.ships.length > 1 ? `Ship ${n + 1}` : 'Show the ship'}</button>)}</div>
-                )}
-                {i === talks.length - 1 && !!talk.answer.options?.length && (
-                  <div className="row wrap">{talk.answer.options.map((option) => <button key={option} dir="auto" onClick={() => send(option)}>{option}</button>)}</div>
-                )}
-                <p className="soft">{BASIS_OF_ANSWER[talk.answer.basis]}{lookupWords(talk.answer.lookups)}</p>
-              </>
-            )}
-            {talk.problem && <p className="bad">{talk.problem}</p>}
-            {!talk.answer && !talk.problem && step && <p className="soft">{CHAT_STEP[step]}</p>}
-          </div>
-        ))}
-      </div>
-      <div className="pages" style={{ visibility: pages > 1 ? 'visible' : 'hidden' }}>
-        <button disabled={shown === 0} onClick={() => setPage(shown - 1)}>‹ Back</button>
-        <span>Page {shown + 1} of {pages}</span>
-        <button disabled={shown === pages - 1} onClick={() => setPage(shown + 1)}>Next ›</button>
-      </div>
-    </>
+    <div className="talk" ref={host} tabIndex={0} aria-label="Conversation" aria-live="polite">
+      {talks.map((talk, i) => (
+        <div key={i} ref={i === talks.length - 1 ? newest : undefined}>
+          <p className="asked" dir="auto">{talk.question}</p>
+          {talk.answer && (
+            <>
+              {talk.answer.text.split('\n').filter(Boolean).map((line, n) => <p key={n} dir="auto" className={line.startsWith('- ') ? 'point' : undefined}>{line.replace(/^- /, '')}</p>)}
+              {(talk.answer.ships.length > 0 || !!talk.answer.tables?.length) && (
+                <div className="row wrap">{!!talk.answer.tables?.length && <button onClick={() => lay(talk.answer!.tables!)}>{talk.answer.tables[0]!.chart.length ? 'Show the chart' : 'Show the table'}</button>}{talk.answer.ships.map((ship, n) => <button key={ship.id} onClick={() => show(ship)}>{talk.answer!.ships.length > 1 ? `Ship ${n + 1}` : 'Show the ship'}</button>)}</div>
+              )}
+              {i === talks.length - 1 && !!talk.answer.options?.length && (
+                <div className="row wrap">{talk.answer.options.map((option) => <button key={option} dir="auto" onClick={() => send(option)}>{option}</button>)}</div>
+              )}
+              <p className="soft">{BASIS_OF_ANSWER[talk.answer.basis]}{lookupWords(talk.answer.lookups)}</p>
+            </>
+          )}
+          {talk.problem && <p className="bad">{talk.problem}</p>}
+          {!talk.answer && !talk.problem && step && <p className="soft">{CHAT_STEP[step]}</p>}
+        </div>
+      ))}
+    </div>
   );
 }

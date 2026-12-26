@@ -192,7 +192,11 @@ def crop(path: Path, lon: float, lat: float, metres: float) -> bytes | None:
     return result.getvalue()
 
 
-LAND_COLOURS = {"light": ((227, 221, 207), (185, 207, 217)), "dark": ((52, 62, 74), (20, 38, 60))}
+# The map around the tiles has the same colours: COLOURS in interface/src/chart.ts.
+LAND_COLOURS = {
+    "light": ((248, 214, 130), (207, 232, 244)),
+    "dark": ((77, 26, 58), (11, 58, 66)),
+}
 
 
 def land_piece(folder: Path, theme: str, z: int, x: int, y: int) -> bytes | None:

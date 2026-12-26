@@ -2,10 +2,10 @@
 param([Parameter(Mandatory)][string]$Folder)
 $ErrorActionPreference = "Stop"
 
-$setup = Get-ChildItem "$Folder\ship-finder-*.exe" | Select-Object -First 1
+$setup = Get-ChildItem "$Folder\navalytics-*.exe" | Select-Object -First 1
 # People have names with letters outside English, and folders with spaces.
 # The drive of the runner's own folder has more room than C: does.
-$place = "$(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:USERPROFILE })\Ünal אבג\Ship Finder"
+$place = "$(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:USERPROFILE })\Ünal אבג\Navalytics"
 # The standard installer has no such choice. The model lies beside the NVIDIA one.
 $model = Get-ChildItem "$Folder\*.gguf"
 $tasks = if ($model) { "chat" } else { "" }
@@ -14,12 +14,12 @@ Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
 if ($done.ExitCode) { Get-Content "$Folder\install.log" -Tail 30; throw "Installing ended with code $($done.ExitCode)" }
 
 foreach ($program in "python.exe", "pythonw.exe") {
-    New-NetFirewallRule -DisplayName "Ship Finder offline $program" -Direction Outbound -Program "$place\python\$program" -Action Block | Out-Null
+    New-NetFirewallRule -DisplayName "Navalytics offline $program" -Direction Outbound -Program "$place\python\$program" -Action Block | Out-Null
 }
 # Windows does not apply these rules to calls within the computer, which the app needs.
 $reached = & "$place\python\python.exe" -I -c "import socket; print(socket.socket().connect_ex(('1.1.1.1', 443)))"
 if ($model) {
-    New-NetFirewallRule -DisplayName "Ship Finder offline chat" -Direction Outbound -Program "$place\chat\llama\llama-server.exe" -Action Block | Out-Null
+    New-NetFirewallRule -DisplayName "Navalytics offline chat" -Direction Outbound -Program "$place\chat\llama\llama-server.exe" -Action Block | Out-Null
     $model | Remove-Item # the runner has little room, and the installed copy is used
 }
 elseif (Test-Path "$place\chat") { throw "This version must not hold the chat assistant" }

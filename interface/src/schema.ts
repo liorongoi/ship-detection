@@ -1286,6 +1286,11 @@ export interface components {
             lookups: components["schemas"]["ChatLookup"][];
             /** Ships */
             ships: components["schemas"]["ChatShip"][];
+            /**
+             * Tables
+             * @description What it compared. The first one matters most
+             */
+            tables?: components["schemas"]["ChatTable"][];
         };
         /**
          * ChatLookup
@@ -1345,6 +1350,34 @@ export interface components {
             answer?: components["schemas"]["ChatAnswer"] | null;
             /** Problem */
             problem?: string | null;
+        };
+        /**
+         * ChatTable
+         * @description Numbers behind an answer, straight from the app's records.
+         */
+        ChatTable: {
+            /** Title */
+            title: string;
+            /**
+             * Columns
+             * @description The first one names the rows
+             */
+            columns: string[];
+            /**
+             * Rows
+             * @description Nothing: not known
+             */
+            rows: (number | string | null)[][];
+            /**
+             * Chart
+             * @description Columns to draw, on top of each other if there are several. None: only a table
+             */
+            chart: number[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /**
          * ChatTurn
@@ -1684,6 +1717,16 @@ export interface components {
              * @description Different days with an image
              */
             days: number;
+            /**
+             * Per Km2
+             * @description The water that densities are for: 1 in a port, else 1000
+             */
+            per_km2: number;
+            /**
+             * Near M
+             * @description How near a ship must be to make a place occupied
+             */
+            near_m: number;
             /** Water Km2 */
             water_km2: number;
             /** Images */
@@ -1760,7 +1803,7 @@ export interface components {
             cell_m: number;
             /**
              * All
-             * @description Ships in 100 km2 at any moment
+             * @description Ships on `per_km2` at any moment
              */
             all: (number | null)[];
             /** Moving */
@@ -1769,7 +1812,7 @@ export interface components {
             standing: (number | null)[];
             /**
              * Occupied
-             * @description Share of images with a ship within 1.5 km
+             * @description Share of images with a ship within `near_m`
              */
             occupied: (number | null)[];
             /**
@@ -1813,10 +1856,10 @@ export interface components {
             /** Standing */
             standing: number;
             /**
-             * Per 1000 Km2
-             * @description Ships; empty if it shows too little water
+             * Density
+             * @description Ships on `per_km2` of water; empty if it shows too little water
              */
-            per_1000_km2: number | null;
+            density: number | null;
         };
         /** InsightsLane */
         InsightsLane: {

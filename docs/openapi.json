@@ -5396,6 +5396,14 @@
             },
             "type": "array",
             "title": "Ships"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTable"
+            },
+            "type": "array",
+            "title": "Tables",
+            "description": "What it compared. The first one matters most"
           }
         },
         "additionalProperties": false,
@@ -5552,6 +5560,69 @@
         ],
         "title": "ChatStep",
         "description": "Sent while a question is answered, one line of JSON each. The last one ends it."
+      },
+      "ChatTable": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns",
+            "description": "The first one names the rows"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Nothing: not known"
+          },
+          "chart": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Chart",
+            "description": "Columns to draw, on top of each other if there are several. None: only a table"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "columns",
+          "rows",
+          "chart"
+        ],
+        "title": "ChatTable",
+        "description": "Numbers behind an answer, straight from the app's records."
       },
       "ChatTurn": {
         "properties": {
@@ -6236,6 +6307,16 @@
             "title": "Days",
             "description": "Different days with an image"
           },
+          "per_km2": {
+            "type": "integer",
+            "title": "Per Km2",
+            "description": "The water that densities are for: 1 in a port, else 1000"
+          },
+          "near_m": {
+            "type": "number",
+            "title": "Near M",
+            "description": "How near a ship must be to make a place occupied"
+          },
           "water_km2": {
             "type": "number",
             "title": "Water Km2"
@@ -6386,6 +6467,8 @@
           "first_utc",
           "last_utc",
           "days",
+          "per_km2",
+          "near_m",
           "water_km2",
           "images",
           "ships",
@@ -6455,7 +6538,7 @@
             },
             "type": "array",
             "title": "All",
-            "description": "Ships in 100 km2 at any moment"
+            "description": "Ships on `per_km2` at any moment"
           },
           "moving": {
             "items": {
@@ -6498,7 +6581,7 @@
             },
             "type": "array",
             "title": "Occupied",
-            "description": "Share of images with a ship within 1.5 km"
+            "description": "Share of images with a ship within `near_m`"
           },
           "seen": {
             "items": {
@@ -6576,7 +6659,7 @@
             "type": "integer",
             "title": "Standing"
           },
-          "per_1000_km2": {
+          "density": {
             "anyOf": [
               {
                 "type": "number"
@@ -6585,8 +6668,8 @@
                 "type": "null"
               }
             ],
-            "title": "Per 1000 Km2",
-            "description": "Ships; empty if it shows too little water"
+            "title": "Density",
+            "description": "Ships on `per_km2` of water; empty if it shows too little water"
           }
         },
         "additionalProperties": false,
@@ -6601,7 +6684,7 @@
           "ships",
           "moving",
           "standing",
-          "per_1000_km2"
+          "density"
         ],
         "title": "InsightsImage",
         "description": "What one image adds."

@@ -208,7 +208,7 @@ def page(found: Insights, area: Path, now: datetime) -> str:
     parts += [
         "<h2>In short</h2>",
         _list([f for f in _short(found.findings)]),
-        _map(found, area, "all", "Ships in 100 km² at once, on average"),
+        _map(found, area, "all", f"Ships on {found.per_km2:,} km² at once, on average"),
         f"<p>This report counts only places {where}{', inside the drawn area' if found.limited else ''}: "
         f"{found.water_km2:,.0f} km² of water. It counts only ships that were kept in the review. "
         "A sighting is one ship in one image, so a ship that stays for a week can be counted several times.</p>",
@@ -264,7 +264,9 @@ def _extra(found: Insights, topic: str, area: Path) -> str:
     if topic in found.withheld:
         return ""
     if topic == "crowding":
-        return _map(found, area, "occupied", "Share of images with a ship within 1.5 km")
+        return _map(
+            found, area, "occupied", f"Share of images with a ship within {_near(found.near_m)}"
+        )
     if topic == "traffic":
         table = _table(
             ["Lane", "Towards", "Length km", "Width km", "Ships", "Images", "Knots", "Ships a day", ""],
@@ -309,12 +311,12 @@ def _extra(found: Insights, topic: str, area: Path) -> str:
         return f"<div class='two'>{''.join(charts)}</div>" if charts else ""
     if topic == "time":
         return _table(
-            ["Taken, UTC", "By the sun", "Satellite", "Water seen", "Ships", "Moving", "Standing", "On 1,000 km²"],
+            ["Taken, UTC", "By the sun", "Satellite", "Water seen", "Ships", "Moving", "Standing", f"On {found.per_km2:,} km²"],
             [
                 [
                     f"{i.time_utc:%Y-%m-%d %H:%M}", i.clock, SATELLITE[i.satellite], f"{i.seen_share:.0%}",
                     i.ships, i.moving, i.standing,
-                    "too little seen" if i.per_1000_km2 is None else f"{i.per_1000_km2:.1f}",
+                    "too little seen" if i.density is None else f"{i.density:.1f}",
                 ]
                 for i in found.images
             ],
@@ -427,7 +429,7 @@ def _limits(found: Insights) -> str:
     if not found.coast_known:
         points.insert(
             0,
-            "The coastline package does not cover this area. Land was counted as water, so the numbers for 1,000 km² are too low.",
+            "The coastline package does not cover this area. Land was counted as water, so the numbers of ships on the water are too low.",
         )
     if found.basis != "both":
         points.insert(
@@ -485,6 +487,10 @@ def _ground(found: Insights, area: Path, width: int, height: int) -> np.ndarray:
     columns = np.clip(((lons - lon) * wide + reach) / step, 0, len(known) - 1).astype(int)
     pixels[known[np.ix_(rows, columns)]] = LAND
     return pixels
+
+
+def _near(metres: float) -> str:
+    return f"{metres:.0f} m" if metres < 1000 else f"{metres / 1000:g} km"
 
 
 def _map(found: Insights, area: Path, layer: str, title: str) -> str:
@@ -551,7 +557,7 @@ def _map(found: Insights, area: Path, layer: str, title: str) -> str:
             marks.append(_label(float(x) + 10, float(y) + lower, about["name"]))
     scale = next(
         k
-        for k in (100, 50, 20, 10, 5, 2, 1, 0.5)
+        for k in (100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05)
         if k * 1000 / grid.cell_m / grid.columns * width < 260
     )
     bar = scale * 1000 / grid.cell_m / grid.columns * width

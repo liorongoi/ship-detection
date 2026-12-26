@@ -510,3 +510,32 @@ def test_the_insights_are_quoted_with_what_they_rest_on(tmp_path, monkeypatch):
     monkeypatch.setattr(sea.maker, "facts", lambda _: (_ for _ in ()).throw(JobProblem("Review.")))
     assert facts.look_up("area_insights", {})[0]["nothing"] == "Review."
     assert "area_insights" not in str(Facts(sea.store, list).described())
+
+
+def test_what_an_answer_compared_becomes_a_table(facts, tmp_path):
+    by_type = look("count_ships", group_by="ship_type")
+    [table] = ask(Scripted(facts, tmp_path, by_type, "Tankers lead.")).tables
+    groups = facts.look_up("count_ships", {"group_by": "ship_type"})[0]["groups"]
+    assert table.columns[:2] == ["Type", "Ships"] and table.rows[0][0] == "Tanker"
+    assert [row[1] for row in table.rows] == [group["ships"] for group in groups]
+    assert table.chart and all(isinstance(row[c], int) for row in table.rows for c in table.chart)
+
+    longest = look("list_ships", sort_by="length", limit=2)
+    [table] = ask(Scripted(facts, tmp_path, longest, "These are the longest.")).tables
+    assert [table.columns[c] for c in table.chart] == ["Length, m"] and len(table.rows) == 2
+    assert table.note == "2 of 6 are shown"
+
+    # A single count compares nothing, so there is no chart, only how the lengths spread.
+    [table] = ask(Scripted(facts, tmp_path, look("count_ships"), "There are 6.")).tables
+    assert table.chart == [] and table.rows[0][0] == "Length, m"
+
+
+def test_a_table_is_of_the_lookup_that_the_answer_rests_on(facts, tmp_path):
+    wrong = {"verdict": "wrong", "why": "The question is about satellites."}
+    assistant = Scripted(
+        facts, tmp_path, look("count_ships", group_by="day"), "Two days.",
+        look("count_ships", group_by="satellite"), "Two satellites.", finds=[wrong],
+    )  # fmt: skip
+    assert [table.columns[0] for table in ask(assistant).tables] == ["Satellite"]
+    refused = Scripted(facts, tmp_path, look("count_ships", group_by="day"), *["There are 99."] * 3)
+    assert ask(refused).tables == []

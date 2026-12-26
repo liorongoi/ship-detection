@@ -40,6 +40,7 @@ from shipdet_contracts.api import ChatAnswer, ChatLookup, ChatQuestion, ChatShip
 from .facts import Facts, NoSuchLookup
 from .jobs import JobProblem
 from .processes import QUIET
+from .tables import tables_of
 
 log = logging.getLogger("shipdet.chat")
 
@@ -86,7 +87,7 @@ KEPT_TURNS = 8
 MOST_SHIPS = 6
 
 RULES = """\
-You answer questions of the operator of Ship Finder, an app that finds ships in satellite images. \
+You answer questions of the operator of Navalytics, an app that finds ships in satellite images. \
 The operator relies on your answers. A wrong answer does harm. Saying that something is not known, \
 or asking what was meant, does none.
 
@@ -107,7 +108,9 @@ Never do sums yourself, estimate or guess, and never use what you know about the
 areas or about ships.
 5. Answer exactly what was asked, first the answer itself, in one to four short sentences, or in a \
 short list with one item per line that starts with "- ". Write all numbers as digits. Do not use \
-tables, headings or bold.
+tables, headings or bold. The app itself shows count_ships with group_by, list_ships and \
+list_images as a table and a chart beside your answer. If a table, chart or statistics are asked \
+for, use one of these and say in a sentence or two what stands out.
 6. If the lookups do not hold the answer, say that the app's records do not hold it, and stop. Do \
 not say what might be the case, or what you know from elsewhere, even if you are sure of it. If \
 the question takes something for granted that the records contradict, say so.
@@ -128,7 +131,7 @@ single images, give the date of each.
 Name a ship by its length, motion and place, not by its code."""
 
 CHECK = """\
-You check an answer before the operator of Ship Finder, an app that finds ships in satellite \
+You check an answer before the operator of Navalytics, an app that finds ships in satellite \
 images, relies on it. You get the conversation, everything that was looked up in the app's \
 records, and the answer. The numbers were already compared; look at the meaning. Use nothing else \
 that you know. Find out:
@@ -142,6 +145,8 @@ sentence with knowledge from elsewhere is wrong, even if it is true and says so.
 Saying that the records do not hold something is right if no lookup shows it. They never hold \
 cargo, flag, owner, crew, destination, weather or reasons, so an answer that tells these is wrong, \
 and so is one that gives something else in their place, such as the type of a ship for its cargo.
+The app shows the lookups as a table and a chart beside the answer, so an answer to a question \
+for one of these may be a sentence about it.
 Remarks from the notes, such as ships that are not reviewed yet, are right too. Times are UTC. \
 Do not object to style, or to an answer that is short.
 
@@ -444,6 +449,7 @@ class Assistant:
         results: list[dict] = []
         ships: dict[str, ChatShip] = {}
         refusals = 0
+        since = 0  # what was looked up before a refusal may have been the wrong thing
         for round_ in range(MOST_ROUNDS):
             tell("thinking")
             last = round_ == MOST_ROUNDS - 1
@@ -500,9 +506,11 @@ class Assistant:
                     basis="data" if real else "no_data",
                     lookups=lookups,
                     ships=list(ships.values())[:MOST_SHIPS],
+                    tables=tables_of(results[since:]) or tables_of(results),
                 )
             log.info("an answer was refused: %s", why)
             refusals += 1
+            since = len(results)
             if refusals > MOST_REFUSALS or last:
                 break
             messages.append({"role": "assistant", "content": text or "-"})

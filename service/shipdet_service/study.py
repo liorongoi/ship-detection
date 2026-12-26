@@ -43,8 +43,9 @@ if TYPE_CHECKING:
 Numbers = NDArray[np.float64]
 Mask = NDArray[np.bool_]
 MOST_CELLS = 160  # along the longer side of the map
-CELLS_M = (100, 200, 250, 500, 1000, 2000, 5000)
-NEAR_M = 1500.0  # "a ship nearby", for how often a place is occupied
+CELLS_M = (25, 50, 100, 200, 250, 500, 1000, 2000, 5000)
+SMALL_M = 20_000.0  # a port or a roadstead: its map is finer and counts ships on 1 km²
+REACH_M = (150.0, 1000.0)  # the soft edge of the crowding map, in the smallest and in large areas
 SPOT_M = 75.0  # the same spot in several images
 SIDE_BY_SIDE_M = 200.0
 ALONE_M = 3000.0
@@ -163,6 +164,13 @@ class Study:
         self.shrink = math.cos(math.radians(lat0))  # the map's metres to real ones
         size = max(right - left, top - bottom) * self.shrink
         self.cell = next((c for c in CELLS_M if size / c <= MOST_CELLS), CELLS_M[-1])
+        # In a port of 3 km, a soft edge of 1 km would leave a single blob.
+        low, high = REACH_M
+        soft = min(high, max(low, round(size / SMALL_M * high / 50) * 50))
+        self.reach = max(soft, 1.5 * self.cell)
+        self.near = 1.5 * soft  # "a ship nearby", for how often a place is occupied
+        self.per_km2 = 1 if size < SMALL_M else 1000
+        self.unit = f"{self.per_km2:,} km²"
         step = self.cell / self.shrink
         columns, rows = (
             max(2, math.ceil((right - left) / step)),
@@ -355,7 +363,6 @@ class Study:
 
     def _maps(self) -> None:
         exposure = self.water * self.times
-        reach = max(1000.0, 1.5 * self.cell)
 
         def where(ships: Ships) -> tuple[Numbers, Numbers]:
             at = [mercator(lon, lat) for lon, lat in zip(ships.lon, ships.lat, strict=True)]
@@ -364,8 +371,8 @@ class Study:
         shown = self.joint & (self.water > 0.05 * self.water.max())
 
         def crowd(ships: Ships) -> Numbers:
-            found = patterns.crowding(*where(ships), self.across, self.down, exposure, reach)
-            return np.where(shown, found * 100, np.nan)
+            found = patterns.crowding(*where(ships), self.across, self.down, exposure, self.reach)
+            return np.where(shown, found * self.per_km2, np.nan)
 
         self.crowd = {
             "all": crowd(self.ships),
@@ -378,7 +385,7 @@ class Study:
             here = self.ships.look == number
             some = np.zeros(self.lon.shape, bool)
             for ship_x, ship_y in zip(x[here], y[here], strict=True):
-                some |= np.hypot(self.across - ship_x, self.down[:, None] - ship_y) <= NEAR_M
+                some |= np.hypot(self.across - ship_x, self.down[:, None] - ship_y) <= self.near
             near += some & seen
         with np.errstate(invalid="ignore", divide="ignore"):
             self.crowd["occupied"] = np.where(shown, near / self.times, np.nan)
@@ -429,7 +436,9 @@ class Study:
                     ships=len(mine),
                     moving=int(mine.moving.sum()),
                     standing=int((~mine.moving).sum()),
-                    per_1000_km2=round(len(mine) / seen * 1000, 1) if seen / whole >= 0.1 else None,
+                    density=round(len(mine) / seen * self.per_km2, 1)
+                    if seen / whole >= 0.1
+                    else None,
                 )
             )
         return found
@@ -701,7 +710,7 @@ class Study:
                   gaps.middle, same, 0.01, "spacing", " m")  # fmt: skip
 
         # The heat map must give back the number of ships that went into it.
-        expected = np.nansum(self.crowd["all"] / 100 * self.water * self.times)
+        expected = np.nansum(self.crowd["all"] / self.per_km2 * self.water * self.times)
         if len(ships) >= 10:
             check(
                 "Ships in the crowding map, added up, and ships counted",
@@ -816,13 +825,13 @@ class Study:
             tell("area", "No reviewed ship lies in this area.", all_images)
             return found
 
-        rate = len(ships) / looked * 1000
-        low, high = (v / looked * 1000 for v in patterns.poisson_range(len(ships)))
+        rate = len(ships) / looked * self.per_km2
+        low, high = (v / looked * self.per_km2 for v in patterns.poisson_range(len(ships)))
         tell(
             "area",
-            f"On average {_number(rate * water / 1000)} ships are visible at once on the {water:,.0f} km² of water, "
-            f"or {_number(rate)} on every 1,000 km².",
-            f"{many(len(ships), 'sighting')} in {all_images}; by chance alone it could be {_range(low, high)} on every 1,000 km²",
+            f"On average {_number(len(ships) / looked * water)} ships are visible at once on the {water:,.0f} km² of water, "
+            f"or {_number(rate)} on every {self.unit}.",
+            f"{many(len(ships), 'sighting')} in {all_images}; by chance alone it could be {_range(low, high)} on every {self.unit}",
             len(looks) >= 3,
         )
         moving, share = int(ships.moving.sum()), ships.moving.mean()
@@ -847,12 +856,12 @@ class Study:
         row, column = np.unravel_index(int(np.nanargmax(crowd)), crowd.shape)
         lon, lat = float(self.lon[row, column]), float(self.lat[row, column])
         x, y = self.flat.transform(lon, lat)
-        near = self.ships.only(np.hypot(self.ships.x - x, self.ships.y - y) <= 3000)
+        near = self.ships.only(np.hypot(self.ships.x - x, self.ships.y - y) <= 2 * self.near)
         shown = [look for look in self.looks if look.seen(np.array([lon]), np.array([lat]))[0]]
         tell(
             "crowding",
             f"The most crowded place is around {place_name(lon, lat)}, with on average "
-            f"{len(near) / max(1, len(shown)):.1f} ships within 3 km.",
+            f"{len(near) / max(1, len(shown)):.1f} ships within {km(2 * self.near)}.",
             f"{many(len(near), 'sighting')} in the {many(len(shown), 'image')} that show it",
             len(np.unique(near.look)) >= 3,
         )
@@ -864,7 +873,7 @@ class Study:
         tell(
             "crowding",
             f"Half of all ships are on {part:.0%} of the water.",
-            f"The crowding map, made from {many(len(self.ships), 'sighting')} with a soft edge of {km(max(1000.0, 1.5 * self.cell))}",
+            f"The crowding map, made from {many(len(self.ships), 'sighting')} with a soft edge of {km(self.reach)}",
             len(self.ships) >= 30,
         )
 
@@ -1003,10 +1012,10 @@ class Study:
             counts = np.array([images[i].ships for i in fair], float)
             big = [int((self.ships.length[self.ships.look == i] >= LONG_M).sum()) for i in fair]
             long[name] = (sum(big), float(seen.sum()))
-            rates = counts / seen * 1000
+            rates = counts / seen * self.per_km2
             chance = patterns.chance_of_spread(counts, seen)
             if len(fair) >= 2:
-                text = f"The {name} images, taken near {_hours(clocks)} by the sun, show {_range(rates.min(), rates.max())} ships on 1,000 km²."
+                text = f"The {name} images, taken near {_hours(clocks)} by the sun, show {_range(rates.min(), rates.max())} ships on {self.unit}."
                 if chance is not None:
                     text += (
                         " The number changes from day to day by more than chance would make."
@@ -1020,14 +1029,14 @@ class Study:
                     chance is not None,
                 )
         if len(long) == 2 and all(count >= 10 for count, _ in long.values()):
-            rates = {name: count / seen * 1000 for name, (count, seen) in long.items()}
+            rates = {name: count / seen * self.per_km2 for name, (count, seen) in long.items()}
             (a, seen_a), (b, seen_b) = long["radar"], long["optical"]
             share = seen_a / (seen_a + seen_b)
             z = (a - (a + b) * share) / math.sqrt((a + b) * share * (1 - share))
             differs = abs(z) > 1.96
             tell(
                 "time",
-                f"Of ships of at least {LONG_M:.0f} m, radar images show {_number(rates['radar'])} on 1,000 km² and optical images "
+                f"Of ships of at least {LONG_M:.0f} m, radar images show {_number(rates['radar'])} on {self.unit} and optical images "
                 f"{_number(rates['optical'])}. "
                 + (
                     "This may come from the hour or from what each kind of satellite sees. These images cannot tell which."
@@ -1107,6 +1116,8 @@ class Study:
             first_utc=images[0].time_utc,
             last_utc=images[-1].time_utc,
             days=len(days),
+            per_km2=self.per_km2,
+            near_m=self.near,
             water_km2=round(float((self.water * self.joint).sum()), 1),
             images=images,
             ships=len(ships),

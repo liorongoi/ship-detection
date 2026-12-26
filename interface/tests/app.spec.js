@@ -70,12 +70,11 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('.closer canvas')).toBeVisible();
     await fits('closer look');
     await page.click('.closer >> text=Close');
-    await go(page, 'Ask');
+    await go(page, 'Insights');
     await fits('chat');
     await page.click('.ideas button');
-    await expect(page.locator('.talk button')).toHaveCount(3);
+    await expect(page.locator('.talk button')).toHaveCount(4); // the chart and three ships
     await fits('answer');
-    await page.click('[aria-label="Close the chat"]');
     await go(page, 'Settings');
     await fits('settings');
     await page.locator('.set:has-text("AIS") button:text-is("Add")').click();
@@ -92,7 +91,7 @@ for (const [width, height] of SIZES) {
     await fits('training');
     await page.keyboard.press('Escape');
     await go(page, 'Home');
-    await page.click('.start button:has-text("Add images")');
+    await page.click('.cycle button:has-text("Load")');
     await fits('add');
     await page.click('dialog button:text-is("Choose files")');
     await expect(page.locator('dialog h2')).toHaveText('1 image added');
@@ -127,6 +126,15 @@ for (const [width, height] of SIZES) {
   });
 }
 
+test('the version is on Home and beside every screen', async ({ page }) => {
+  await page.goto(service.address);
+  await expect(page.locator('.brand')).toHaveText('NavalyticsVersion 0.1.0');
+  for (const screen of ['Map', 'Review', 'Insights', 'Settings']) {
+    await go(page, screen);
+    await expect(page.locator('nav .version')).toHaveText('v0.1.0');
+  }
+});
+
 for (const theme of ['light', 'dark']) {
   test(`words stand out in the ${theme} theme`, async ({ page }) => {
     await page.goto(service.address);
@@ -150,12 +158,11 @@ for (const theme of ['light', 'dark']) {
     await page.click('text=Adjust');
     await expect(page.getByLabel('Contrast')).toBeVisible();
     await clear('adjust');
-    await go(page, 'Ask');
+    await go(page, 'Insights');
     await clear('chat');
     await page.click('.ideas button');
-    await expect(page.locator('.talk button')).toHaveCount(3);
+    await expect(page.locator('.talk button')).toHaveCount(4); // the chart and three ships
     await clear('answer');
-    await page.click('[aria-label="Close the chat"]');
     await go(page, 'Review');
     await page.selectOption('[aria-label=Show]', 'all');
     await clear('gallery');
@@ -185,7 +192,7 @@ test('Insights wait for the review, draw the area and write the report', async (
   await expect(page.locator('.finding').first()).toContainText('ships are visible at once');
   // All images go along. The service leaves out those that wait, and the report says so.
   expect(JSON.parse(service.asked.find((a) => a.startsWith('POST insights')).slice(14)).image_ids).toHaveLength(6);
-  await expect(page.locator('.key')).toContainText('ships in 100 km²');
+  await expect(page.locator('.key')).toContainText('ships on 1,000 km²');
   await page.click('.topics >> text="Lanes"');
   await expect(page.locator('.rose path')).not.toHaveCount(0);
   await expect(page.getByLabel('Colours show')).toHaveValue('moving');

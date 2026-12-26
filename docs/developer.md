@@ -79,7 +79,7 @@ A new version of a published detector starts without trained versions, because t
 ## Rules
 
 - Only `internet.py` may contact anything outside.
-- No screen may scroll. `interface/tests` checks each one from 1024 by 600 to 4K.
+- No screen may scroll, except the conversation in the chat. `interface/tests` checks each one from 1024 by 600 to 4K.
 - Messages say what happened and what to do, in plain words.
 - Any number in a filter or detector needs a measurement in `docs/models.md`.
 

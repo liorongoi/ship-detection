@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ship Finder: administrator guide</title>
+<title>Navalytics: administrator guide</title>
 <link rel="stylesheet" href="guide.css">
 </head>
 <body>
@@ -26,7 +26,7 @@
 <section id="install">
 <h1>Install</h1>
 <ol>
-<li>Put all files named <code>ship-finder-…</code> in one folder. The <code>.exe</code> needs the <code>.bin</code> files beside it.</li>
+<li>Put all files named <code>navalytics-…</code> in one folder. The <code>.exe</code> needs the <code>.bin</code> files beside it.</li>
 <li>Open the <code>.exe</code>. It asks for no administrator rights and installs for the current user only.</li>
 <li>If the computer must never use the internet, tick that choice. An update keeps it.</li>
 <li>The app opens in the browser. The first time it tests itself for a few minutes. Settings, Self-test then says Passed.</li>
@@ -42,10 +42,11 @@
 <section id="carry">
 <h1>Carry it to a closed network</h1>
 <p>Take <code>checksums.txt</code> along with the installer files. After copying, compare each file in PowerShell:</p>
-<p><code>Get-FileHash .\ship-finder-* | Format-List Path, Hash</code></p>
+<p><code>Get-FileHash .\navalytics-* | Format-List Path, Hash</code></p>
 <p>Each value must be the same as in <code>checksums.txt</code>. Capital and small letters do not matter. If one differs, copy that file again.</p>
 <p><code>components.txt</code> in the program folder lists every library inside, with its version and licence. Your security office may ask for it.</p>
-<p>The program folder is <code>%LOCALAPPDATA%\Programs\Ship Finder</code>.</p>
+<p>The program folder is <code>%LOCALAPPDATA%\Programs\Navalytics</code>, or <code>Ship Finder</code> there if an earlier version was installed first.</p>
+<p class="soft">The ship in the logo is <a href="https://www.flickr.com/photos/elpidoforos/3817601280">the trireme Olympias</a>, photographed by Elpidoforos Papanikolopoulos, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>. The photo was cropped, its colours were changed, and its sky was cleaned and extended.</p>
 </section>
 <section id="cards">
 <h1>Graphics cards</h1>
@@ -124,7 +125,7 @@
 <section id="update">
 <h1>Update and remove</h1>
 <p><b>Update.</b> Save a backup, close the app in Settings, and open the new installer. It takes the place of the old version. The library stays, and is brought up to date at the first start. An older version cannot open it after that, so keep the backup and the old installer until you have checked the new one.</p>
-<p><b>Remove.</b> Windows Settings, Apps, Ship Finder, Uninstall. The library with images, decisions and shapefiles stays. Delete its folder by hand if you want it gone too.</p>
+<p><b>Remove.</b> Windows Settings, Apps, Navalytics, Uninstall. The library with images, decisions and shapefiles stays. Delete its folder by hand if you want it gone too.</p>
 </section>
 <section id="check">
 <h1>Self-test and logs</h1>
