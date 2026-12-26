@@ -36,6 +36,9 @@ Source: "{src}\{#ChatModel1}"; DestDir: "{app}\chat"; Tasks: chat; Flags: extern
 Source: "{src}\{#ChatModel2}"; DestDir: "{app}\chat"; Tasks: chat; Flags: external ignoreversion skipifsourcedoesntexist
 #endif
 
+; Only for Setup itself, see PrepareToInstall
+Source: "close.py"; Flags: dontcopy
+
 [InstallDelete]
 ; Files that an older version had and this one does not must not stay behind.
 ; The icons of the versions that were named Ship Finder
@@ -84,6 +87,34 @@ begin
   if WizardIsTaskSelected('chat') then
     Result := Result + ExpandConstant(' --chat "{app}\chat"');
 #endif
+end;
+
+// Runs close.py with the version that is there. False if there is none, or its Python does not start.
+function AskOldVersion(What: String; var Answer: Integer): Boolean;
+var
+  Python: String;
+begin
+  Python := ExpandConstant('{app}\python\python.exe');
+  Result := FileExists(Python)
+    and Exec(Python, '-I "' + ExpandConstant('{tmp}\close.py') + '" "' + ExpandConstant('{app}') + '" ' + What,
+      ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Answer);
+end;
+
+// Windows cannot close the app, because it has no window. This comes before Setup looks for open files.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Answer: Integer;
+begin
+  Result := '';
+  ExtractTemporaryFile('close.py');
+  if not AskOldVersion('look', Answer) or (Answer <> 3) then
+    exit;
+  if SuppressibleMsgBox('The app is open, also if you closed its page in the browser. Setup closes it now.' + #13#10#13#10
+    + 'A running search for ships is paused and keeps its progress. A training that runs is lost.',
+    mbConfirmation, MB_OKCANCEL, IDOK) <> IDOK then
+    Result := 'Nothing was changed. Run Setup again when the app may be closed.'
+  else if not AskOldVersion('close', Answer) or (Answer <> 0) then
+    Result := 'The app could not be closed. Restart the computer and run Setup again.';
 end;
 
 #if Kind == "nvidia"
