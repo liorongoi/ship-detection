@@ -26,7 +26,6 @@ export function TrainingDialog({ close }: { close: () => void }) {
           <div role="status">
             <b>{DETECTOR[running.satellite]}: {running.stage}{running.progress != null && `, ${percent(running.progress)}`}</b>
             <div className="bar"><i style={{ width: `${(running.progress ?? 0) * 100}%` }} /></div>
-            <small className="soft">Images wait in the queue until it ends.</small>
           </div>
         )}
         {own?.problem && !running && <b role="alert">{own.problem}</b>}
@@ -46,6 +45,8 @@ function Detector({ detector, busy, ask }: { detector: OwnDetector; busy: boolea
   const { satellite, versions } = detector;
   const name = DETECTOR[satellite];
   const chosen = versions.find((v) => v.in_use);
+  // The newest and the one in use, so that the window never grows out of the screen.
+  const shown = versions.filter((v, i) => v.in_use || i === versions.length - 1).reverse();
   return (
     <div role="region" aria-label={name}>
       <div className="set">
@@ -64,11 +65,11 @@ function Detector({ detector, busy, ask }: { detector: OwnDetector; busy: boolea
         <table className="versions">
           <thead><tr><th>Version</th><th>Ships found</th><th>False ships</th></tr></thead>
           <tbody>
-            {[...versions].reverse().map((v) => (
+            {shown.map((v) => (
               <tr key={v.id} title={`Learned from ${many(v.ships, 'ship')} and ${v.others.toLocaleString('en')} declined`}>
-                <td>Training {v.number}<small className="soft">{time(v.made_utc)} UTC</small></td>
-                <td>{v.after.found} of {v.checked}<small className="soft">original {v.before.found}</small></td>
-                <td>{v.after.false}<small className="soft">original {v.before.false}</small></td>
+                <td>Training {v.number} <span className="soft">{time(v.made_utc).slice(0, 10)}</span></td>
+                <td>{v.after.found} of {v.checked}, <span className="soft">original {v.before.found}</span></td>
+                <td>{v.after.false}, <span className="soft">original {v.before.false}</span></td>
               </tr>
             ))}
           </tbody>

@@ -82,6 +82,15 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('dialog .columns')).toBeVisible();
     await fits('add AIS');
     await page.keyboard.press('Escape');
+    // The fullest it can be: versions of every detector, during a training.
+    for (const detector of service.data.detectors) detector.versions = service.data.detectors[1].versions;
+    service.data.training = { satellite: 'S1', stage: 'Checking the published detector', progress: 0.37 };
+    service.change();
+    await page.click('.set:has-text("Training data") button:text-is("Training…")');
+    await expect(page.locator('dialog .versions')).toHaveCount(3);
+    await expect(page.locator('dialog >> text=Stop training')).toBeVisible();
+    await fits('training');
+    await page.keyboard.press('Escape');
     await go(page, 'Home');
     await page.click('.start button:has-text("Add images")');
     await fits('add');
@@ -99,7 +108,8 @@ for (const [width, height] of SIZES) {
     test.slow(); // the map is drawn without a graphics card here
     await page.setViewportSize({ width, height });
     await page.goto(service.address);
-    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 3000 }).toEqual([]);
+    // As above: one 4K drawing can keep the page busy for seconds.
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
     await go(page, 'Insights');
     await expect(page.locator('text=Review first')).toBeVisible();
     await fits('insights before the review');

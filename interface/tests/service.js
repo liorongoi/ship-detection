@@ -47,8 +47,7 @@ export function records(count = 24) {
   const detectors = [
     { satellite: 'S1', ships: 412, others: 95, images: 18, missing: null, versions: [] },
     { satellite: 'S2', ships: 640, others: 210, images: 12, missing: null, versions: [
-      { id: '1'.repeat(32), number: 1, made_utc: '2026-12-25T10:00:00Z', ships: 480, others: 160, lost_images: 0, cutoff: 0.6, checked: 160, before: { found: 151, false: 40 }, after: { found: 150, false: 22 }, in_use: false },
-      { id: '2'.repeat(32), number: 2, made_utc: '2026-12-26T10:00:00Z', ships: 500, others: 170, lost_images: 1, cutoff: 0.6, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: true },
+      ...Array.from({ length: 9 }, (_, i) => ({ id: `${i + 1}`.repeat(32), number: i + 1, made_utc: `2026-12-${17 + i}T10:00:00Z`, ships: 480, others: 160, lost_images: 0, cutoff: 0.6, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: i === 1 })),
     ] },
     { satellite: 'L8', ships: 12, others: 3, images: 2, missing: 'Needs 100 reviewed ships in 4 images or more. There are 12 in 2.', versions: [] },
   ];
