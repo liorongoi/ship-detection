@@ -33,6 +33,8 @@ $started = Get-Date
 Install $New
 Write-Output "Installed over the open app in $([int]((Get-Date) - $started).TotalSeconds) s"
 if (Get-Process -Id $open.Id -ErrorAction SilentlyContinue | Where-Object Path -Like "$place\*") { throw "The older version is still open" }
+# An app that closes by itself takes this file away. One that was ended leaves it.
+if (Get-ChildItem "$env:LOCALAPPDATA\ShipDetection\sessions\*.json" -ErrorAction SilentlyContinue) { throw "The older version was ended, and could not save its job" }
 $after = $links | ForEach-Object { Get-ChildItem "$_\*.lnk" } | Where-Object Name -Match "Ship Finder|Navalytics"
 $after | Format-Table FullName
 if ($after | Where-Object Name -Match "Ship Finder") { throw "An icon with the old name is left" }

@@ -41,15 +41,15 @@ try:
         [added] = call("POST", "api/images", {"paths": [str(image)]})
         assert added["image"], added
         call("POST", "api/jobs", {"image_ids": [added["image"]["id"]]})
-        end = time.monotonic() + 60
-        while call("GET", "api/now")["jobs"][0]["state"] != "running":
+        end = time.monotonic() + 180
+        while not call("GET", "api/now")["jobs"][0]["progress"]:
             assert time.monotonic() < end, call("GET", "api/now")
             time.sleep(0.2)
     [image] = call("GET", "api/images")
     [job] = call("GET", "api/now")["jobs"]
     print(image["name"], job["state"], round(job["progress"], 2))
     if turn == "again":
-        assert job["state"] != "failed", job
+        assert job["state"] in ("paused", "done") and job["progress"], job
         call("POST", "api/close")
         assert service.wait(60) == 0
 except BaseException:
