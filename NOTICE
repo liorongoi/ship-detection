@@ -31,3 +31,15 @@ The area package that tools/make_area.py makes holds data from:
 
 interface/public/fonts holds Noto Sans, SIL Open Font License 1.1, as packed by
 https://github.com/protomaps/basemaps-assets.
+
+interface/public/logo.png, interface/public/icon.png and installer/app.ico show the trireme
+Olympias in a photograph by Elpidoforos Papanikolopoulos, CC BY 2.0,
+https://www.flickr.com/photos/elpidoforos/3817601280. It was cropped, its colours were changed, and
+its sky was cleaned and extended. The licence is at https://creativecommons.org/licenses/by/2.0/
+
+interface/public/fonts/unbounded.woff2 (Copyright 2022 The Unbounded Project Authors) and
+bricolage-grotesque.woff2 (Copyright 2022 The Bricolage Grotesque Project Authors) are under the SIL
+Open Font License 1.1, https://openfontlicense.org
+
+interface/public/home-dark.jpg is made from Copernicus Sentinel data, changed in colour and
+contrast. home-light.jpg is drawn from Natural Earth, public domain.

@@ -189,8 +189,32 @@ def test_clouds_are_no_empty_sea(sea):
         for lon in lons:
             for n in range(6):
                 sea.ship(image, lon, 24.7 + n / 10)
-    rates = [image.per_1000_km2 for image in sea.maker.make().images]
+    rates = [image.density for image in sea.maker.make().images]
     assert max(rates) == pytest.approx(min(rates), rel=0.03)
+
+
+def test_a_port_is_measured_finer(sea):
+    """Two rows of moored ships 1 km apart are two places on the map of a port, not one."""
+    images = [sea.image("S1", 1), sea.image("S2", 2)]
+    lon, lat = 56.5, 25.0
+    for image in images:
+        for east in (-0.5, 0.5):
+            for north in np.linspace(-0.2, 0.2, 5):
+                sea.ship(image, lon + east * KM_EAST, lat + north * KM_NORTH)
+    side = 1.5
+    edges = ring(
+        lon - side * KM_EAST, lat - side * KM_NORTH, lon + side * KM_EAST, lat + side * KM_NORTH
+    )
+    port = sea.maker.make(images, {"type": "Polygon", "coordinates": [edges]})
+    assert port.per_km2 == 1 and port.near_m < 300
+    assert port.images[0].density == pytest.approx(10 / 9, abs=0.1)
+    crowd = np.array(port.grid.all, float).reshape(port.grid.rows, port.grid.columns)
+    middle = crowd[port.grid.rows // 2]
+    assert middle[port.grid.columns // 2] < middle.max() / 4
+    assert any("on every 1 km²" in finding.text for finding in port.findings)
+
+    wide = sea.maker.make(images)
+    assert wide.per_km2 == 1000 and wide.near_m == 1500
 
 
 def test_waits_for_the_review(sea):

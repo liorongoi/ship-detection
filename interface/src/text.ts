@@ -1,6 +1,7 @@
 // Every word the operator reads, so that another language needs only another file (UI-10).
 import type { ChatAnswer, ChatStep, Image, Ship } from './api';
 
+export const APP = 'Navalytics';
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
 export const many = (count: number, one: string, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`;
 

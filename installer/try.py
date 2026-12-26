@@ -1,6 +1,6 @@
 """Uses an installed copy as an operator would: self-test, then one image from start to shapefile.
 
-    python installer/try.py "C:/.../Ship Finder"
+    python installer/try.py "C:/.../Navalytics"
 
 Run it from the repository, with the development tools installed. The installed copy uses only
 its own Python.

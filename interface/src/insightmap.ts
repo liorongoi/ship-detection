@@ -1,14 +1,18 @@
 // The map of the Insights screen: crowding as a coloured surface, with lanes, places and ships.
 import type * as maplibregl from 'maplibre-gl';
 import type { Insights } from './api';
-import { Chart } from './chart';
+import { Chart, COLOURS } from './chart';
 
 export type Surface = 'all' | 'moving' | 'standing' | 'occupied' | 'seen';
 export interface Shown { lanes: boolean; places: boolean; ships: boolean; gaps: boolean }
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 /** From pale to deep, as in the written report. */
-export const RAMP = [[253, 231, 200], [250, 190, 130], [236, 130, 92], [196, 68, 86], [125, 28, 86], [58, 12, 62]] as const;
+/** From few ships to many. What is many stands out most from the map: dark on the light one, bright on the dark one. */
+export const RAMP = {
+  light: [[253, 231, 200], [250, 190, 130], [236, 130, 92], [196, 68, 86], [125, 28, 86], [58, 12, 62]],
+  dark: [[118, 34, 92], [170, 48, 92], [224, 78, 78], [255, 122, 60], [255, 178, 56], [255, 243, 200]],
+} as const;
 const FONT = ['Noto Sans Medium'];
 const HALO = { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 2 };
 const nothing = () => undefined;
@@ -16,17 +20,18 @@ const nothing = () => undefined;
 export class InsightMap extends Chart {
   private canvas = document.createElement('canvas');
 
-  constructor(host: HTMLElement, theme: 'light' | 'dark', moved: (at: maplibregl.LngLat, metres: number) => void) {
+  constructor(host: HTMLElement, private readonly theme: 'light' | 'dark', moved: (at: maplibregl.LngLat, metres: number) => void) {
     super(host, theme, { ship: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing, moved });
     this.map.addImage('insight-ship', arrow(), { pixelRatio: 2 });
     this.when(() => {
       this.map.addSource('insights', { type: 'geojson', data: EMPTY });
+      const line = COLOURS[theme].ink;
       const of = (kind: string): maplibregl.FilterSpecification => ['==', ['get', 'kind'], kind];
       const add = (layer: Omit<maplibregl.LayerSpecification, 'source'>) => this.map.addLayer({ ...layer, source: 'insights' } as maplibregl.LayerSpecification, 'chosen');
-      add({ id: 'in-area', type: 'line', filter: of('area'), paint: { 'line-color': '#10213a', 'line-width': 2 } } as never);
+      add({ id: 'in-area', type: 'line', filter: of('area'), paint: { 'line-color': line, 'line-width': 2 } } as never);
       add({ id: 'in-lane', type: 'fill', filter: of('lane'), paint: { 'fill-color': '#0b6463', 'fill-opacity': 0.22 } } as never);
-      add({ id: 'in-gap', type: 'line', filter: of('gap'), paint: { 'line-color': '#10213a', 'line-width': 2, 'line-dasharray': [2, 1.5] } } as never);
-      add({ id: 'in-place', type: 'line', filter: of('place'), paint: { 'line-color': '#7a4a00', 'line-width': 2.5 } } as never);
+      add({ id: 'in-gap', type: 'line', filter: of('gap'), paint: { 'line-color': line, 'line-width': 2, 'line-dasharray': [2, 1.5] } } as never);
+      add({ id: 'in-place', type: 'line', filter: of('place'), paint: { 'line-color': theme === 'dark' ? '#ffd98a' : '#7a4a00', 'line-width': 2.5 } } as never);
       add({ id: 'in-stand', type: 'circle', filter: ['all', of('ship'), ['!', ['get', 'moving']]], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 12, 4.5], 'circle-color': '#10213a', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1 } } as never);
       add({ id: 'in-move', type: 'symbol', filter: ['all', of('ship'), ['get', 'moving']], layout: { 'icon-image': 'insight-ship', 'icon-rotate': ['coalesce', ['get', 'course'], 0], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 12, 1] } } as never);
       add({ id: 'in-lane-edge', type: 'line', filter: of('lane-line'), paint: { 'line-color': '#ffffff', 'line-width': 6 } } as never);
@@ -47,6 +52,12 @@ export class InsightMap extends Chart {
     });
   }
 
+  /** Frames one ship, from far enough to see where in the area it is. */
+  point(ship: GeoJSON.Feature<GeoJSON.Point> | undefined) {
+    this.mark(ship);
+    if (ship) this.when(() => this.map.jumpTo({ center: ship.geometry.coordinates as [number, number], zoom: 9.5 }));
+  }
+
   /** Colours the surface. Places with nothing stay clear, so that the map shows through. */
   setSurface(found: Insights, name: Surface, most: number) {
     this.when(() => {
@@ -59,7 +70,7 @@ export class InsightMap extends Chart {
       const pixels = c.createImageData(grid.columns, grid.rows);
       grid[name].forEach((value, i) => {
         if (value === null || value <= 0.02 * most) return;
-        pixels.data.set([...colour(value / most), 215], i * 4);
+        pixels.data.set([...colour(value / most, this.theme), 215], i * 4);
       });
       c.putImageData(pixels, 0, 0);
       this.map.addSource('in-heat', {
@@ -80,10 +91,11 @@ export class InsightMap extends Chart {
   }
 }
 
-export function colour(share: number): [number, number, number] {
-  const at = Math.min(1, Math.max(0, share)) * (RAMP.length - 1);
-  const low = Math.min(RAMP.length - 2, Math.floor(at));
-  return [0, 1, 2].map((k) => RAMP[low]![k]! + (at - low) * (RAMP[low + 1]![k]! - RAMP[low]![k]!)) as [number, number, number];
+export function colour(share: number, theme: 'light' | 'dark'): [number, number, number] {
+  const ramp = RAMP[theme];
+  const at = Math.min(1, Math.max(0, share)) * (ramp.length - 1);
+  const low = Math.min(ramp.length - 2, Math.floor(at));
+  return [0, 1, 2].map((k) => ramp[low]![k]! + (at - low) * (ramp[low + 1]![k]! - ramp[low]![k]!)) as [number, number, number];
 }
 
 /** A small ship that points up. */

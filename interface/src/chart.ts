@@ -14,9 +14,10 @@ export type LayerName = 'picture' | 'footprints' | 'ships' | 'removed' | 'fixed'
 export interface Adjustment { brightness: number; contrast: number; saturation: number }
 export type Layers = Record<LayerName, { on: boolean; strength: number }>;
 
-const COLOURS = {
-  light: { water: '#b9cfd9', land: '#e3ddcf', border: '#a79f8d', ink: '#26323f', halo: '#ffffffcc' },
-  dark: { water: '#14263c', land: '#343e4a', border: '#5b6a7c', ink: '#d6dee6', halo: '#0c1b2ecc' },
+/** The land and the water must be the same as LAND_COLOURS in the service's tiles.py. */
+export const COLOURS = {
+  light: { water: '#cfe8f4', land: '#f8d682', border: '#8a6a24', ink: '#33260a', halo: '#ffffffcc', sea: '#2a6388', group: '#f8d682', chosen: '#d4168a' },
+  dark: { water: '#0b3a42', land: '#4d1a3a', border: '#a34a5a', ink: '#ffe3c4', halo: '#06222bcc', sea: '#7fd8cb', group: '#ffb238', chosen: '#ff6a45' },
 };
 const LAYERS: Record<LayerName, string[]> = {
   background: ['world-land', 'coast', 'world-lake', 'world-border', 'world-place', 'world-sea'],
@@ -116,7 +117,7 @@ export class Chart {
             id: 'world-sea', type: 'symbol', source: 'world',
             filter: ['all', ['==', ['get', 'kind'], 'sea'], ['<=', ['get', 'scalerank'], ['+', ['zoom'], 0]]],
             layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-letter-spacing': 0.1, 'text-max-width': 7 },
-            paint: { 'text-color': theme === 'light' ? '#3f6377' : '#8fa9c0' },
+            paint: { 'text-color': c.sea },
           },
           {
             id: 'world-place', type: 'symbol', source: 'world',
@@ -131,7 +132,7 @@ export class Chart {
             id: 'footprint', type: 'line', source: 'footprints',
             paint: { 'line-color': ['get', 'colour'], 'line-width': 2 },
           },
-          { id: 'footprint-chosen', type: 'line', source: 'footprints', filter: ['get', 'chosen'], paint: { 'line-color': '#f08a3c', 'line-width': 3.5 } },
+          { id: 'footprint-chosen', type: 'line', source: 'footprints', filter: ['get', 'chosen'], paint: { 'line-color': c.chosen, 'line-width': 3.5 } },
           { id: 'found-area', type: 'fill', source: 'found', paint: { 'fill-color': '#56c7ff', 'fill-opacity': ['case', ['get', 'pointed'], 0.25, ['get', 'ticked'], 0.12, 0] } },
           { id: 'found', type: 'line', source: 'found', paint: { 'line-color': '#56c7ff', 'line-dasharray': [3, 2], 'line-width': ['case', ['get', 'pointed'], 3.5, ['get', 'ticked'], 2.5, 1] } },
           {
@@ -146,7 +147,7 @@ export class Chart {
           { id: 'wakes', type: 'line', source: 'wakes', minzoom: 9, paint: { 'line-color': '#8ff0cf', 'line-width': 2, 'line-dasharray': [2, 2] } },
           { id: 'ais', type: 'symbol', source: 'ais', minzoom: 7, layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true, 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 12, 1] } },
           { id: 'ais-name', type: 'symbol', source: 'ais', minzoom: 12, layout: { 'text-field': ['get', 'mmsi'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.3], 'text-optional': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 1.5 } },
-          { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': '#f4c59d', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
+          { id: 'groups', type: 'circle', source: 'ships', filter: ['has', 'point_count'], paint: { 'circle-color': c.group, 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
           { id: 'group-count', type: 'symbol', source: 'ships', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true }, paint: { 'text-color': '#10213a' } },
           { id: 'ships', type: 'symbol', source: 'ships', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true, 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map' } },
           { id: 'chosen', type: 'symbol', source: 'chosen', layout: { 'icon-image': 'chosen', 'icon-allow-overlap': true } },

@@ -97,7 +97,7 @@ export async function serve(data = records()) {
     if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });
     if (call === 'POST /api/downloads') { for (const id of JSON.parse(body).ids) data.downloads.push({ id, name: id, state: ['running', 'failed', 'queued'][data.downloads.length % 3], progress: 0.4, megabytes: 1167.1, error: 'The download broke off. Try again; it goes on where it stopped.' }); change(); }
     if (call === 'POST /api/chat') {
-      const said = data.says?.(JSON.parse(body)) ?? { text: 'There are 9 ships.\n- 3 in the first image\n- 6 in the others\nNone of them is reviewed yet.', basis: 'data', lookups: [{ name: 'count_ships', choices: { motion: 'moving', group_by: 'image' }, found: 9 }], ships: data.ships.slice(0, 3).map((s) => ({ id: s.properties.id, image_id: s.properties.image })) };
+      const said = data.says?.(JSON.parse(body)) ?? { text: 'There are 9 ships.\n- 3 in the first image\n- 6 in the others\nNone of them is reviewed yet.', basis: 'data', lookups: [{ name: 'count_ships', choices: { motion: 'moving', group_by: 'image' }, found: 9 }], ships: data.ships.slice(0, 3).map((s) => ({ id: s.properties.id, image_id: s.properties.image })), tables: [{ title: 'Moving ships by image', columns: ['Image', 'Ships', 'Median length, m', 'Median speed, kn'], rows: [[data.images[0]?.name ?? 'S1A', 3, 182, 11.5], ['Another image', 6, 95.5, null]], chart: [1], note: '' }] };
       answer.write(`${JSON.stringify({ step: 'thinking' })}\n`);
       return setTimeout(() => answer.end(`${JSON.stringify(said.problem ? { step: 'failed', problem: said.problem } : { step: 'done', answer: said })}\n`), data.wait ?? 150);
     }

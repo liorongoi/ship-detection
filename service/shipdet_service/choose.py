@@ -49,7 +49,7 @@ def main() -> None:
         path = filedialog.askopenfilename(parent=window, title="Add AIS", filetypes=types)
         chosen = [path] if path else []
     elif sys.argv[1] in ("backup", "new_backup"):
-        types = [("Ship Finder backup", "*.shipbackup")]
+        types = [("Navalytics backup", "*.shipbackup")]
         if sys.argv[1] == "backup":
             path = filedialog.askopenfilename(parent=window, title="Restore", filetypes=types)
         else:
@@ -67,7 +67,7 @@ def main() -> None:
             title="Save a file for support",
             filetypes=[("Zip file", "*.zip")],
             defaultextension=".zip",
-            initialfile=f"Ship Finder log {date.today()}.zip",
+            initialfile=f"Navalytics log {date.today()}.zip",
         )
         chosen = [path] if path else []
     else:

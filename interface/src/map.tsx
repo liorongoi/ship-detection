@@ -271,7 +271,7 @@ function Row({ image }: { image: Image }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   return (
-    <div className="item" aria-selected={image.id === app.imageId}>
+    <div className="item" data-state={image.state} aria-selected={image.id === app.imageId}>
       <input type="checkbox" aria-label={`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image)}
         onChange={(e) => app.tick([image.id], e.target.checked)} />
       <button className="name" title={image.name} onClick={() => app.show(image.id)}>

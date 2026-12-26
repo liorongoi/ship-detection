@@ -497,6 +497,18 @@ class ChatShip(Record):
     image_id: str
 
 
+class ChatTable(Record):
+    """Numbers behind an answer, straight from the app's records."""
+
+    title: str
+    columns: list[str] = Field(description="The first one names the rows")
+    rows: list[list[int | float | str | None]] = Field(description="Nothing: not known")
+    chart: list[int] = Field(
+        description="Columns to draw, on top of each other if there are several. None: only a table"
+    )
+    note: str = ""
+
+
 class ChatAnswer(Record):
     text: str
     basis: Literal["data", "no_data", "question", "withheld"] = Field(
@@ -508,6 +520,9 @@ class ChatAnswer(Record):
     )
     lookups: list[ChatLookup]
     ships: list[ChatShip]
+    tables: list[ChatTable] = Field(
+        default_factory=list, description="What it compared. The first one matters most"
+    )
 
 
 class ChatStep(Record):
@@ -546,7 +561,9 @@ class InsightsImage(Record):
     ships: int
     moving: int
     standing: int
-    per_1000_km2: float | None = Field(description="Ships; empty if it shows too little water")
+    density: float | None = Field(
+        description="Ships on `per_km2` of water; empty if it shows too little water"
+    )
 
 
 class AccuracyPair(Record):
@@ -663,10 +680,10 @@ class InsightsGrid(Record):
     columns: int
     rows: int
     cell_m: float
-    all: list[float | None] = Field(description="Ships in 100 km2 at any moment")
+    all: list[float | None] = Field(description="Ships on `per_km2` at any moment")
     moving: list[float | None]
     standing: list[float | None]
-    occupied: list[float | None] = Field(description="Share of images with a ship within 1.5 km")
+    occupied: list[float | None] = Field(description="Share of images with a ship within `near_m`")
     seen: list[float | None] = Field(description="Images that show this place without clouds")
 
 
@@ -682,6 +699,8 @@ class Insights(Record):
     first_utc: datetime
     last_utc: datetime
     days: int = Field(description="Different days with an image")
+    per_km2: int = Field(description="The water that densities are for: 1 in a port, else 1000")
+    near_m: float = Field(description="How near a ship must be to make a place occupied")
     water_km2: float
     images: list[InsightsImage]
     ships: int

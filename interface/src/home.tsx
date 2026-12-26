@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Bar, imageName, JobButtons, note } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
-import { many, STATE } from './text';
+import { APP, many, STATE } from './text';
 
 export function Home() {
   const app = useApp();
@@ -16,21 +16,31 @@ export function Home() {
       .sort((a, b) => order(a.state) - order(b.state) || (a.state === 'queued' ? place(a.id) - place(b.id) : place(b.id) - place(a.id)));
   }, [app.images, app.now.jobs]);
 
+  const found = app.images.filter((image) => image.state === 'needs_review' || image.state === 'reviewed').length;
+  const steps = [
+    { name: 'Load', about: 'Add images: choose files or drop them in the window', go: app.add },
+    { name: 'Find', about: fresh ? `Find ships in ${many(fresh, 'new image')}` : 'No new images', go: () => app.go('map'), off: !app.images.length },
+    { name: 'Analyze', about: left ? `Review ${many(left, 'ship')} in ${many(app.images.filter((i) => i.to_review).length, 'image')}` : 'Nothing to review', go: () => app.go('gallery'), off: !left },
+    { name: 'Insight', about: 'Traffic, lanes and routines, and answers to your questions', go: () => app.go('insights'), off: !found },
+    { name: 'Report', about: 'Write it from the insights', go: () => app.go('insights'), off: !found },
+  ];
+  /** Where the work goes on: what was found comes before what is new. */
+  const due = left ? 'Analyze' : fresh ? 'Find' : found ? 'Insight' : 'Load';
+
   return (
     <div className="home">
+      <div className="brand"><img src="/logo.png" alt="" /><div>{APP}{app.status && <small>Version {app.status.version}</small>}</div></div>
       <header>
-        <h1>Find ships in satellite images</h1>
-        <p>Add an image. The app recognises the satellite and does the rest.</p>
-        <div className="start">
-          <button onClick={app.add}>Add images<span>Choose files or drop them in the window</span></button>
-          <button onClick={() => app.go('map')}>
-            {fresh ? `Find ships in ${many(fresh, 'new image')}` : 'Open the map'}
-            <span>{fresh ? 'Tick them on the map screen' : many(app.images.length, 'image') + ' in the library'}</span>
-          </button>
-          <button disabled={!left} onClick={() => app.go('gallery')}>
-            {left ? `Review ${many(left, 'ship')}` : 'Nothing to review'}
-            <span>{left ? `In ${many(app.images.filter((i) => i.to_review).length, 'image')}` : 'Found ships wait here for your decision'}</span>
-          </button>
+        <h1>The VISINT working cycle</h1>
+        <div className="round">
+          <ol className="cycle">
+            {steps.map((step) => (
+              <li key={step.name} aria-current={step.name === due ? 'step' : undefined}>
+                <button disabled={step.off} onClick={step.go}><b>{step.name}</b><span>{step.about}</span></button>
+              </li>
+            ))}
+          </ol>
+          <p className="again">and again with the next images</p>
         </div>
       </header>
       <section className="work">
@@ -39,7 +49,7 @@ export function Home() {
           {(image) => {
             const job = app.jobOf(image.id);
             return (
-              <div className="item" key={image.id}>
+              <div className="item" data-state={image.state} key={image.id}>
                 <span aria-hidden="true">{STATE[image.state].sign}</span>
                 <button className="name" onClick={() => app.show(image.id)}>
                   <div className="cut">{imageName(image)}</div>

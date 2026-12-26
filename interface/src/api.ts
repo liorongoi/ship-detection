@@ -20,6 +20,7 @@ export type AreaImages = Schemas['AreaImages'];
 export type Line = Schemas['Line'];
 export type ChatStep = Schemas['ChatStep'];
 export type ChatAnswer = Schemas['ChatAnswer'];
+export type ChatTable = Schemas['ChatTable'];
 export type OwnDetector = Schemas['OwnDetector'];
 export type OwnTraining = Schemas['OwnTraining'];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ship Finder: operator guide</title>
+<title>Navalytics: operator guide</title>
 <link rel="stylesheet" href="guide.css">
 </head>
 <body>
@@ -21,7 +21,7 @@
 <a href="#ais">Compare with AIS</a>
 <a href="#insights">Learn about an area</a>
 <a href="#online">Search online</a>
-<a href="#ask">Ask the assistant</a>
+<a href="#ask">Chat with the assistant</a>
 <a href="#limits">What can go unseen</a>
 <a href="#trouble">When something is wrong</a>
 <a class="other" href="admin.html">Administrator guide</a>
@@ -30,7 +30,7 @@
 <section id="start">
 <h1>In short</h1>
 <ol>
-<li><b>Add images.</b> Press Add images on Home, or drop them in the window. The app recognises the satellite.</li>
+<li><b>Add images.</b> Press Load on Home, or drop them in the window. The app recognises the satellite.</li>
 <li><b>Find ships.</b> On the Map screen, tick the images and press the button below the list.</li>
 <li><b>Review.</b> On the Review screen, press <kbd>A</kbd> to accept a ship and <kbd>D</kbd> to decline it.</li>
 <li><b>Take the shapefile.</b> It is made by itself, has the name of the image, and follows every decision within seconds. Click the image on the map to see where it is.</li>
@@ -180,7 +180,7 @@
 <h1>Learn about an area</h1>
 <p>The Insights screen puts all reviewed images of the same water together. Review their ships first: it counts only ships that you kept.</p>
 <table>
-<tr><td>Crowding</td><td>Where ships are, on a coloured map. Choose above the map what the colours show</td></tr>
+<tr><td>Crowding</td><td>Where ships are, on a coloured map. Choose above the map what the colours show. For a port, press Draw area on the Map screen and draw around it: below 20 km the map is finer and counts ships on 1 km² instead of 1,000 km²</td></tr>
 <tr><td>Lanes</td><td>Streams of moving ships, with width and speed, and ships a day where the lane is clear. A dashed lane is only possible</td></tr>
 <tr><td>Standing</td><td>Places where ships lie still, and how many at a time</td></tr>
 <tr><td>Spacing</td><td>How far ships are from the next one</td></tr>
@@ -206,10 +206,11 @@
 <p>The map background can also show a satellite map or a street map, and Layers offers sea marks.</p>
 </section>
 <section id="ask">
-<h1>Ask the assistant</h1>
-<p>Only in the NVIDIA version, if the assistant was installed with it. Press Ask on the left and type a question, in English or Hebrew. The answer comes in the same language. It knows which image is open, so you can ask about “this image”.</p>
+<h1>Chat with the assistant</h1>
+<p>Only in the NVIDIA version, if the assistant was installed with it. Open Insights and type a question under Chat on the left, in English or Hebrew. The answer comes in the same language. It knows which image is open, so you can ask about “this image”. Scroll up to read earlier questions.</p>
 <ul>
-<li><b>It looks everything up</b> in the records of the app: ships, images, reviews, AIS and this guide. Below each answer you see what it looked up. Ship 1, Ship 2 and so on show the ships of a list on the map.</li>
+<li><b>It looks everything up</b> in the records of the app: ships, images, reviews, AIS and this guide. Below each answer you see what it looked up. Ship 1, Ship 2 and so on show the ships of a list on the map beside it.</li>
+<li><b>It draws charts.</b> An answer that compares things, such as ships by image, by day or by type, opens a chart and a table over the map. Their numbers come straight from the records. Back to the map closes them, and Show the chart under the answer opens them again. Try “show a chart of ships by hour”.</li>
 <li><b>It asks back</b> if your question can mean different things, such as “big ships”. Pick an answer, or type one.</li>
 <li><b>Answers are checked.</b> A number that is not in what it looked up is refused, and a second reading compares the answer with your question. If it is not sure, it says so and shows no answer.</li>
 <li><b>It can still be wrong.</b> Compare what it looked up with what you meant, above all before you pass a number on.</li>
