@@ -383,6 +383,16 @@ def test_a_garbled_lookup_is_tried_once_more(facts, tmp_path, monkeypatch):
     assert heard == [None, 0.5]
 
 
+def test_an_answer_without_a_lookup_is_not_shown(facts, tmp_path):
+    answer = ask(Scripted(facts, tmp_path, "Paris.", look("not_in_data", missing="it"), "No."))
+    assert answer.text == "No." and answer.basis == "no_data"
+
+
+def test_a_model_that_repeats_itself_is_heard_once(facts, tmp_path):
+    loop = {"content": "There are 6.\n\n" * 5 + "There ar", "cut_off": True}
+    assert ask(Scripted(facts, tmp_path, look("count_ships"), loop)).text == "There are 6."
+
+
 def test_one_question_at_a_time(facts, tmp_path):
     assistant = Scripted(facts, tmp_path)
     with assistant._asking, pytest.raises(JobProblem, match="busy"):

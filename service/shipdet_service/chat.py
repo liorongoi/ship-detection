@@ -483,9 +483,11 @@ class Assistant:
                     known.append(words)
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": words})
                 continue
-            text = _tidy(said.get("content") or "")
+            text = _once(_tidy(said.get("content") or ""), bool(said.get("cut_off")))
             if not text:
                 why = "It was empty."
+            elif not lookups:  # the program does not force a first lookup on every model
+                why = "Nothing was looked up. Use a lookup, not_in_data or ask_operator first."
             elif wrong := unknown_numbers(text, [asked, *known]):
                 why = f"These numbers in it are not in the lookups: {', '.join(wrong)}."
             else:
@@ -617,7 +619,8 @@ class Assistant:
                 raise Garbled(
                     "The assistant could not answer. Ask in other words, or start a new chat."
                 )
-            return json.loads(content)["choices"][0]["message"]
+            said = json.loads(content)["choices"][0]
+            return said["message"] | {"cut_off": said.get("finish_reason") == "length"}
         except (OSError, http.client.HTTPException) as error:
             if stopped.is_set() or self._closing:
                 raise Stopped from error
@@ -760,6 +763,14 @@ def unknown_numbers(answer: str, known: Sequence[str]) -> list[str]:
 def _split_times(text: str) -> str:
     """2024-12-21T07:02 has five numbers, and none of them is part of a name."""
     return re.sub(r"(?<=\d)T(?=\d\d:)|(?<=:\d\d)Z", " ", text)
+
+
+def _once(text: str, cut_off: bool) -> str:
+    """Some models end in a loop and write the same sentences until they are stopped."""
+    parts = text.split("\n\n")
+    if cut_off and len(parts) > 1:
+        parts.pop()  # half a sentence
+    return "\n\n".join(dict.fromkeys(part.strip() for part in parts))
 
 
 def _tidy(text: str) -> str:
