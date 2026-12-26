@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { api } from './api';
 import { AisDialog } from './ais';
 import { useApp, type Theme } from './state';
+import { TrainingDialog } from './training';
 import { many, SATELLITE, time } from './text';
 
 export function Settings() {
@@ -11,6 +12,7 @@ export function Settings() {
   const [photo, setPhoto] = useState('');
   const [ais, setAis] = useState('');
   const [aisFile, setAisFile] = useState('');
+  const [training, setTraining] = useState(false);
   const status = app.status;
   if (!status) return null;
   const { packages } = status;
@@ -114,7 +116,8 @@ export function Settings() {
           <button disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? 'Reading…' : 'Restore'}</button>
         </Line>
-        <Line name="Training data" about="Reviewed ships with their pixels, to improve the detectors. They go only into the folder you choose">
+        <Line name="Training data" about={app.now.training ? 'A detector is being trained. Images wait until it ends' : 'The ships you reviewed. They improve the detectors here, or go with their pixels to a folder you choose'}>
+          <button onClick={() => setTraining(true)}>{app.now.training ? 'Training…' : 'Train'}</button>
           <button disabled={!!busy} onClick={exportTraining}>{busy === 'training' ? 'Saving…' : 'Export'}</button>
         </Line>
         <Line name="Processor" about={status.graphics_card || 'Less for ship finding leaves more for your other programs'}>
@@ -147,6 +150,7 @@ export function Settings() {
           })}>Close</button>
         </Line>
       </section>
+      {training && <TrainingDialog close={() => setTraining(false)} />}
       {aisFile && <AisDialog path={aisFile} close={() => setAisFile('')} />}
     </div>
   );

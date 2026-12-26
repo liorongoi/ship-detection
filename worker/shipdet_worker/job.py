@@ -33,7 +33,7 @@ from .area import inside, touches
 from .attributes import describe_ships
 from .clouds import Clouds, read_clouds
 from .detect import finish, on_map, search
-from .detectors import ModelError, SkylightDetector, load_detector
+from .detectors import LearnedPart, ModelError, SkylightDetector, load_detector
 from .device import DeviceChoice, choose_device
 from .land import LandMap
 from .priority import lower_priority
@@ -63,6 +63,7 @@ class Order:
     cutoff: float | None = None
     threads: int | None = None
     allow_gpu: bool = True
+    learned: dict | None = None  # the operator's own training of the detector
 
     @classmethod
     def read(cls, folder: Path) -> Order:
@@ -248,6 +249,7 @@ def run_job(
             choice.device,
             order.threads,
             allow_graphics=order.allow_gpu,
+            learned=LearnedPart(**order.learned) if order.learned else None,
         )
         about = detector.description
         clouds = read_clouds(product, scene)
@@ -434,6 +436,25 @@ def finish_early(folder: Path) -> bool:
     return True
 
 
+def explain(error: Exception) -> dict | None:
+    """What to tell the operator, or nothing if this is a fault of the program."""
+    if isinstance(error, ProductError | ModelError | JobError):
+        return {"problem": str(error)}
+    if isinstance(error, torch.OutOfMemoryError):
+        return {
+            "problem": "The graphics card ran out of memory. Close other programs and try again."
+        }
+    if isinstance(error, MemoryError):
+        return {"problem": "The computer ran out of memory. Close other programs and try again."}
+    if isinstance(error, OSError):
+        return {
+            "problem": "A file could not be read or written. Check that the drive is connected "
+            "and not full, then try again.",
+            "details": str(error),
+        }
+    return None
+
+
 def main(
     folder: Path, early: bool = False, load: Callable[..., SkylightDetector] = load_detector
 ) -> int:
@@ -457,18 +478,9 @@ def main(
         with only_one(folder):
             done = finish_early(folder) if early else run_job(folder, say, paused, load)
         return 0 if done else PAUSED
-    except (ProductError, ModelError, JobError) as error:
-        say({"problem": str(error)})
-    except torch.OutOfMemoryError:
-        say({"problem": "The graphics card ran out of memory. Close other programs and try again."})
-    except MemoryError:
-        say({"problem": "The computer ran out of memory. Close other programs and try again."})
-    except OSError as error:
-        say(
-            {
-                "problem": "A file could not be read or written. Check that the drive is connected "
-                "and not full, then try again.",
-                "details": str(error),
-            }
-        )
+    except Exception as error:
+        message = explain(error)
+        if message is None:
+            raise
+        say(message)
     return 1

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+from dataclasses import dataclass, replace
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
@@ -46,6 +47,21 @@ def load_weights(folder: Path, file: WeightsFile) -> dict[str, Tensor]:
     return load(read_approved(folder, file))
 
 
+@dataclass(frozen=True)
+class LearnedPart:
+    """What the operator's own training made of the light part of a detector (DET-9)."""
+
+    folder: str
+    file: str
+    sha256: str
+    version: str
+
+
+# The names of its weights begin with these. The heavy part never changes, so OpenVINO's copy
+# of that part serves a trained detector too.
+LEARNED = ("rpn.", "roi_heads.")
+
+
 class SkylightDetector:
     description: DetectorDescription
     # Set when OpenVINO does the heavy part, on the processor or on Intel graphics.
@@ -55,6 +71,16 @@ class SkylightDetector:
         net.load_state_dict(load_weights(models, self.description.weights[0]))
         self.device = device
         self.net = net.eval().to(device)
+
+    def use(self, learned: LearnedPart) -> None:
+        """Puts the operator's own training in the place of the published light part."""
+        weights = load_weights(Path(learned.folder), WeightsFile(learned.file, learned.sha256))
+        wanted = {k: v.shape for k, v in self.net.state_dict().items() if k.startswith(LEARNED)}
+        if {name: value.shape for name, value in weights.items()} != wanted:
+            raise ModelError("The trained version does not belong to this detector.")
+        self.net.load_state_dict(weights, strict=False)
+        # Kept with the results. It also stops a job from going on with another detector.
+        self.description = replace(self.description, version=learned.version)
 
     def prepare(self, pixels: Pixels) -> Tensor:
         raise NotImplementedError
@@ -178,6 +204,7 @@ def load_detector(
     threads: int | None = None,
     fast: bool = True,
     allow_graphics: bool = True,
+    learned: LearnedPart | None = None,
 ) -> SkylightDetector:
     detector: SkylightDetector
     if satellite == Satellite.SENTINEL_1:
@@ -186,6 +213,8 @@ def load_detector(
         detector = Sentinel2Detector(models, device)
     else:
         detector = LandsatDetector(models, device)
+    if learned:
+        detector.use(learned)
     if fast and device.type == "cpu":
         detector.speed_up(models, threads, allow_graphics)
     return detector

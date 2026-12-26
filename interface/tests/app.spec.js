@@ -646,6 +646,24 @@ test('reviewed ships are exported as training data', async ({ page }) => {
   await expect(page.locator('text=2 ships saved in')).toContainText('1 ship left out');
 });
 
+test('a detector is trained, stopped, and another version chosen', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  await page.locator('.set:has-text("Training data")').locator('button:text-is("Train")').click();
+  const radar = page.locator('dialog').getByRole('region', { name: 'Sentinel-1' });
+  const optical = page.locator('dialog').getByRole('region', { name: 'Sentinel-2' });
+  await expect(optical).toContainText('161 of 170');
+  await expect(page.locator('dialog').getByRole('region', { name: 'Landsat' }).locator('text=Train')).toBeDisabled();
+  await optical.getByLabel('Version for Sentinel-2').selectOption({ label: 'Use the original' });
+  await expect.poll(() => service.asked.at(-1)).toBe('PUT detectors/in-use {"satellite":"S2","id":null}');
+  await radar.locator('text=Train').click();
+  await expect(page.locator('dialog')).toContainText('Sentinel-1: Training, 37%');
+  await expect(radar.locator('text=Train')).toBeDisabled();
+  await page.click('dialog >> text=Stop training');
+  await expect.poll(() => service.asked.at(-1)).toBe('DELETE detectors/training');
+  await expect(radar.locator('text=Train')).toBeEnabled();
+});
+
 test('a failure shows its details, and a new image what will be done', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Map');

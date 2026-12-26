@@ -48,11 +48,15 @@ class ShipNet(nn.Module):
         self.dates = dates
         self.backbone = swin_features(channels)
         self.fpn = FeaturePyramidNetwork([c * dates for c in BACKBONE_CHANNELS], fpn_channels)
+        self.rpn, self.roi_heads = self.light_part(fpn_channels)
 
+    @staticmethod
+    def light_part(fpn_channels: int) -> tuple[RegionProposalNetwork, RoIHeads]:
+        """The two networks that point at ships in the feature maps."""
         ratios = ((0.5, 1.0, 2.0),) * len(ANCHOR_SIZES)
         anchors = AnchorGenerator(ANCHOR_SIZES, ratios)
         top_n = {"training": 2000, "testing": 2000}
-        self.rpn = RegionProposalNetwork(
+        rpn = RegionProposalNetwork(
             anchors,
             RPNHead(fpn_channels, anchors.num_anchors_per_location()[0]),
             fg_iou_thresh=0.7,
@@ -64,7 +68,7 @@ class ShipNet(nn.Module):
             nms_thresh=0.7,
         )
         pool = MultiScaleRoIAlign(featmap_names=LEVELS, output_size=7, sampling_ratio=2)
-        self.roi_heads = RoIHeads(
+        roi_heads = RoIHeads(
             pool,
             TwoMLPHead(fpn_channels * 7 * 7, 1024),
             FastRCNNPredictor(1024, 2),
@@ -77,6 +81,7 @@ class ShipNet(nn.Module):
             nms_thresh=0.5,
             detections_per_img=100,
         )
+        return rpn, roi_heads
 
     def _backbone(self, x: Tensor) -> list[Tensor]:
         maps = []
@@ -104,6 +109,14 @@ class ShipNet(nn.Module):
         proposals, _ = self.rpn(images, features)
         results, _ = self.roi_heads(features, proposals, images.image_sizes)
         return results
+
+    def loss(self, tiles: Tensor, maps: tuple[Tensor, ...], wanted: list[dict]) -> Tensor:
+        """How far the light part is from the `boxes` and `labels` that are wanted per tile."""
+        features = OrderedDict(zip(LEVELS, maps, strict=True))
+        images = ImageList(tiles, [tuple(tiles.shape[2:])] * len(tiles))
+        proposals, first = self.rpn(images, features, wanted)
+        _, second = self.roi_heads(features, proposals, images.image_sizes, wanted)
+        return sum([*first.values(), *second.values()])
 
     def forward(self, tiles: Tensor) -> list[dict[str, Tensor]]:
         """Takes tiles shaped (batch, dates * channels, height, width).

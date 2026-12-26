@@ -44,14 +44,22 @@ export function records(count = 24) {
     properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
   }));
   const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', ships: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
-  return { ais, aisLayers, images, jobs, ships, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+  const detectors = [
+    { satellite: 'S1', ships: 412, others: 95, images: 18, missing: null, versions: [] },
+    { satellite: 'S2', ships: 640, others: 210, images: 12, missing: null, versions: [
+      { id: '1'.repeat(32), number: 1, made_utc: '2026-12-25T10:00:00Z', ships: 480, others: 160, lost_images: 0, checked: 160, before: { found: 151, false: 40 }, after: { found: 150, false: 22 }, in_use: false },
+      { id: '2'.repeat(32), number: 2, made_utc: '2026-12-26T10:00:00Z', ships: 500, others: 170, lost_images: 1, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: true },
+    ] },
+    { satellite: 'L8', ships: 12, others: 3, images: 2, missing: 'Needs 100 reviewed ships in 4 images or more. There are 12 in 2.', versions: [] },
+  ];
+  return { training: null, detectors, ais, aisLayers, images, jobs, ships, orthophotos, found, online: false, downloads: [], chat: 'ready' };
 }
 
 export async function serve(data = records()) {
   const asked = [];
   const open = new Set();
   let library = 1;
-  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
   const change = () => { library += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
 
   const server = createServer(async (request, answer) => {
@@ -124,6 +132,10 @@ export async function serve(data = records()) {
     }
     if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
+    if (call === 'GET /api/detectors') return json({ detectors: data.detectors, problem: null });
+    if (call === 'POST /api/detectors/training') { data.training = { satellite: JSON.parse(body).satellite, stage: 'Training', progress: 0.37 }; change(); }
+    if (call === 'DELETE /api/detectors/training') { data.training = null; change(); }
+    if (call === 'PUT /api/detectors/in-use') { const { satellite, id } = JSON.parse(body); for (const v of data.detectors.find((d) => d.satellite === satellite).versions) v.in_use = v.id === id; change(); }
     if (call === 'POST /api/training') return json({ folder: 'C:\\out\\ship training data', ships: 2, left_out: 1 });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);

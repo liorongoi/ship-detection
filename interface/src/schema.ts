@@ -135,6 +135,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/detectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own Training
+         * @description What the detectors can learn from, and the versions that they learned (DET-9).
+         */
+        get: operations["own_training_api_detectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/detectors/training": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Train
+         * @description Trains on the reviewed ships. Images wait in the queue until it ends.
+         */
+        post: operations["train_api_detectors_training_post"];
+        /** Stop Training */
+        delete: operations["stop_training_api_detectors_training_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/detectors/in-use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use Version
+         * @description Counts for images that are processed from now on.
+         */
+        put: operations["use_version_api_detectors_in_use_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/self-test": {
         parameters: {
             query?: never;
@@ -1298,6 +1359,16 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * CheckedShips
+         * @description How a detector did on images that were kept apart, at its cut-off.
+         */
+        CheckedShips: {
+            /** Found */
+            found: number;
+            /** False */
+            false: number;
+        };
         /** Choice */
         Choice: {
             /**
@@ -2019,6 +2090,7 @@ export interface components {
             making_pictures: number;
             /** Downloads */
             downloads: components["schemas"]["Download"][];
+            training?: components["schemas"]["TrainingProgress"] | null;
             /**
              * Locked Shapefiles
              * @description Images whose shapefile another program holds open (OUT-6)
@@ -2062,6 +2134,75 @@ export interface components {
         OrthophotoRequest: {
             /** Path */
             path: string;
+        };
+        /** OwnDetector */
+        OwnDetector: {
+            /** @description L8 stands for both Landsat satellites */
+            satellite: components["schemas"]["Satellite"];
+            /** Ships */
+            ships: number;
+            /** Others */
+            others: number;
+            /** Images */
+            images: number;
+            /**
+             * Missing
+             * @description Why a training cannot begin yet
+             */
+            missing: string | null;
+            /** Versions */
+            versions: components["schemas"]["OwnVersion"][];
+        };
+        /** OwnTraining */
+        OwnTraining: {
+            /** Detectors */
+            detectors: components["schemas"]["OwnDetector"][];
+            /**
+             * Problem
+             * @description Why the last training failed
+             */
+            problem: string | null;
+        };
+        /**
+         * OwnVersion
+         * @description A detector that learned from the operator's own reviewed ships (DET-9).
+         */
+        OwnVersion: {
+            /** Id */
+            id: string;
+            /** Number */
+            number: number;
+            /**
+             * Made Utc
+             * Format: date-time
+             */
+            made_utc: string;
+            /**
+             * Ships
+             * @description Ships that it learned from
+             */
+            ships: number;
+            /**
+             * Others
+             * @description Declined detections that it learned from
+             */
+            others: number;
+            /**
+             * Lost Images
+             * @description Reviewed images that could not be read
+             */
+            lost_images: number;
+            /**
+             * Checked
+             * @description Reviewed ships that were kept apart for the comparison
+             */
+            checked: number;
+            /** @description The published detector on those */
+            before: components["schemas"]["CheckedShips"];
+            /** @description This version on those */
+            after: components["schemas"]["CheckedShips"];
+            /** In Use */
+            in_use: boolean;
         };
         /** Problem */
         Problem: {
@@ -2273,6 +2414,10 @@ export interface components {
             /** On */
             on: boolean;
         };
+        /** TrainRequest */
+        TrainRequest: {
+            satellite: components["schemas"]["Satellite"];
+        };
         /** TrainingExport */
         TrainingExport: {
             /** Folder */
@@ -2284,6 +2429,14 @@ export interface components {
              * @description Ships whose image files are not there any more
              */
             left_out: number;
+        };
+        /** TrainingProgress */
+        TrainingProgress: {
+            satellite: components["schemas"]["Satellite"];
+            /** Stage */
+            stage: string;
+            /** Progress */
+            progress?: number | null;
         };
         /** TrainingRequest */
         TrainingRequest: {
@@ -2305,6 +2458,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionChoice */
+        VersionChoice: {
+            satellite: components["schemas"]["Satellite"];
+            /**
+             * Id
+             * @description Nothing goes back to the published detector
+             */
+            id: string | null;
         };
     };
     responses: never;
@@ -2690,6 +2852,250 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TrainingExport"];
                 };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    own_training_api_detectors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnTraining"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    train_api_detectors_training_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_training_api_detectors_training_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    use_version_api_detectors_in_use_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Forbidden */
             403: {

@@ -447,6 +447,258 @@
         }
       }
     },
+    "/api/detectors": {
+      "get": {
+        "summary": "Own Training",
+        "description": "What the detectors can learn from, and the versions that they learned (DET-9).",
+        "operationId": "own_training_api_detectors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnTraining"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/detectors/training": {
+      "post": {
+        "summary": "Train",
+        "description": "Trains on the reviewed ships. Images wait in the queue until it ends.",
+        "operationId": "train_api_detectors_training_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop Training",
+        "operationId": "stop_training_api_detectors_training_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/detectors/in-use": {
+      "put": {
+        "summary": "Use Version",
+        "description": "Counts for images that are processed from now on.",
+        "operationId": "use_version_api_detectors_in_use_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/self-test": {
       "post": {
         "summary": "Run Self Test",
@@ -5327,6 +5579,26 @@
         "title": "ChatTurn",
         "description": "One question or answer that was already on the page."
       },
+      "CheckedShips": {
+        "properties": {
+          "found": {
+            "type": "integer",
+            "title": "Found"
+          },
+          "false": {
+            "type": "integer",
+            "title": "False"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "found",
+          "false"
+        ],
+        "title": "CheckedShips",
+        "description": "How a detector did on images that were kept apart, at its cut-off."
+      },
       "Choice": {
         "properties": {
           "kind": {
@@ -6968,6 +7240,16 @@
             "type": "array",
             "title": "Downloads"
           },
+          "training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "locked_shapefiles": {
             "items": {
               "type": "string"
@@ -7076,6 +7358,151 @@
           "path"
         ],
         "title": "OrthophotoRequest"
+      },
+      "OwnDetector": {
+        "properties": {
+          "satellite": {
+            "$ref": "#/components/schemas/Satellite",
+            "description": "L8 stands for both Landsat satellites"
+          },
+          "ships": {
+            "type": "integer",
+            "title": "Ships"
+          },
+          "others": {
+            "type": "integer",
+            "title": "Others"
+          },
+          "images": {
+            "type": "integer",
+            "title": "Images"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing",
+            "description": "Why a training cannot begin yet"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/OwnVersion"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "satellite",
+          "ships",
+          "others",
+          "images",
+          "missing",
+          "versions"
+        ],
+        "title": "OwnDetector"
+      },
+      "OwnTraining": {
+        "properties": {
+          "detectors": {
+            "items": {
+              "$ref": "#/components/schemas/OwnDetector"
+            },
+            "type": "array",
+            "title": "Detectors"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why the last training failed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detectors",
+          "problem"
+        ],
+        "title": "OwnTraining"
+      },
+      "OwnVersion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "made_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Made Utc"
+          },
+          "ships": {
+            "type": "integer",
+            "title": "Ships",
+            "description": "Ships that it learned from"
+          },
+          "others": {
+            "type": "integer",
+            "title": "Others",
+            "description": "Declined detections that it learned from"
+          },
+          "lost_images": {
+            "type": "integer",
+            "title": "Lost Images",
+            "description": "Reviewed images that could not be read"
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked",
+            "description": "Reviewed ships that were kept apart for the comparison"
+          },
+          "before": {
+            "$ref": "#/components/schemas/CheckedShips",
+            "description": "The published detector on those"
+          },
+          "after": {
+            "$ref": "#/components/schemas/CheckedShips",
+            "description": "This version on those"
+          },
+          "in_use": {
+            "type": "boolean",
+            "title": "In Use"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "made_utc",
+          "ships",
+          "others",
+          "lost_images",
+          "checked",
+          "before",
+          "after",
+          "in_use"
+        ],
+        "title": "OwnVersion",
+        "description": "A detector that learned from the operator's own reviewed ships (DET-9)."
       },
       "Problem": {
         "properties": {
@@ -7716,6 +8143,19 @@
         ],
         "title": "Switch"
       },
+      "TrainRequest": {
+        "properties": {
+          "satellite": {
+            "$ref": "#/components/schemas/Satellite"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "satellite"
+        ],
+        "title": "TrainRequest"
+      },
       "TrainingExport": {
         "properties": {
           "folder": {
@@ -7740,6 +8180,35 @@
           "left_out"
         ],
         "title": "TrainingExport"
+      },
+      "TrainingProgress": {
+        "properties": {
+          "satellite": {
+            "$ref": "#/components/schemas/Satellite"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "satellite",
+          "stage"
+        ],
+        "title": "TrainingProgress"
       },
       "TrainingRequest": {
         "properties": {
@@ -7795,6 +8264,32 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionChoice": {
+        "properties": {
+          "satellite": {
+            "$ref": "#/components/schemas/Satellite"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Nothing goes back to the published detector"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "satellite",
+          "id"
+        ],
+        "title": "VersionChoice"
       }
     }
   }

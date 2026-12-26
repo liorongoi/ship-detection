@@ -16,6 +16,7 @@
 <a href="#internet">Internet</a>
 <a href="#library">The library folder</a>
 <a href="#backup">Backup and moving</a>
+<a href="#train">Train the detectors</a>
 <a href="#update">Update and remove</a>
 <a href="#check">Self-test and logs</a>
 <a href="#security">Security</a>
@@ -86,6 +87,7 @@
 <tr><td><code>output</code></td><td>The shapefiles</td></tr>
 <tr><td><code>images</code></td><td>Images that were copied in or downloaded</td></tr>
 <tr><td><code>cache</code></td><td>Pictures for the map. They are made again if they are missing at the start</td></tr>
+<tr><td><code>trained</code></td><td>Your own trained versions of the detectors</td></tr>
 <tr><td><code>jobs</code></td><td>Progress of unfinished jobs</td></tr>
 <tr><td><code>app.log</code></td><td>Errors, at most 8 MB in four files</td></tr>
 </table>
@@ -102,8 +104,22 @@
 <li>The app closes. Open it again, and the library is there.</li>
 </ol>
 <p>A restore never deletes the library that was there. It is kept in a folder named <code>before restore</code> with the date. Delete that folder when you no longer need it.</p>
+<p>Trained versions of the detectors are not in a backup. They stay in the library folder on this computer.</p>
 <p>Settings, Training data, Export saves every reviewed ship as a small image with a table, for whoever improves the detectors. Nothing is sent anywhere.</p>
 <p>Progress of unfinished jobs is not in a backup. Start those images again. Everything in a backup is checked before it takes the place of the library, so restoring takes some minutes when it holds orthophotos.</p>
+</section>
+<section id="train">
+<h1>Train the detectors</h1>
+<p>A detector can learn from the ships you reviewed, on your own computer. It needs the NVIDIA version of the app and an NVIDIA graphics card, and 18 GB of free disk space while it runs. Nothing is sent anywhere.</p>
+<ol>
+<li>Review at least 100 ships of one satellite, in 4 images or more. Accept the ships, decline what is not a ship, and draw the ships that were missed. More ships and more places give a better result.</li>
+<li>Choose Settings, Training data, Train, and press Train beside the satellite. Images wait in the queue until it ends. You can stop it at any time.</li>
+<li>Compare the new version with the original. The app keeps about a fifth of your ships apart for this, in images that the detector did not learn from.</li>
+<li>If it finds about as many ships with fewer false ones, choose it in the list beside Train. It counts for images that you process from then on. Process an image again to see the difference.</li>
+</ol>
+<p>Review every detection in an image, also the wrong ones. What you did not review is left out of the training. A ship that was missed and not drawn teaches the detector that there is no ship.</p>
+<p>The original always stays. Choose Use the original to go back. Each training begins again from the original, with all the ships reviewed so far.</p>
+<p>The comparison is a little too kind to the original, because you mostly reviewed what the original had found. The confidence shown with each ship was measured for the original, so take it as a rough guide with a trained version.</p>
 </section>
 <section id="update">
 <h1>Update and remove</h1>

@@ -20,6 +20,8 @@ export type AreaImages = Schemas['AreaImages'];
 export type Line = Schemas['Line'];
 export type ChatStep = Schemas['ChatStep'];
 export type ChatAnswer = Schemas['ChatAnswer'];
+export type OwnDetector = Schemas['OwnDetector'];
+export type OwnTraining = Schemas['OwnTraining'];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 
 /** A refusal or failure, in words the operator can use. */
@@ -80,6 +82,10 @@ export const api = {
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
   exportTraining: (folder: string) => call<Schemas['TrainingExport']>('POST', 'training', { folder }),
+  detectors: () => call<OwnTraining>('GET', 'detectors'),
+  train: (satellite: OwnDetector['satellite']) => call<void>('POST', 'detectors/training', { satellite }),
+  stopTraining: () => call<void>('DELETE', 'detectors/training'),
+  useVersion: (satellite: OwnDetector['satellite'], id: string | null) => call<void>('PUT', 'detectors/in-use', { satellite, id }),
   selfTest: () => call<void>('POST', 'self-test'),
   saveLog: (path: string) => call<void>('POST', 'support', { path }),
   setOnline: (on: boolean) => call<void>('PUT', 'online', { on }),

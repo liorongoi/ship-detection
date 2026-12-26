@@ -315,6 +315,57 @@ class TrainingExport(Record):
     left_out: int = Field(description="Ships whose image files are not there any more")
 
 
+class CheckedShips(Record):
+    """How a detector did on images that were kept apart, at its cut-off."""
+
+    found: int
+    false: int
+
+
+class OwnVersion(Record):
+    """A detector that learned from the operator's own reviewed ships (DET-9)."""
+
+    id: str
+    number: int
+    made_utc: datetime
+    ships: int = Field(description="Ships that it learned from")
+    others: int = Field(description="Declined detections that it learned from")
+    lost_images: int = Field(description="Reviewed images that could not be read")
+    checked: int = Field(description="Reviewed ships that were kept apart for the comparison")
+    before: CheckedShips = Field(description="The published detector on those")
+    after: CheckedShips = Field(description="This version on those")
+    in_use: bool
+
+
+class OwnDetector(Record):
+    satellite: Satellite = Field(description="L8 stands for both Landsat satellites")
+    ships: int
+    others: int
+    images: int
+    missing: str | None = Field(description="Why a training cannot begin yet")
+    versions: list[OwnVersion]
+
+
+class OwnTraining(Record):
+    detectors: list[OwnDetector]
+    problem: str | None = Field(description="Why the last training failed")
+
+
+class TrainingProgress(Record):
+    satellite: Satellite
+    stage: str
+    progress: float | None = None
+
+
+class TrainRequest(Record):
+    satellite: Satellite
+
+
+class VersionChoice(Record):
+    satellite: Satellite
+    id: str | None = Field(description="Nothing goes back to the published detector")
+
+
 class ProcessorLimit(Record):
     share: ProcessorShare
 
@@ -326,6 +377,7 @@ class Now(Record):
     library: int = Field(description="Goes up when images or ships changed, so fetch them again")
     making_pictures: int
     downloads: list[Download]
+    training: TrainingProgress | None = None
     locked_shapefiles: list[str] = Field(
         description="Images whose shapefile another program holds open (OUT-6)"
     )
