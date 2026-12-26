@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from itertools import batched
+from queue import SimpleQueue
+from threading import Event
 
 import numpy as np
 import torch
@@ -14,11 +17,13 @@ from shipdet_contracts.detector import RawDetection, ShipDetection
 from torch import Tensor
 
 from .detectors import LandsatDetector, SkylightDetector
+from .readers import DistantScene
 from .scenes import Scene
 from .tiling import Tile, merge_duplicates, plan_tiles
 
 # Kept so that the operator can lower the cut-off later without a new run (DET-7).
 LOWEST_SCORE = 0.05
+NEIGHBOURS = 8  # tiles
 
 
 @dataclass
@@ -30,7 +35,7 @@ class DetectionRun:
     seconds: float
 
 
-def _load(scene: Scene, detector: SkylightDetector, tile: Tile) -> Tensor | None:
+def _load(scene: Scene | DistantScene, detector: SkylightDetector, tile: Tile) -> Tensor | None:
     """A prepared tile, or None if it has no data or cannot hold a ship (PER-11)."""
     seen = scene.look(tile)
     if not seen.any() or not detector.may_hold_ship(seen):
@@ -39,25 +44,44 @@ def _load(scene: Scene, detector: SkylightDetector, tile: Tile) -> Tensor | None
 
 
 def _groups(
-    scene: Scene, detector: SkylightDetector, tiles: list[Tile], size: int
-) -> Iterator[list[tuple[Tile, Tensor | None]]]:
-    """Reads one group ahead while the model works on the current one.
+    scenes: Sequence[Scene | DistantScene],
+    detector: SkylightDetector,
+    tiles: list[Tile],
+    size: int,
+) -> Iterator[tuple[tuple[Tile, Tensor | None], ...]]:
+    """Reads ahead while the model works, and gives the tiles in their order.
 
-    A single reading thread, because an open image may not be shared by threads.
+    One thread for each scene, because an open image may not be shared by threads. With
+    several, each reads a run of neighbours, which share pieces of the file.
     """
+    run = size if len(scenes) == 1 else max(size, NEIGHBOURS)
+    idle: SimpleQueue[Scene | DistantScene] = SimpleQueue()
+    for scene in scenes:
+        idle.put(scene)
+    ended = Event()
 
-    def read(group: tuple[Tile, ...]) -> list[tuple[Tile, Tensor | None]]:
-        return [(tile, _load(scene, detector, tile)) for tile in group]
+    def read(part: tuple[Tile, ...]) -> list[tuple[Tile, Tensor | None]]:
+        scene = idle.get()
+        try:
+            return [(tile, _load(scene, detector, tile)) for tile in part if not ended.is_set()]
+        finally:
+            idle.put(scene)
 
-    with ThreadPoolExecutor(max_workers=1) as reader:
-        waiting: Future | None = None
-        for group in batched(tiles, size):
-            upcoming = reader.submit(read, group)
-            if waiting is not None:
-                yield waiting.result()
-            waiting = upcoming
-        if waiting is not None:
-            yield waiting.result()
+    def in_order() -> Iterator[tuple[Tile, Tensor | None]]:
+        waiting: deque[Future] = deque()
+        for part in batched(tiles, run):
+            waiting.append(reader.submit(read, part))
+            if len(waiting) > len(scenes):
+                yield from waiting.popleft().result()
+        while waiting:
+            yield from waiting.popleft().result()
+
+    reader = ThreadPoolExecutor(max_workers=len(scenes))
+    try:
+        yield from batched(in_order(), size)
+    finally:
+        ended.set()  # a paused job does not wait for tiles that nobody needs
+        reader.shutdown(cancel_futures=True)
 
 
 def _predict(detector: SkylightDetector, tiles: Tensor) -> list[list[RawDetection]]:
@@ -101,10 +125,14 @@ class GroupResult:
 
 
 def search(
-    scene: Scene, detector: SkylightDetector, tiles: list[Tile], batch_size: int
+    scene: Scene,
+    detector: SkylightDetector,
+    tiles: list[Tile],
+    batch_size: int,
+    helpers: Sequence[DistantScene] = (),
 ) -> Iterator[GroupResult]:
-    """Runs the detector over the tiles, one group at a time."""
-    for group in _groups(scene, detector, tiles, batch_size):
+    """Runs the detector over the tiles, one group at a time. `helpers` read along with `scene`."""
+    for group in _groups([scene, *helpers], detector, tiles, batch_size):
         full = [(tile, pixels) for tile, pixels in group if pixels is not None]
         ships: list[RawDetection] = []
         if full:
