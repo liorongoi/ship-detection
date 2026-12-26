@@ -1212,10 +1212,15 @@ export interface components {
             text: string;
             /**
              * Basis
-             * @description no_data: nothing in the records was used. withheld: the assistant wrote numbers that are not in what it looked up, so its answer is not shown
+             * @description no_data: nothing in the records was used. question: the assistant asks the operator what was meant. withheld: its answer failed a check, so it is not shown
              * @enum {string}
              */
-            basis: "data" | "no_data" | "withheld";
+            basis: "data" | "no_data" | "question" | "withheld";
+            /**
+             * Options
+             * @description Answers to choose from, if it asks something
+             */
+            options?: string[];
             /** Lookups */
             lookups: components["schemas"]["ChatLookup"][];
             /** Ships */
@@ -1230,7 +1235,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "overview" | "count_ships" | "list_ships" | "ship_details" | "list_images" | "area_insights" | "guide" | "not_in_data";
+            name: "overview" | "count_ships" | "list_ships" | "ship_details" | "list_images" | "area_insights" | "guide" | "calculate" | "not_in_data";
             /**
              * Choices
              * @description What it asked for, only what it chose itself
@@ -1275,7 +1280,7 @@ export interface components {
              * Step
              * @enum {string}
              */
-            step: "starting" | "thinking" | "looking" | "done" | "failed";
+            step: "starting" | "thinking" | "looking" | "checking" | "done" | "failed";
             answer?: components["schemas"]["ChatAnswer"] | null;
             /** Problem */
             problem?: string | null;

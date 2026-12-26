@@ -76,7 +76,9 @@ class ShipFilter(Question):
     first_day: date | None = Field(None, description="Day the image was taken, or later")
     last_day: date | None = Field(None, description="Day the image was taken, or earlier")
     motion: Literal["moving", "standing"] | None = None
-    review: Literal["unreviewed", "accepted", "edited", "declined"] | None = None
+    review: Literal["unreviewed", "reviewed", "accepted", "edited", "declined"] | None = Field(
+        None, description="reviewed: accepted or edited, so confirmed as ships"
+    )
     ais: Literal["matched", "ambiguous", "no_match", "unreliable", "no_coverage"] | None = Field(
         None, description="no_match: an AIS file covers the place, but no AIS ship is there"
     )
@@ -89,9 +91,9 @@ class ShipFilter(Question):
     max_length_m: float | None = None
     min_speed_kn: float | None = None
     max_speed_kn: float | None = None
-    near_lon: Longitude | None = Field(None, description="With near_lat and within_km")
+    near_lon: Longitude | None = Field(None, description="With near_lat")
     near_lat: Latitude | None = None
-    within_km: float | None = Field(None, gt=0)
+    within_km: float | None = Field(None, gt=0, description="Not needed for the nearest ship")
 
 
 GROUPS: dict[str, Callable[[Any], str]] = {
@@ -115,7 +117,9 @@ class CountShips(ShipFilter):
 
 class ListShips(ShipFilter):
     sort_by: Literal["length", "speed", "confidence", "time", "distance"] = "time"
-    largest_first: bool = True
+    largest_first: bool | None = Field(
+        None, description="Without it: nearest first for distance, else largest or newest"
+    )
     limit: int = Field(10, ge=1, le=MOST_ROWS)
 
 
@@ -199,7 +203,8 @@ class Facts:
             self._lookups["area_insights"] = (
                 "What this app found in an area, from all its reviewed images together: where the "
                 "shipping lanes are, crowded and empty places, distances between ships, busy times "
-                "of day, routine.",
+                "of day, routine. Without an image it takes the largest area and says so, so the "
+                "operator need not be asked for the area.",
                 AreaInsights,
                 self._area,
             )
@@ -227,6 +232,17 @@ class Facts:
             }
             for name, (about, asked, _) in self._lookups.items()
         ]
+
+    def in_short(self) -> str:
+        """What there is, so that a question is read in the light of it."""
+        with self.store.transaction() as db:
+            images, first, last = db.execute(
+                """SELECT count(*), min(time_utc), max(time_utc) FROM image i
+                    WHERE EXISTS (SELECT 1 FROM job WHERE image_id = i.id AND state = 'done')"""
+            ).fetchone()
+        if not images:
+            return "No image has been searched for ships yet."
+        return f"The {images} searched images are from {first[:10]} to {last[:10]}."
 
     def look_up(self, name: str, choices: dict) -> tuple[dict, dict]:
         """The answer, and the choices as they were understood."""
@@ -288,9 +304,11 @@ class Facts:
             add("d.review = 'unreviewed'")
         elif asked.review != "declined":
             add(COUNTED)
+        if asked.review == "reviewed":
+            add("d.review IN ('accepted', 'edited')")
         for column, value in {
             "d.motion": asked.motion,
-            "d.review": asked.review,
+            "d.review": None if asked.review == "reviewed" else asked.review,
             "d.ais_status": asked.ais,
             "p.mmsi": asked.mmsi,
         }.items():
@@ -315,15 +333,16 @@ class Facts:
                 add(condition, value)
         if asked.drawn_by_operator is not None:
             add("(d.source = 'manual') = ?", asked.drawn_by_operator)
-        near = (asked.near_lon, asked.near_lat, asked.within_km)
-        if any(v is not None for v in near) and None in near:
-            raise NoSuchLookup("Give near_lon, near_lat and within_km together, or none of them.")
+        near = (asked.near_lon, asked.near_lat)
+        if (near != (None, None) or asked.within_km is not None) and None in near:
+            raise NoSuchLookup("Give near_lon and near_lat together, and within_km only with them.")
         with self.store.transaction() as db:
             condition = f" WHERE {' AND '.join(where)}"  # only words from this file
             rows = [dict(row) for row in db.execute(SHIPS + condition, values)]
-        if asked.within_km is not None:
+        if None not in near:
             for row in rows:
-                row["km"] = distance_km(asked.near_lon, asked.near_lat, row["lon"], row["lat"])
+                row["km"] = distance_km(*near, row["lon"], row["lat"])
+        if asked.within_km is not None:
             rows = [row for row in rows if row["km"] <= asked.within_km]
         return rows
 
@@ -346,8 +365,10 @@ class Facts:
                 )
 
     def _count(self, asked: CountShips) -> dict:
+        if asked.near_lon is not None and asked.within_km is None:
+            raise NoSuchLookup("To count near a place, give within_km. The operator must name it.")
         rows = self._found(asked)
-        answer = _summary(rows) | {"notes": _notes(rows, asked)}
+        answer = _summary(rows) | {"notes": _notes(rows, asked) + self._unseen(asked)}
         if asked.group_by:
             groups = defaultdict(list)
             for row in rows:
@@ -384,6 +405,27 @@ class Facts:
                 answer["notes"].append(f"Only {MOST_GROUPS} groups are shown.")
         return answer
 
+    def _unseen(self, asked: ShipFilter) -> list[str]:
+        """Without an image there, 0 ships is not a fact about the sea."""
+        condition, values = _of_images(asked)
+        done = "EXISTS (SELECT 1 FROM job WHERE image_id = i.id AND state = 'done')"
+        with self.store.transaction() as db:
+            if db.execute(
+                f"SELECT 1 FROM image i WHERE {condition} AND {done} LIMIT 1",  # noqa: S608
+                values,
+            ).fetchone():
+                return []
+            first, last = db.execute(
+                f"SELECT min(time_utc), max(time_utc) FROM image i WHERE {done}"  # noqa: S608
+            ).fetchone()
+        if first is None:
+            return ["No image has been searched for ships yet, so nothing is known about ships."]
+        return [
+            "No image that was searched for ships fits these choices, so whether ships were there "
+            "is not known. Say this, and not that there were 0 ships. The searched images are "
+            f"from {first[:10]} to {last[:10]}."
+        ]
+
     def _searched(self, asked: ShipFilter) -> Counter:
         """In how many finished images of each group the ships were looked for."""
         condition, values = _of_images(asked)
@@ -404,11 +446,13 @@ class Facts:
             "time": "time_utc",
             "distance": "km",
         }[asked.sort_by]
-        if column == "km" and asked.within_km is None:
-            raise NoSuchLookup("To sort by distance, give near_lon, near_lat and within_km.")
+        if column == "km" and asked.near_lon is None:
+            raise NoSuchLookup("To sort by distance, give near_lon and near_lat.")
         known = [row for row in rows if row[column] is not None]
+        if asked.largest_first is None:
+            asked.largest_first = column != "km"
         known.sort(key=lambda row: row[column], reverse=asked.largest_first)
-        notes = _notes(rows, asked)
+        notes = _notes(rows, asked) + self._unseen(asked)
         if len(known) < len(rows):
             notes.append(f"{len(rows) - len(known)} more fit, but their {asked.sort_by} is unknown")
         return {

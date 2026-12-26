@@ -29,9 +29,10 @@ Source: "{#App}\models\*"; DestDir: "{app}\models"; Flags: ignoreversion nocompr
 Source: "{#App}\*"; Excludes: "\models\*,\chat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 #if Kind == "nvidia"
 Source: "{#App}\chat\*"; DestDir: "{app}\chat"; Tasks: chat; Flags: ignoreversion recursesubdirs
-; The language model is one large file that seldom changes. It lies beside the installer, so that
-; an update does not carry it again.
-Source: "{src}\{#ChatModel}"; DestDir: "{app}\chat"; Tasks: chat; Flags: external ignoreversion skipifsourcedoesntexist
+; The language model is two large files that seldom change. They lie beside the installer, so that
+; an update does not carry them again.
+Source: "{src}\{#ChatModel1}"; DestDir: "{app}\chat"; Tasks: chat; Flags: external ignoreversion skipifsourcedoesntexist
+Source: "{src}\{#ChatModel2}"; DestDir: "{app}\chat"; Tasks: chat; Flags: external ignoreversion skipifsourcedoesntexist
 #endif
 
 [InstallDelete]
@@ -40,6 +41,8 @@ Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\chat\llama"
 #if Kind == "nvidia"
 Type: filesandordirs; Name: "{app}\chat"; Tasks: not chat
+; The language model of version 0.7.0
+Type: files; Name: "{app}\chat\gemma-4-12b-it-qat-q4_0.gguf"
 #else
 Type: filesandordirs; Name: "{app}\chat"
 #endif
@@ -50,7 +53,7 @@ Type: filesandordirs; Name: "{app}\python"
 [Tasks]
 Name: "airgapped"; Description: "This computer must never use the internet: leave out all internet functions"; Flags: unchecked
 #if Kind == "nvidia"
-Name: "chat"; Description: "Install the chat assistant, which answers questions about your ships and images (7.5 GB more)"; Flags: unchecked
+Name: "chat"; Description: "Install the chat assistant, which answers questions about your ships and images (26 GB more)"; Flags: unchecked
 #endif
 
 [Icons]
@@ -78,16 +81,35 @@ begin
 end;
 
 #if Kind == "nvidia"
+function ModelMissing(Name: String): Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{src}\') + Name)
+    and not FileExists(ExpandConstant('{app}\chat\') + Name);
+end;
+
 function NextButtonClick(Page: Integer): Boolean;
+var
+  FreeBytes, AllBytes: Int64;
 begin
   Result := True;
   if (Page = wpSelectTasks) and WizardIsTaskSelected('chat')
-    and not FileExists(ExpandConstant('{src}\{#ChatModel}'))
-    and not FileExists(ExpandConstant('{app}\chat\{#ChatModel}')) then
+    and (ModelMissing('{#ChatModel1}') or ModelMissing('{#ChatModel2}')) then
   begin
-    SuppressibleMsgBox('The chat assistant needs its language model. Put the file' + #13#10
-      + '{#ChatModel}' + #13#10
+    SuppressibleMsgBox('The chat assistant needs its language model. Put the files' + #13#10
+      + '{#ChatModel1}' + #13#10
+      + '{#ChatModel2}' + #13#10
       + 'in the folder of this installer and press Next again, or go on without the assistant.',
+      mbError, MB_OK, IDOK);
+    Result := False;
+  end
+  // Setup does not count files that lie beside it. The app needs about 10 GB besides these.
+  else if (Page = wpSelectTasks) and WizardIsTaskSelected('chat')
+    and not FileExists(ExpandConstant('{app}\chat\{#ChatModel1}'))
+    and GetSpaceOnDisk64(ExtractFileDrive(ExpandConstant('{app}')), FreeBytes, AllBytes)
+    and (FreeBytes div 1000000000 < 36) then
+  begin
+    SuppressibleMsgBox('The app and the chat assistant need 36 GB of free space on the disk with' + #13#10
+      + 'your user folder. Make room and press Next again, or go on without the assistant.',
       mbError, MB_OK, IDOK);
     Result := False;
   end;

@@ -34,7 +34,7 @@
 <table>
 <tr><td>Windows</td><td>10 or 11, 64 bit, with Edge or Chrome</td></tr>
 <tr><td>Memory</td><td>16 GB</td></tr>
-<tr><td>Disk</td><td>8 GB for the standard version, about 6 GB more for the NVIDIA version, 8 GB more with the chat assistant, and room for images: 1 to 2 GB each if they are copied into the library</td></tr>
+<tr><td>Disk</td><td>8 GB for the standard version, about 6 GB more for the NVIDIA version, 26 GB more with the chat assistant, and room for images: 1 to 2 GB each if they are copied into the library</td></tr>
 </table>
 <p>The installer is not signed yet. Windows may say that it protected your PC. Compare the checksum first, then choose More info and Run anyway.</p>
 </section>
@@ -64,12 +64,12 @@
 <h1>Chat assistant</h1>
 <p>A language model that answers questions about the ships and images, in English or Hebrew. It is a choice in the <code>nvidia</code> installer, needs an NVIDIA card, and works without internet.</p>
 <ol>
-<li>Download <code>gemma-4-12b-it-qat-q4_0.gguf</code> (7 GB) from <code>huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf</code>. It is a separate file, so that you carry it only once.</li>
-<li>Put it in the folder of the installer. Its checksum is in <code>checksums.txt</code>.</li>
-<li>Open the installer and tick “Install the chat assistant”. It then needs 8 GB more on the disk.</li>
+<li>Download <code>Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf</code> (14 GB) and <code>Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf</code> (11.5 GB) from the folder <code>UD-IQ2_S</code> of <code>huggingface.co/unsloth/Qwen4-35B-A3B-GGUF</code>. They are separate files, so that you carry them only once. A USB stick with the FAT32 format cannot hold such large files; exFAT and NTFS can.</li>
+<li>Put both in the folder of the installer. Their checksums are in <code>checksums.txt</code>.</li>
+<li>Open the installer and tick “Install the chat assistant”. It then needs 26 GB more on the disk.</li>
 </ol>
-<p>An update keeps the model, so the file is not needed again. To remove the assistant, open the installer and take the tick away.</p>
-<p>The app runs it with llama.cpp in a process of its own, which listens only on this computer. The model file is checked before its first use. The model file is 7 GB, and the app needs somewhat more than that of the card's memory. It leaves 4.5 GB free for a running job. If the card has too little room for both, a part runs on the processor, which is slower.</p>
+<p>An update keeps the model, so the files are not needed again. Version 0.7.0 had another model: after it, the new files are needed once, and the installer removes the old one. To remove the assistant, open the installer and take the tick away.</p>
+<p>The app runs it with llama.cpp in a process of its own, which listens only on this computer. The model files are checked before the first question after each start of the app, which takes up to a few minutes on a slow disk. The first file goes into the card's memory and needs somewhat more than its 14 GB there. The second stays on the disk and is read as needed, so an SSD is best. The app leaves 4.5 GB free for a running job. If the card has too little room for both, a part runs on the processor, which is slower.</p>
 <p>If it does not start, <code>chat.log</code> in the library folder says why. Questions and answers are not kept in any file.</p>
 </section>
 <section id="internet">

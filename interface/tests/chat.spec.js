@@ -40,6 +40,19 @@ test('an answer shows what it rests on, and its ships on the map', async ({ page
   await expect(page.locator('.chat')).toBeVisible();
 });
 
+test('a question of the assistant is answered with a button', async ({ page }) => {
+  service.data.says = ({ text }) => (text === 'Radar' ? { text: 'There are 4 ships.', basis: 'data', lookups: [], ships: [] }
+    : { text: 'Which images do you mean?', basis: 'question', options: ['Radar', 'All images'], lookups: [], ships: [] });
+  await page.goto(service.address);
+  await page.click('nav button:has-text("Ask")');
+  await ask(page, 'How many ships are there?');
+  await expect(page.locator('.talk')).toContainText('It asks, so that it does not have to guess.');
+  expect((await page.evaluate(misfits)).filter((w) => !w.startsWith('P '))).toEqual([]);
+  await page.click('.talk button:text-is("Radar")');
+  await expect(page.locator('.talk')).toContainText('There are 4 ships.');
+  await expect(page.locator('.talk button')).toHaveCount(0);
+});
+
 test('a long conversation turns pages, and follows the newest answer', async ({ page }) => {
   const line = 'This is a sentence of an answer that is long enough to need more than one line in the box.';
   service.data.says = ({ text }) => ({ text: `${text} begins.\n${Array(16).fill(line).join('\n')}`, basis: 'data', lookups: [], ships: [] });

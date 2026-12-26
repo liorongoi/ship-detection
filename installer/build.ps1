@@ -57,10 +57,10 @@ Copy-Item "$repository\interface\public\guide" $app -Recurse
 Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\models" "$app\area"
 Copy-Item "$repository\NOTICE", "$repository\installer\ship-finder.ico" $app
 
+$chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json
 if ($Gpu) {
     # The program that runs the language model. It uses the NVIDIA libraries that PyTorch brings,
     # so its own copies are left out. The model itself lies beside the installer (chat.json).
-    $chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json
     $archive = "$Output\llama.zip"
     Invoke-WebRequest $chat.program.url -OutFile $archive
     $found = (Get-FileHash $archive).Hash.ToLower()
@@ -78,11 +78,11 @@ Invoke-Checked $python -I -c "import openvino, torch, torchvision, shipdet_servi
 
 $version = & $python -I -c "from importlib.metadata import version; print(version('ship-detection'))"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/DChatModel=$($chat.model.name)" "/O$Output" "$PSScriptRoot\ship-finder.iss"
+Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/DChatModel1=$($chat.model.files[0].name)" "/DChatModel2=$($chat.model.files[1].name)" "/O$Output" "$PSScriptRoot\ship-finder.iss"
 
 # So that the copy can be checked after it was carried to another computer (INS-5).
 Get-ChildItem $Output -File -Filter "ship-finder-*" | ForEach-Object {
     "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)"
 } | Set-Content "$Output\checksums.txt" -Encoding ascii
-if ($Gpu) { "$($chat.model.sha256)  $($chat.model.name)" | Add-Content "$Output\checksums.txt" -Encoding ascii }
+if ($Gpu) { $chat.model.files | ForEach-Object { "$($_.sha256)  $($_.name)" } | Add-Content "$Output\checksums.txt" -Encoding ascii }
 Write-Output "The installer is ready in $Output"
