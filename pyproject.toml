@@ -18,8 +18,10 @@ dependencies = [
     "pyproj>=3.7",
     "pyshp>=2.4,<4",
     "rasterio>=1.4.3",
+    "safetensors>=0.5",  # for plug-ins in Python, as torchvision
     "shapely>=2.0",
     "torch>=2.7",
+    "torchvision>=0.22",
     "uvicorn>=0.32",
 ]
 

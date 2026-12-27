@@ -2,8 +2,10 @@
 
 import importlib.util
 import json
+import re
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -69,3 +71,13 @@ def test_any_other_file_stops_the_build(build, fault, told):
     with pytest.raises(SystemExit) as stopped:
         main()
     assert told in str(stopped.value)
+
+
+def test_the_installer_holds_every_library_the_app_needs():
+    root = Path(__file__).parents[1]
+    needed = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))["project"]["dependencies"]
+    for kind in ("standard", "nvidia"):
+        files = ("requirements.txt", f"requirements-{kind}.txt")
+        texts = [(root / "installer" / file).read_text("utf-8") for file in files]
+        held = set(re.findall(r"^([\w-]+)==", "\n".join(texts), re.M))
+        assert {re.match(r"[\w-]+", one)[0] for one in needed} <= held

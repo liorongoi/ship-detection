@@ -216,7 +216,7 @@ def load(setup):
 - `finish(self, scene, found)` may change or drop finds after the tiles are joined. `scene.read(tile)`
   gives pixels of any place.
 - `piece.transform` and `piece.crs` lead to the map.
-- NumPy, PyTorch, OpenVINO, rasterio and shapely are there. For others, add them to
+- NumPy, PyTorch, torchvision, safetensors, OpenVINO, rasterio and shapely are there. For others, add them to
   `pyproject.toml` and `installer/requirements.txt`.
 - Load models from `setup.folder`, never from the internet: the app has to work without it. Do not open
   a `.pt` or `.pkl` file that you did not make, because it can hold a program. Use `safetensors`.
