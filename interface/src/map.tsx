@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Image, type Line, type Ship } from './api';
 import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
-import { useCtrl } from './dialog';
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
@@ -45,14 +44,14 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [layersOpen, setLayersOpen] = useState(false);
   const [view, setView] = useState<string | null>(null);
   const [auto, setAuto] = useKept<'on' | 'off'>('auto', 'off');
-  const boxes = useCtrl();
   const [adjusting, setAdjusting] = useState(false);
   const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<Base>('base', 'plain');
   const back = (event: KeyboardEvent) => { if (!event.repeat) app.go('gallery'); };
   const choose = (next: Tool) => { setTool(next); setCorrecting(null); };
-  useKeys({ m: back, g: back, ...(tool !== 'move' && { Escape: () => choose('move') }) });
   const online = app.status?.air_gapped === false;
+  const switchMarks = () => app.setMarks(!app.marks);
+  useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), ...(tool !== 'move' && { Escape: () => choose('move') }) });
   const searching = online && app.search.open;
   const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'all');
   const [place, setPlace] = useState({ lat: 0, lng: 0, metres: 1 });
@@ -69,6 +68,33 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const only = !alone ? null : pointed ? '' : image?.id ?? null;
   const ships = useMemo(() => shipsOf(app.ships, only), [app.ships, only]);
   const ais = useMemo(() => shipsOf(app.ais, only), [app.ais, only]);
+
+  const chosen = ships.features.find((f) => f.properties!.id === app.shipId);
+  /** Whether an orthophoto of the operator shows the chosen ship, or else a part of the image. */
+  const own = app.orthophotos.some(({ bounds: [west, south, east, north] }) => {
+    const [x, y] = chosen?.geometry.coordinates ?? [];
+    if (x !== undefined && y !== undefined) return x >= west! && x <= east! && y >= south! && y <= north!;
+    const ring = (image?.footprint as { coordinates: [number, number][][] } | undefined)?.coordinates[0] ?? [];
+    const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
+    return Math.min(...xs) < east! && Math.max(...xs) > west! && Math.min(...ys) < north! && Math.max(...ys) > south!;
+  });
+  const photo = layers.orthophotos.on && (own || (online && base === 'satellite'));
+  /** Changes between the map and the photo from above, which lie under the satellite image. */
+  const lookUnder = (wanted: 'map' | 'photo') => {
+    if (wanted === 'photo' && !own && !online) {
+      app.say(t`No orthophoto shows this place. Add one in Settings, or allow the online maps there.`);
+      return;
+    }
+    // Without an own orthophoto, the online satellite map takes its place.
+    if (wanted === 'map' && base === 'satellite') setBase('plain');
+    if (wanted === 'photo' && !own) setBase('satellite');
+    setLayers((l) => ({
+      ...l, orthophotos: { ...l.orthophotos, on: wanted === 'photo' },
+      // A solid image would hide the change.
+      picture: { ...l.picture, strength: l.picture.on ? Math.min(l.picture.strength, 0.5) : l.picture.strength },
+    }));
+  };
+  const clear = layers.picture.on ? Math.round(100 - layers.picture.strength * 100) : 100;
 
   const draw = async (line: Line) => {
     if (correcting) {
@@ -105,17 +131,18 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
   useEffect(() => chart?.setOnlineMaps(online && base !== 'plain' ? base : null, online && layers.seamarks.on), [chart, online, base, layers.seamarks.on, app.orthophotos]);
   useEffect(() => chart?.setFound(foundOutlined, app.search.ticked, app.search.pointed), [chart, foundOutlined, app.search.ticked, app.search.pointed]);
-  useEffect(() => chart?.setLayers(layers), [chart, layers, shown, image?.id, app.orthophotos, online, base]);
   useEffect(() => chart?.setImages(outlined, app.imageId, (id) => {
     const job = app.jobOf(id);
     return job && ['running', 'paused'].includes(job.state) ? ` ${Math.floor(job.progress * 100)}%` : '';
   }), [chart, outlined, app.imageId, app.now.jobs]);
   useEffect(() => chart?.setAuto(auto === 'on'), [chart, auto]);
   useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
+  // After the picture, which is a new layer for each image.
+  useEffect(() => chart?.setLayers(layers, app.marks), [chart, layers, app.marks, shown, image?.id, app.orthophotos, online, base]);
   useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
   useEffect(() => chart?.setShips(ships, app.shipId), [chart, ships, app.shipId]);
   useEffect(() => { if (!app.shipId) chart?.mark(ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, ships, ais, app.shipId, aisAt]);
-  useEffect(() => chart?.showBoxes(boxes), [chart, boxes]);
+  useEffect(() => chart?.showBoxes(app.boxes), [chart, app.boxes]);
   useEffect(() => chart?.setAis(ais), [chart, ais]);
   useEffect(() => chart?.loadWakes(), [chart, app.ships]);
   useEffect(() => chart?.onlyWakesOf(only), [chart, only]);
@@ -224,8 +251,23 @@ export function MapScreen({ dark }: { dark: boolean }) {
           <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>{t`Layers`}</button>
           <button aria-pressed={adjusting} title={t`Brightness, contrast and colours of the chosen image`} onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>{t`Adjust`}</button>
           <button aria-pressed={auto === 'on'} title={t`Fits the image to the part in sight, again after each zoom or move`} onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>{t`Auto`}</button>
-          <button aria-label={t`Zoom in`} title={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button>
-          <button aria-label={t`Zoom out`} title={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
+          <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
+          <button aria-label={t`Zoom out`} title={t`Zoom out, with [`} onClick={() => chart?.zoom(-1)}>−</button>
+          {image && (
+            <div className="looks">
+              <div className="pair" role="group" aria-label={t`Under the image`}>
+                <button aria-pressed={!photo} title={t`Shows the map under the image`} onClick={() => lookUnder('map')}>{t`Map`}</button>
+                <button aria-pressed={photo} title={t`Shows the orthophoto under the image, or the online satellite map if there is none`} onClick={() => lookUnder('photo')}>{t`Orthophoto`}</button>
+              </div>
+              <label title={t`How much of the map or orthophoto shows through the image`}>{t`See through`}
+                <input type="range" min="0" max="100" value={clear} aria-label={t`Transparency of the image`}
+                  onChange={(e) => setLayers({ ...layers, picture: { on: true, strength: 1 - Number(e.target.value) / 100 } })} />
+              </label>
+              <button aria-pressed={app.marks} title={t`Shows or hides the marks on the ships, with H`} onClick={switchMarks}>{t`Marks`}</button>
+              <button title={t`Shows the image from edge to edge`} onClick={() => chart?.showImage(image, tools.current?.offsetHeight, host.current?.parentElement?.querySelector<HTMLElement>('.card')?.offsetWidth)}>{t`Entire image`}</button>
+              {chosen && <button title={t`Back to the ship`} onClick={() => chart?.showShip(chosen.geometry.coordinates as [number, number])}>{t`Ship`}</button>}
+            </div>
+          )}
         </div>
         <div className="foot">
           <span>{coordinates(place.lat, place.lng)}</span>
@@ -237,7 +279,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
             {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'ais' || app.aisLayers.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
               <div className="layer" key={name}>
                 <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
-                <input type="range" min="10" max="100" value={layers[name].strength * 100} aria-label={t`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
+                <input type="range" min={name === 'picture' ? 0 : 10} max="100" value={layers[name].strength * 100} aria-label={t`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
                   onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
               </div>
             ))}

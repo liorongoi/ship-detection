@@ -5,7 +5,7 @@ import './style.css';
 import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
 import { useTalking } from './chat';
-import { Ask, Dialog } from './dialog';
+import { Ask, Dialog, useCtrl } from './dialog';
 import { Gallery } from './gallery';
 import { Home } from './home';
 import { InsightsScreen } from './insights';
@@ -39,6 +39,10 @@ function Whole() {
   const [adding, setAdding] = useState<{ dropped: Dropped[] | null } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [over, setOver] = useState(false);
+  const [boxes, setBoxes] = useState(false);
+  const [marks, setMarks] = useState(true);
+  // With the marks hidden the boxes cannot be seen, so Ctrl brings both.
+  useCtrl(() => { setBoxes(!marks || !boxes); setMarks(true); });
   const talking = useTalking(imageId);
   const quiet = useRef(0);
   const [search, setSearch] = useState<Search>(() => ({
@@ -79,7 +83,7 @@ function Whole() {
     ...live, folded, fold, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, setShip, setArea, setTheme, say, attempt, search,
+    go, setShip, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),

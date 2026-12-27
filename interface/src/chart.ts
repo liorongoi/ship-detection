@@ -31,6 +31,8 @@ const LAYERS: Record<LayerName, string[]> = {
   ships: ['wakes', 'groups', 'group-count', 'ships'],
   removed: ['removed'],
 };
+/** What may cover a ship. */
+const MARKS = [...LAYERS.ships, ...LAYERS.removed, ...LAYERS.fixed, ...LAYERS.ais, 'chosen', 'boxes-edge', 'boxes', 'boxes-guessed'];
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const FONT = ['Noto Sans Medium'];
 /** Below this zoom, near ships are drawn as one group. */
@@ -308,7 +310,9 @@ export class Chart {
     });
   }
 
-  setLayers(layers: Layers) {
+  /** Without `marks`, nothing is drawn over the ships. */
+  setLayers(layers: Layers, marks: boolean) {
+    this.showMarks(true);
     this.when(() => {
       for (const [name, { on, strength }] of Object.entries(layers) as [LayerName, Layers[LayerName]][]) {
         for (const id of name === 'orthophotos' ? this.photos : LAYERS[name]) {
@@ -320,6 +324,11 @@ export class Chart {
         }
       }
     });
+    if (!marks) this.showMarks(false);
+  }
+
+  showMarks(on: boolean) {
+    this.when(() => { for (const id of MARKS) this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); });
   }
 
   setImages(images: Image[], chosen: string | null, percent: (id: string) => string) {
@@ -465,9 +474,9 @@ export class Chart {
     this.when(() => this.source('wakes').setData(`${location.origin}/api/wakes`));
   }
 
-  /** Shows the wakes of one image, or of all. */
-  onlyWakesOf(image: string | null) {
-    this.when(() => this.map.setFilter('wakes', image === null ? null : ['==', ['get', 'image'], image]));
+  /** Shows the wakes of one image or of one ship, or with null all. */
+  onlyWakesOf(id: string | null, of: 'image' | 'ship' = 'image') {
+    this.when(() => this.map.setFilter('wakes', id === null ? null : ['==', ['get', of], id]));
   }
 
   loadFixed() {
@@ -523,8 +532,14 @@ export class Chart {
     this.when(() => this.map.jumpTo({ center: at }));
   }
 
-  showImage(image: Image) {
-    this.when(() => this.map.fitBounds(bounds(image), { padding: 40, animate: false }));
+  /** The image from edge to edge, beside what covers the map at the top and at the right. */
+  showImage(image: Image, top = 0, right = 0) {
+    this.when(() => {
+      const { clientWidth, clientHeight } = this.map.getContainer();
+      const padding = { top: top + 40, right: right + 40, bottom: 60, left: 40 };
+      const room = top > 0 && clientWidth - right > 400 && clientHeight - top > 300;
+      this.map.fitBounds(bounds(image), { padding: room ? padding : 40, animate: false });
+    });
   }
 
   /** Moves only if a part of the outline is out of sight. */

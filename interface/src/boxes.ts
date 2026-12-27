@@ -26,10 +26,5 @@ export function boxOnMap(ship: GeoJSON.Feature<GeoJSON.Point>): { ring: [number,
   return { ring: [...ring, ring[0]!], sure };
 }
 
-/** How far `other` lies from `ship`, in metres to the east and north. */
-export function apart(ship: number[], other: number[]): [number, number] {
-  return [(other[0]! - ship[0]!) * DEGREE * Math.cos((ship[1]! * Math.PI) / 180), (other[1]! - ship[1]!) * DEGREE];
-}
-
 /** Ships that the operator did not decline and no filter removed. */
 export const isKept = ({ properties: p }: GeoJSON.Feature) => p!.review !== 'declined' && (!p!.removed || p!.review !== 'unreviewed');

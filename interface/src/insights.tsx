@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type AreaImages, type Group, type Insights } from './api';
 import { Chat, type ShownShip, type Talking } from './chat';
 import { Board } from './board';
+import { useKeys } from './gallery';
 import { InsightMap, RAMP, type Surface } from './insightmap';
 import { imageName } from './jobs';
 import { Pages } from './pages';
@@ -246,6 +247,7 @@ function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking;
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<InsightMap | null>(null);
+  useKeys({ BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1) });
   const [at, setAt] = useState<{ lng: number; lat: number } | null>(null);
   const [surface, setSurface] = useState<Surface>('all');
   const [ships, setShips] = useState(true);
@@ -280,8 +282,8 @@ function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking;
           {Object.entries(SURFACES).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
         </select>
         <button aria-pressed={ships} onClick={() => setShips(!ships)}>{t`Ships`}</button>
-        <button aria-label={t`Zoom in`} title={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button>
-        <button aria-label={t`Zoom out`} title={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
+        <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
+        <button aria-label={t`Zoom out`} title={t`Zoom out, with [`} onClick={() => chart?.zoom(-1)}>−</button>
       </div>
       {found && (
         <div className="foot key">

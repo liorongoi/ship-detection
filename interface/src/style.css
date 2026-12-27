@@ -124,6 +124,9 @@ nav .version { margin-top: auto; color: var(--on-nav); font-size: .85rem; text-a
 .chart { position: absolute; inset: 0 }
 .tools, .card, .foot { position: absolute; background: var(--panel); border-radius: .55rem; box-shadow: 0 .15rem .7rem #0007 }
 .tools { top: .7rem; inset-inline: .7rem; width: fit-content; display: flex; flex-wrap: wrap; gap: .3rem; padding: .3rem }
+.tools .looks { width: 0; min-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
+.looks .pair { display: flex } .looks .pair button:first-child { border-start-end-radius: 0; border-end-end-radius: 0 } .looks .pair button:last-child { border-start-start-radius: 0; border-end-start-radius: 0 }
+.looks label { padding-inline: .4rem } .looks input { width: 7rem }
 .foot { bottom: .7rem; inset-inline-start: .7rem; display: flex; gap: .9rem; align-items: center; padding: .3rem .7rem; font-size: .93rem; max-width: calc(100% - 21.4rem) }
 .foot > * { white-space: nowrap; flex: none }
 .foot > :last-child { flex: 0 1 auto }
@@ -161,7 +164,7 @@ dt { color: var(--soft) } dd { margin: 0; font-weight: 600 }
 .sails { position: absolute; top: .3rem; inset-inline-end: .3rem; width: 1.7rem; fill: #ffe07a; stroke: #06161c; stroke-width: 1.5 }
 .boxes { position: absolute; inset: 0; width: 100%; height: 100% }
 .boxes polygon { fill: none; stroke: #06161c; stroke-width: 4; vector-effect: non-scaling-stroke }
-.boxes polygon + polygon { stroke: #fff; stroke-width: 2 } .boxes .this polygon + polygon { stroke: #ff9a4d }
+.boxes polygon + polygon { stroke: #ff9a4d; stroke-width: 2 }
 .crop > input { position: absolute; top: .5rem; inset-inline-start: .5rem }
 .crop .soft { padding-inline: .2rem } .crop .row { padding-inline: .2rem }
 
