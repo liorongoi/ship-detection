@@ -1,7 +1,7 @@
 // Every ship as a small picture, to accept or decline with the keyboard (REV-2 to REV-6, UI-8).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cropAddress, type Ship } from './api';
-import { boxAround, cropSide } from './boxes';
+import { boxAround } from './boxes';
 import { Closer } from './closer';
 import { imageName } from './jobs';
 import { useApp, useKept, type Ships } from './state';
@@ -47,6 +47,8 @@ function fitting(width: number, height: number, least: number, words: number): {
   for (let more = columns + 1; more <= across(least * 0.85); more++) if (down(more) > rows) return { columns: more, rows: down(more) };
   return { columns, rows };
 }
+
+const CROP_M = 800; // the service cuts out this much around a ship
 
 export function Gallery({ dark }: { dark: boolean }) {
   const app = useApp();
@@ -182,7 +184,7 @@ export function Gallery({ dark }: { dark: boolean }) {
           return (
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
               <button aria-label={t`Choose this ship`} title={t`Look closer`} onClick={() => { app.setShip(p.id); setLooking(true); }}>
-                <Crop id={p.id} at={f.geometry.coordinates} metres={cropSide(p)} />
+                <Crop id={p.id} at={f.geometry.coordinates} />
                 {p.motion === 'moving' && <Sails heading={p.heading} />}
                 {app.boxes && <Box ship={f} />}
               </button>
@@ -225,22 +227,21 @@ function Sails({ heading }: { heading: number | null }) {
 /** The rotated box of the ship in its small picture. Its neighbours have their own pictures. */
 function Box({ ship }: { ship: Feature }) {
   const { corners, sure } = boxAround(ship.properties);
-  const side = cropSide(ship.properties);
   const points = corners.map(([east, north]) => `${east},${-north}`).join(' ');
   return (
-    <svg className="boxes" viewBox={`${-side / 2} ${-side / 2} ${side} ${side}`} aria-hidden="true">
+    <svg className="boxes" viewBox={`${-CROP_M / 2} ${-CROP_M / 2} ${CROP_M} ${CROP_M}`} aria-hidden="true">
       <polygon points={points} /><polygon points={points} strokeDasharray={sure ? undefined : '6 4'} />
     </svg>
   );
 }
 
-function Crop({ id, at, metres }: { id: string; at: number[]; metres: number }) {
+function Crop({ id, at }: { id: string; at: number[] }) {
   const [address, setAddress] = useState<string | null>();
   const where = at.join();
   useEffect(() => {
     const end = new AbortController();
     let made: string | null = null;
-    cropAddress(id, where.split(',').map(Number), metres, end.signal).then(
+    cropAddress(id, where.split(',').map(Number), end.signal).then(
       (found) => {
         made = found;
         if (end.signal.aborted) URL.revokeObjectURL(found);
@@ -252,7 +253,7 @@ function Crop({ id, at, metres }: { id: string; at: number[]; metres: number }) 
       end.abort();
       if (made) URL.revokeObjectURL(made);
     };
-  }, [id, where, metres]);
+  }, [id, where]);
   if (address === null) return <span className="soft">{t`Its picture is being made`}</span>;
   return address ? <img alt="" draggable={false} src={address} onError={() => setAddress(null)} /> : null;
 }

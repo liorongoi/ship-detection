@@ -3,9 +3,6 @@
 const ROOM = 10; // metres on each side, about one pixel, so that the line does not cover the ship
 const DEGREE = 111_320; // metres
 
-/** How many metres the small picture of a ship shows from side to side: the ship and little else. */
-export const cropSide = (ship: GeoJSON.GeoJsonProperties) => Math.round(Math.min(800, Math.max(300, 2.4 * (ship!.length ?? 200))) / 10) * 10;
-
 /** Moves, and it is known where to. */
 export const sails = (ship: GeoJSON.GeoJsonProperties) => ship!.motion === 'moving' && ship!.heading !== null;
 

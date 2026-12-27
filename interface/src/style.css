@@ -153,7 +153,7 @@ dt { color: var(--soft) } dd { margin: 0; font-weight: 600 }
 .crop > button .soft { color: #c4d2e0; font-weight: 400 }
 .crop img { width: 100%; height: 100%; display: block }
 .crop > button { position: relative }
-.sails { position: absolute; top: .3rem; inset-inline-end: .3rem; width: 1.15rem; fill: #ffe07a; stroke: #06161c; stroke-width: 1.5 }
+.sails { position: absolute; top: .3rem; inset-inline-end: .3rem; width: 1.7rem; fill: #ffe07a; stroke: #06161c; stroke-width: 1.5 }
 .boxes { position: absolute; inset: 0; width: 100%; height: 100% }
 .boxes polygon { fill: none; stroke: #06161c; stroke-width: 4; vector-effect: non-scaling-stroke }
 .boxes polygon + polygon { stroke: #ff9a4d; stroke-width: 2 }

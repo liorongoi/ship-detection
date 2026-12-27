@@ -185,8 +185,8 @@ export function follow(hear: (now: Now) => void, lost: (yes: boolean) => void): 
 }
 
 /** A picture of a ship, as an address for an <img>. Whoever asks must release it. */
-export async function cropAddress(id: string, at: number[], metres: number, signal: AbortSignal): Promise<string> {
-  const answer = await fetch(`/api/ships/${id}/crop?metres=${metres}&at=${at.join()}`, { headers: SIGNED, signal });
+export async function cropAddress(id: string, at: number[], signal: AbortSignal): Promise<string> {
+  const answer = await fetch(`/api/ships/${id}/crop?at=${at.join()}`, { headers: SIGNED, signal });
   if (!answer.ok || answer.status === 204) throw new Problem('no picture');
   return URL.createObjectURL(await answer.blob());
 }

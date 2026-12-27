@@ -425,9 +425,7 @@ test('ships are added one after the other, without a question, until Esc', async
 
 test('a ship is looked at closer, with its box from one press of Ctrl to the next', async ({ page }) => {
   await page.goto(service.address);
-  const cut = page.waitForRequest(/image5-1\/crop/);
   await page.click('text=Review 9 ships');
-  expect((await cut).url()).toContain('metres=440'); // little more than twice its length, and not all the water around it
   await page.keyboard.press('Control');
   await expect(page.locator('.crop .boxes').first()).toBeVisible();
   const [x, y] = (await page.locator('.crop .boxes polygon').first().getAttribute('points')).split(' ')[0].split(',').map(Number);
