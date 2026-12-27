@@ -1,8 +1,9 @@
 name: Update
 
 # Installs the newest installers of this branch over an older version, and looks at what an update
-# keeps. Runs only for commits that ask for it with [update] in their message.
+# keeps. Runs only for commits that ask for it with [update] in their message, or by hand.
 on:
+  workflow_dispatch:
   push:
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   update:
-    if: contains(github.event.head_commit.message, '[update]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[update]')
     runs-on: windows-latest
     strategy:
       fail-fast: false
