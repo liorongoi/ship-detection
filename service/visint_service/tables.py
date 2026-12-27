@@ -46,7 +46,7 @@ def _counted(choices: dict, answer: dict) -> ChatTable | None:
     groups = answer.get("groups", [])
     if len(groups) < 2:
         return None
-    both = by != "motion" and answer["moving"] > 0 and answer["standing"] > 0
+    both = by != "motion" and answer.get("moving") and answer.get("standing")
     columns: dict[str, list] = {
         GROUPED_BY[by]: [_words(g[by]) if by in IN_WORDS else g[by] for g in groups],
         "Targets": [g["targets"] for g in groups],
@@ -58,7 +58,7 @@ def _counted(choices: dict, answer: dict) -> ChatTable | None:
         columns["Targets per image"] = [g.get("targets_per_image") for g in groups]
     if answer["length_m"]:
         columns["Median length, m"] = [(g["length_m"] or {}).get("median") for g in groups]
-    if answer["speed_kn"]:
+    if answer.get("speed_kn"):
         columns["Median speed, kn"] = [(g["speed_kn"] or {}).get("median") for g in groups]
     if by != "review" and answer["not_reviewed_yet"]:
         columns["To review"] = [g["not_reviewed_yet"] for g in groups]
@@ -89,7 +89,8 @@ def _spread(answer: dict) -> ChatTable | None:
             "Known for targets": "known_for_targets",
         }.items()
     }
-    return _table(f"Lengths and speeds of {answer['targets']} targets", columns, [])
+    what = "Lengths and speeds" if len(known) > 1 or "speed_kn" in answer else "Lengths"
+    return _table(f"{what} of {answer['targets']} targets", columns, [])
 
 
 def _targets(choices: dict, answer: dict) -> ChatTable | None:
@@ -99,8 +100,11 @@ def _targets(choices: dict, answer: dict) -> ChatTable | None:
     columns: dict[str, list] = {
         "Target": [f"Target {n}" for n in range(1, len(targets) + 1)],
         "Length, m": [s["length_m"] for s in targets],
-        "Speed, kn": [s["speed_kn"] for s in targets],
-        "Motion": [_words(s["motion"]) for s in targets],
+    }
+    if "motion" in targets[0]:
+        columns["Speed, kn"] = [s["speed_kn"] for s in targets]
+        columns["Motion"] = [_words(s["motion"]) for s in targets]
+    columns |= {
         "Type": [_words(s["target_type"]) if s["target_type"] else None for s in targets],
         "Image": [s["image"] for s in targets],
     }

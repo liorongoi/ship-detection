@@ -127,7 +127,7 @@ times: use area_insights if there is one, and not the guide. \
 say in the answer which targets were counted, such as "Of the 12 targets of 3 May, 3 are longer \
 than 50 m". "The first image" is the earliest one, and "the last" is the newest. When an answer \
 is about single images, give the date of each.
-Name a target by its length, motion and place, not by its code."""
+Name a target by its length, its motion if that is known, and its place, not by its code."""
 
 CHECK = """\
 You check an answer before the operator of VISINT Baseline, an app that finds targets in satellite \

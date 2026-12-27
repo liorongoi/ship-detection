@@ -1,12 +1,14 @@
 """The chat assistant: what it can look up, and that it never shows a number it did not find."""
 
 import json
+import re
 import subprocess
 import sys
 import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import psutil
 import pytest
@@ -26,7 +28,9 @@ from visint_service.chat import (
 from visint_service.facts import COUNTED, Facts, NoSuchLookup, distance_km
 from visint_service.jobs import JobProblem
 from visint_service.store import Store
+from visint_service.tables import tables_of
 
+from .conftest import Uses
 from .test_insights import Sea, busy
 
 GUIDE = Path(__file__).parents[1] / "interface" / "public" / "guide" / "index.html"
@@ -583,3 +587,23 @@ def test_a_table_is_of_the_lookup_that_the_answer_rests_on(facts, tmp_path):
         facts, tmp_path, look("count_targets", group_by="day"), *["There are 99."] * 3
     )
     assert ask(refused).tables == []
+
+
+def test_nothing_is_said_of_motion_that_the_algorithm_does_not_look_for(facts):
+    facts._insights = SimpleNamespace(plugins=Uses("bright-tool"))
+    for name, choices in (
+        ("overview", {}),
+        ("count_targets", {}),
+        ("count_targets", {"group_by": "satellite"}),
+        ("list_targets", {}),
+        ("target_details", {"target": "00000000"}),
+    ):
+        found, shown = facts.look_up(name, choices)
+        assert not re.search("moving|standing|speed|motion|heading", str(found))
+        assert not re.search(
+            "Moving|Standing|speed|Motion",
+            str(tables_of([{"lookup": name, "choices": shown, "result": found}])),
+        )
+    for choices in ({"motion": "standing"}, {"group_by": "motion"}, {"min_speed_kn": 3}):
+        with pytest.raises(NoSuchLookup, match="does not tell which targets move"):
+            facts.look_up("count_targets", choices)

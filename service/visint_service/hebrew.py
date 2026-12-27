@@ -420,6 +420,7 @@ SENTENCES = {
     "Under clouds, %": "מתחת לעננים, %",
     "Images by satellite": "הדמאות לפי לוויין",
     "Lengths and speeds of {0}": "אורכים ומהירויות של {0}",
+    "Lengths of {0}": "אורכים של {0}",
     "Targets by {0}": "מטרות לפי {0}",
     "Moving targets by {0}": "מטרות בתנועה לפי {0}",
     "Standing targets by {0}": "מטרות עומדות לפי {0}",

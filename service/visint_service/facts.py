@@ -35,6 +35,11 @@ MOTION_BY = {
     "ais": "from AIS",
     "operator": "set by the operator",
 }
+# Only an algorithm that looks for motion can tell this. Without one, all are stored as standing.
+OF_MOTION = {
+    "moving", "standing", "motion", "motion_known_by", "speed_kn", "heading_deg",
+    "places_where_targets_stand", "lanes",
+}  # fmt: skip
 # Groups of whole images, so that the targets in an image can be told.
 PER_IMAGE = ("satellite", "radar_or_optical", "day", "month", "hour_utc")
 # As in the list of images: neither declined nor taken out by a filter.
@@ -265,7 +270,17 @@ class Facts:
             )
             raise NoSuchLookup(f"Wrong choices. {faults}") from error
         shown = wanted.model_dump(mode="json", exclude_defaults=True)
-        return find(wanted), shown
+        now = self._algorithm()
+        if now is None or "motion" in now.features:
+            return find(wanted), shown
+        if shown.keys() & {"motion", "min_speed_kn", "max_speed_kn"} or {"motion", "speed"} & {
+            shown.get("group_by"), shown.get("sort_by")
+        }:  # fmt: skip
+            raise NoSuchLookup(
+                "The algorithm of this library does not tell which targets move, or how fast. "
+                "Say that the records do not hold it."
+            )
+        return _without_motion(find(wanted)), shown
 
     def whole(self, codes: list[str]) -> list[tuple[str, str]]:
         """The targets and their images behind the short codes that the model sees."""
@@ -687,6 +702,12 @@ def _notes(rows: list[dict], asked: TargetFilter) -> list[str]:
     if waiting and not asked.removed_by_filter and asked.review is None:
         notes.append(f"{waiting} of these are not reviewed yet, so some may be no targets.")
     return notes
+
+
+def _without_motion(found: Any) -> Any:
+    if isinstance(found, dict):
+        return {k: _without_motion(v) for k, v in found.items() if k not in OF_MOTION}
+    return [_without_motion(one) for one in found] if isinstance(found, list) else found
 
 
 def _line(row: dict) -> dict:
