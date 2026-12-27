@@ -915,7 +915,7 @@ test('a run goes to a new job, to a known one or to none', async ({ page }) => {
   const tick = (id) => page.locator('.side .item', { has: page.locator(`[title="${service.data.images[id].name}"]`) }).locator('input').check();
   const where = page.getByLabel('Job for the ticked images');
   const run = page.locator('.side .begin .main');
-  const asked = async (count) => { await expect.poll(() => service.asked.length).toBe(count); return JSON.parse(service.asked.at(-1).replace(/^[A-Z]+ \S+ /, '')); };
+  const asked = async (count) => { await expect.poll(() => service.asked.length).toBe(count); await expect(where).toHaveCount(0); /* the answer came, and took the ticks away */ return JSON.parse(service.asked.at(-1).replace(/^[A-Z]+ \S+ /, '')); };
   await expect(where).toHaveCount(0);
 
   await tick(7);
