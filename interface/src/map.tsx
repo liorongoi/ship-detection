@@ -316,7 +316,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
       <GroupOf image={image} />
-      {!active && <span className="soft">{WORKFLOW[image.satellite]}</span>}
+      {!active && <span className="soft wide">{WORKFLOW[image.satellite]}</span>}
       {image.satellite === 'S1' && (
         <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so platforms may be reported as ships`}</span>
       )}

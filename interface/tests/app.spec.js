@@ -799,7 +799,7 @@ test('the map shows the ships and wakes of all images, or only of the chosen one
   // Another image has an accepted ship with a wake in the middle of this one.
   const green = [143, 240, 207];
   const its = service.data.ships.find((s) => s.properties.image === 'image13');
-  its.geometry.coordinates = [58.3, 25.5];
+  its.geometry.coordinates = [58.265, 25.5]; // left of the card
   its.properties.review = 'accepted';
   service.data.wakes = [{ type: 'Feature', properties: { image: 'image13' }, geometry: { type: 'LineString', coordinates: [[58.05, 25.55], [58.25, 25.55]] } }];
   await page.goto(service.address);
