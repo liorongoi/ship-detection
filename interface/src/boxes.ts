@@ -3,6 +3,9 @@
 const ROOM = 10; // metres on each side, about one pixel, so that the line does not cover the ship
 const DEGREE = 111_320; // metres
 
+/** How many metres the small picture of a ship shows from side to side: the ship and little else. */
+export const cropSide = (ship: GeoJSON.GeoJsonProperties) => Math.round(Math.min(800, Math.max(300, 2.4 * (ship!.length ?? 200))) / 10) * 10;
+
 /** Moves, and it is known where to. */
 export const sails = (ship: GeoJSON.GeoJsonProperties) => ship!.motion === 'moving' && ship!.heading !== null;
 
@@ -24,11 +27,6 @@ export function boxOnMap(ship: GeoJSON.Feature<GeoJSON.Point>): { ring: [number,
   const { corners, sure } = boxAround(ship.properties);
   const ring = corners.map(([east, north]): [number, number] => [lon + east / (DEGREE * Math.cos((lat * Math.PI) / 180)), lat + north / DEGREE]);
   return { ring: [...ring, ring[0]!], sure };
-}
-
-/** How far `other` lies from `ship`, in metres to the east and north. */
-export function apart(ship: number[], other: number[]): [number, number] {
-  return [(other[0]! - ship[0]!) * DEGREE * Math.cos((ship[1]! * Math.PI) / 180), (other[1]! - ship[1]!) * DEGREE];
 }
 
 /** Ships that the operator did not decline and no filter removed. */

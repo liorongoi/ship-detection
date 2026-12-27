@@ -423,18 +423,29 @@ test('ships are added one after the other, without a question, until Esc', async
   await expect(move).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a ship is looked at closer, with its box while Ctrl is held', async ({ page }) => {
+test('a ship is looked at closer, with its box from one press of Ctrl to the next', async ({ page }) => {
   await page.goto(service.address);
+  const cut = page.waitForRequest(/image5-1\/crop/);
   await page.click('text=Review 9 ships');
-  await page.keyboard.press(' ');
-  await page.keyboard.down('Control');
+  expect((await cut).url()).toContain('metres=440'); // little more than twice its length, and not all the water around it
+  await page.keyboard.press('Control');
   await expect(page.locator('.crop .boxes').first()).toBeVisible();
-  const [x, y] = (await page.locator('.crop .boxes .this polygon').first().getAttribute('points')).split(' ')[0].split(',').map(Number);
+  const [x, y] = (await page.locator('.crop .boxes polygon').first().getAttribute('points')).split(' ')[0].split(',').map(Number);
   // Heading 40 degrees, 183 m by 30 m and 10 m of room: the port bow lies to the north-east.
   expect(x).toBeCloseTo(101.5 * Math.sin(0.698) - 25 * Math.cos(0.698), 0);
   expect(y).toBeCloseTo(-101.5 * Math.cos(0.698) - 25 * Math.sin(0.698), 0);
-  await page.keyboard.up('Control');
+  const all = await page.locator('.crop').count();
+  await expect(page.locator('.crop .boxes')).toHaveCount(all);
+  await expect(page.locator('.crop .boxes polygon')).toHaveCount(2 * all); // its edge and its line: none for a neighbour
+  await page.keyboard.press('Control+a'); // is another key
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.crop .boxes')).toHaveCount(all);
+  await go(page, 'Map');
+  await go(page, 'Review');
+  await expect(page.locator('.crop .boxes')).toHaveCount(all);
+  await page.keyboard.press('Control');
   await expect(page.locator('.boxes')).toHaveCount(0);
+  await page.keyboard.press(' ');
 
   await page.locator('.crop > button').nth(1).click();
   const look = page.locator('.closer');
@@ -443,12 +454,67 @@ test('a ship is looked at closer, with its box while Ctrl is held', async ({ pag
   await look.locator('canvas').hover();
   await page.mouse.wheel(0, 900);
   await expect(look.locator('.foot')).not.toHaveText(scale);
+  const marks = look.locator('button:text-is("Marks")');
+  await page.keyboard.press('h');
+  await expect(marks).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control'); // shows the box, so it shows the marks too
+  await expect(marks).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('d'); // for the ship in sight, not for the ticked one
   await expect.poll(() => service.asked).toEqual(['PATCH ships {"ids":["image5-1"],"review":"declined"}']);
   await expect(look).toBeVisible(); // and on to the next ship
   await page.keyboard.press('Escape');
   await expect(look).toHaveCount(0);
   await expect(page.locator('.crop').first()).toBeVisible();
+});
+
+test('a result on the map is compared with what lies under it', async ({ page }) => {
+  await page.goto(service.address);
+  await page.click('text=Review 9 ships');
+  await page.keyboard.press('m');
+  const looks = page.locator('.looks');
+  const button = (name) => looks.locator(`button:text-is("${name}")`);
+  const through = page.getByLabel('Transparency of the image');
+  await expect(button('Ship')).toBeVisible();
+  await expect(through).toHaveValue('0');
+
+  // No orthophoto shows this ship, and the app may not go online.
+  await button('Orthophoto').click();
+  await expect(page.locator('#toast')).toContainText('No orthophoto shows this place');
+  await expect(button('Map')).toHaveAttribute('aria-pressed', 'true');
+  const [x, y] = service.data.ships[0].geometry.coordinates;
+  service.data.orthophotos[0].bounds = [x - 1, y - 1, x + 1, y + 1];
+  service.change();
+  await expect(button('Orthophoto')).toHaveAttribute('aria-pressed', 'true');
+  await button('Map').click();
+  await expect(button('Orthophoto')).toHaveAttribute('aria-pressed', 'false');
+  await expect(through).toHaveValue('50'); // or the change would be hidden by the image
+  await button('Orthophoto').click();
+  await expect(button('Orthophoto')).toHaveAttribute('aria-pressed', 'true');
+  await through.fill('80');
+
+  // The keys work although the slider was used last.
+  const scale = () => page.locator('.foot .scale').evaluate((e) => `${e.parentElement.textContent} ${Math.round(e.getBoundingClientRect().width)}`);
+  const settled = async () => { let last; await expect.poll(async () => { const now = await scale(); const same = now === last; last = now; return same; }, { intervals: [300] }).toBe(true); return last; };
+  const start = await settled();
+  await page.keyboard.press(']');
+  await expect.poll(scale).not.toBe(start);
+  await settled();
+  await page.keyboard.press('[');
+  await expect.poll(scale).toBe(start);
+  await button('Entire image').click();
+  await expect.poll(scale).toContain('km');
+  await button('Ship').click();
+  await expect.poll(scale).toBe(start);
+
+  await page.keyboard.press('h');
+  await expect(button('Marks')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.card dl')).toBeVisible(); // the ship stays chosen
+  await page.locator('.side .item .name').nth(3).click();
+  await page.locator('.side .item .name').nth(5).click();
+  await expect(through).toHaveValue('80');
+  await page.keyboard.press('h');
+  await expect(button('Marks')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(misfits)).toEqual([]);
 });
 
 test('Ctrl+A ticks every ship in the list, on all pages', async ({ page }) => {

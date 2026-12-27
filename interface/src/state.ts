@@ -39,6 +39,11 @@ export interface App {
   undo: () => void;
   canUndo: boolean;
   setShip: (id: string | null) => void;
+  /** Whether the boxes of the ships are shown. Ctrl switches them, on every screen. */
+  boxes: boolean;
+  /** Whether the marks are shown. They may cover a small ship. */
+  marks: boolean;
+  setMarks: (on: boolean) => void;
   tick: (ids: string[], on: boolean) => void;
   setArea: (area: Polygon | null) => void;
   setCopy: (copy: boolean) => void;

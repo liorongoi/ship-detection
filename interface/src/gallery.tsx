@@ -1,9 +1,8 @@
 // Every ship as a small picture, to accept or decline with the keyboard (REV-2 to REV-6, UI-8).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cropAddress, type Ship } from './api';
-import { apart, boxAround, isKept } from './boxes';
+import { boxAround, cropSide } from './boxes';
 import { Closer } from './closer';
-import { useCtrl } from './dialog';
 import { imageName } from './jobs';
 import { useApp, useKept, type Ships } from './state';
 import { AIS, FLAG, metres, percent, REVIEW, SATELLITE } from './text';
@@ -49,12 +48,9 @@ function fitting(width: number, height: number, least: number, words: number): {
   return { columns, rows };
 }
 
-const CROP_M = 800; // the service cuts out this much around a ship
-
 export function Gallery({ dark }: { dark: boolean }) {
   const app = useApp();
   const [looking, setLooking] = useState(left?.looking ?? false);
-  const boxes = useCtrl();
   const [view, setView] = useState(last);
   const [ticked, setTicked] = useState(left?.ticked ?? new Set<string>());
   const change = (part: Partial<typeof last>) => { last = { ...view, ...part }; setView(last); setTicked(new Set()); };
@@ -186,9 +182,9 @@ export function Gallery({ dark }: { dark: boolean }) {
           return (
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
               <button aria-label={t`Choose this ship`} title={t`Look closer`} onClick={() => { app.setShip(p.id); setLooking(true); }}>
-                <Crop id={p.id} at={f.geometry.coordinates} />
+                <Crop id={p.id} at={f.geometry.coordinates} metres={cropSide(p)} />
                 {p.motion === 'moving' && <Sails heading={p.heading} />}
-                {boxes && <Boxes ship={f} all={app.ships.features} />}
+                {app.boxes && <Box ship={f} />}
               </button>
               <input type="checkbox" aria-label={t`Tick this ship`} checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
               <div className="row" title={`${name ?? ''}, ${now}`}><b>{p.score === null ? t`drawn` : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? metres(p.length) : ''}</span>{pictures === 'large' && <span className="push cut">{now}</span>}</div>
@@ -226,30 +222,25 @@ function Sails({ heading }: { heading: number | null }) {
   );
 }
 
-/** The rotated boxes of the ships in one small picture. */
-function Boxes({ ship, all }: { ship: Feature; all: Feature[] }) {
-  const p = ship.properties!;
-  const near = all.filter((f) => f.properties!.image === p.image && (f === ship || isKept(f)))
-    .map((f) => ({ f, away: apart(ship.geometry.coordinates, f.geometry.coordinates) }))
-    .filter(({ away }) => Math.max(...away.map(Math.abs)) < CROP_M);
+/** The rotated box of the ship in its small picture. Its neighbours have their own pictures. */
+function Box({ ship }: { ship: Feature }) {
+  const { corners, sure } = boxAround(ship.properties);
+  const side = cropSide(ship.properties);
+  const points = corners.map(([east, north]) => `${east},${-north}`).join(' ');
   return (
-    <svg className="boxes" viewBox={`${-CROP_M / 2} ${-CROP_M / 2} ${CROP_M} ${CROP_M}`} aria-hidden="true">
-      {near.map(({ f, away }) => {
-        const { corners, sure } = boxAround(f.properties);
-        const points = corners.map(([east, north]) => `${away[0] + east},${-away[1] - north}`).join(' ');
-        return <g key={f.properties!.id} className={f === ship ? 'this' : undefined}><polygon points={points} /><polygon points={points} strokeDasharray={sure ? undefined : '6 4'} /></g>;
-      })}
+    <svg className="boxes" viewBox={`${-side / 2} ${-side / 2} ${side} ${side}`} aria-hidden="true">
+      <polygon points={points} /><polygon points={points} strokeDasharray={sure ? undefined : '6 4'} />
     </svg>
   );
 }
 
-function Crop({ id, at }: { id: string; at: number[] }) {
+function Crop({ id, at, metres }: { id: string; at: number[]; metres: number }) {
   const [address, setAddress] = useState<string | null>();
   const where = at.join();
   useEffect(() => {
     const end = new AbortController();
     let made: string | null = null;
-    cropAddress(id, where.split(',').map(Number), end.signal).then(
+    cropAddress(id, where.split(',').map(Number), metres, end.signal).then(
       (found) => {
         made = found;
         if (end.signal.aborted) URL.revokeObjectURL(found);
@@ -261,12 +252,12 @@ function Crop({ id, at }: { id: string; at: number[] }) {
       end.abort();
       if (made) URL.revokeObjectURL(made);
     };
-  }, [id, where]);
+  }, [id, where, metres]);
   if (address === null) return <span className="soft">{t`Its picture is being made`}</span>;
   return address ? <img alt="" draggable={false} src={address} onError={() => setAddress(null)} /> : null;
 }
 
-/** Single keys, or `ctrl+` and a letter, except while the operator types or answers a question. */
+/** Single keys, or `ctrl+` and a letter, or the place of a key such as BracketLeft, except while the operator types or answers a question. */
 export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
   const now = useRef(keys);
   now.current = keys;
@@ -275,11 +266,13 @@ export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
       const at = event.target as HTMLElement;
       const ctrl = event.ctrlKey && !event.shiftKey;
       // A list that was just used keeps the focus. It needs single keys, but none with Ctrl, and the pages are turned more often than its choices.
-      const typing = at.matches(`${ctrl || event.key.startsWith(t`Page`) ? '' : 'select, '}textarea, input:not([type=checkbox])`) || document.querySelector('dialog[open]:not(.look)');
+      const typing = at.matches(`${ctrl || /^(Page|Bracket)/.test(event.code) ? '' : 'select, '}textarea, input:not([type=checkbox], [type=range])`) || (at.matches('[type=range]') && /^(Arrow|Page|Home|End)/.test(event.key)) || document.querySelector('dialog[open]:not(.look)');
       if (typing || (event.ctrlKey && !ctrl) || event.altKey || event.metaKey) return;
       if (event.key === 'Enter' && at.matches('button:not([aria-current=page])')) return; // it presses the button
       // Space on a button that was just used would press it again.
-      const step = now.current[(ctrl ? 'ctrl+' : '') + (event.key.length === 1 ? event.key.toLowerCase() : event.key)];
+      // On a Hebrew keyboard the letters are the ones printed beside the Hebrew ones.
+      const key = /^[א-ת]$/.test(event.key) && event.code.startsWith('Key') ? event.code.slice(3) : event.key;
+      const step = now.current[(ctrl ? 'ctrl+' : '') + (key.length === 1 ? key.toLowerCase() : key)] ?? (ctrl ? undefined : now.current[event.code]);
       if (!step) return;
       event.preventDefault();
       step(event);
