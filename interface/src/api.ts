@@ -4,7 +4,10 @@ import type { components } from './schema';
 
 type Schemas = components['schemas'];
 export type Image = Schemas['Image'];
+/** One run on one image. What the screens call a job is a `Group`. */
 export type Job = Schemas['Job'];
+export type Group = Schemas['Group'];
+export type GroupChoice = Schemas['GroupChoice'];
 export type Now = Schemas['Now'];
 export type Orthophoto = Schemas['Orthophoto'];
 export type Ship = Schemas['Ship'];
@@ -76,11 +79,15 @@ export const api = {
   beginDrop: () => call<string>('POST', 'drops'),
   dropFile: (batch: string, path: string, file: File) => call<void>('PUT', `drops/${batch}/${name(path)}`, file),
   endDrop: (batch: string) => call<ImportResult[]>('POST', `drops/${batch}`),
-  startJobs: (image_ids: string[], area: Polygon | null, earlier: Record<string, string>) =>
-    call<Job[]>('POST', 'jobs', { image_ids, area, earlier_image_ids: Object.fromEntries(Object.entries(earlier).filter(([id]) => image_ids.includes(id))) }),
+  startJobs: (image_ids: string[], area: Polygon | null, earlier: Record<string, string>, group: GroupChoice | null = null) =>
+    call<Job[]>('POST', 'jobs', { image_ids, area, earlier_image_ids: Object.fromEntries(Object.entries(earlier).filter(([id]) => image_ids.includes(id))), group }),
   changeJob: (id: string, action: JobAction) => call<void>('POST', `jobs/${id}/${action}`),
   moveJob: (id: string, place: number) => call<void>('PUT', `jobs/${id}/place`, { place }),
   deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
+  groups: () => call<Group[]>('GET', 'groups'),
+  moveImages: (image_ids: string[], group: GroupChoice) => call<void>('PUT', 'images/group', { image_ids, group }),
+  renameGroup: (id: string, name: string) => call<void>('PUT', `groups/${id}`, { name }),
+  deleteGroup: (id: string, along: 'nothing' | 'runs' | 'images') => call<void>('DELETE', `groups/${id}?along=${along}`),
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
   exportTraining: (folder: string) => call<Schemas['TrainingExport']>('POST', 'training', { folder }),

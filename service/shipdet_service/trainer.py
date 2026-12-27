@@ -139,8 +139,8 @@ class Trainer:
                         "version": _name(about, version["number"]),
                     }
         raise JobProblem(
-            "The trained version of the detector for this job is not there any more. "
-            "Stop the job and start it again."
+            "The trained version of the detector for this run is not there any more. "
+            "Stop the run and start it again."
         )
 
     def use(self, satellite: Satellite, number: str | None) -> None:

@@ -94,6 +94,14 @@ nav .version { margin-top: auto; color: var(--on-nav); font-size: .85rem; text-a
 .list { display: grid; align-content: start; overflow: hidden; gap: .3rem }
 .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .15rem .7rem; padding: .3rem .5rem; border-radius: .45rem; background: var(--field); overflow: hidden }
 .item[aria-selected=true] { background: var(--chosen); outline: 2px solid var(--main); outline-offset: -2px }
+/* The head of a job, and the images under it */
+.item.group { background: none; border: 1px solid var(--line); padding-block: 0 }
+.item.group .cut:first-child { font-weight: 700 }
+.item.group i { display: inline-block; margin-inline-end: .45rem; border: .32rem solid transparent; border-block: .45rem solid; border-block-end: 0 }
+.item.group [aria-expanded=false] i { border: .32rem solid transparent; border-inline: .45rem solid; border-inline-end: 0 }
+.item.inside { margin-inline-start: .8rem }
+.icon { padding: .3rem; min-height: 0 } .icon svg { display: block; width: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8 }
+.into, .into label { width: 100% } .into label, .into select { flex: 1 }
 .item .name { text-align: start; background: none; padding: 0; min-height: 0; border: 0; display: block; width: 100% }
 .item .name span { display: block; font-weight: 400 }
 .pages { display: flex; align-items: center; gap: .5rem; min-height: 2.3rem }
@@ -222,7 +230,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
 /* Insights */
 .insights { grid-template-columns: 29rem minmax(0, 1fr) }
 .insights .side { grid-template-rows: minmax(0, 1fr) } .insights .side:has(.chat) { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) } .insights .side:has(.chat):not(:has(.talk)) { grid-template-rows: minmax(0, 1fr) auto }
-.known { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; overflow: hidden } .known:has(.written) { grid-template-rows: auto auto minmax(0, 1fr) } .written .cut { flex: 1 } .known > .row > select { flex: 0 1 auto; width: 9rem }
+.known { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; overflow: hidden } .known:has(.written), .known:has(.which) { grid-template-rows: auto auto minmax(0, 1fr) } .known:has(.which):has(.written) { grid-template-rows: auto auto auto minmax(0, 1fr) } .written .cut { flex: 1 } .which { width: 100% }
 .insights .begin { align-content: start; gap: .7rem }
 .told { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .5rem; overflow: hidden } .told:not(:has(.topics)) { grid-template-rows: minmax(0, 1fr) auto }
 .topics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem } .topics button { padding: .2rem 0; min-height: 2rem; font-size: .88rem }

@@ -1,6 +1,6 @@
 // What the reviewed ships of many images tell about an area, and the questions about them.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type AreaImages, type Insights } from './api';
+import { api, type AreaImages, type Group, type Insights } from './api';
 import { Chat, type ShownShip, type Talking } from './chat';
 import { Board } from './board';
 import { useKeys } from './gallery';
@@ -59,7 +59,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
     return () => { here = false; };
   }, [app.images, app.ships]);
 
-  const group = areas?.find((a) => a.image_ids[0] === view.first) ?? areas?.[0];
+  const group = areas?.find((a) => keyOf(a) === view.first) ?? areas?.[0];
   const chosen = useMemo(() => group?.image_ids.filter((id) => !view.off.has(id)) ?? [], [group, view.off]);
   const waiting = chosen.filter((id) => group!.to_review[id]);
   const ready = chosen.length - waiting.length;
@@ -102,14 +102,14 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
         <section className="known" aria-label={t`Insights`}>
         <div className="row">
           <h2>{t`Insights`}</h2>
-          {areas && areas.length > 1 && (
-            <select aria-label={t`Area`} value={group?.image_ids[0]} onChange={(e) => change({ first: e.target.value, skip: false, off: new Set() })}>
-              {areas.map((a, i) => <option key={a.image_ids[0]} value={a.image_ids[0]}>{t`Area ${i + 1}, ${many(a.image_ids.length, 'image')}`}</option>)}
-            </select>
-          )}
           {group && <button className="push" aria-pressed={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? t`Done` : t`Images: ${chosen.length}`}</button>}
           {found && !choosing && !report?.folder && <button className="main" disabled={report?.busy} onClick={write}>{report?.busy ? t`Writing…` : t`Write the report`}</button>}
         </div>
+        {areas && group && (areas.length > 1 || group.within === 'group') && (
+          <select className="which" aria-label={t`Area`} value={keyOf(group)} onChange={(e) => change({ first: e.target.value, skip: false, off: new Set() })}>
+            {areas.map((a) => <option key={keyOf(a)} value={keyOf(a)}>{nameOf(a, areas, app.groups)}</option>)}
+          </select>
+        )}
         {found && !choosing && report?.folder && (
           <div className="row written">
             <span className="cut" title={report.folder}>{t`The report is written`}</span>
@@ -150,6 +150,18 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
       <Stage dark={dark} found={found} topic={view.topic} ship={ship} leave={() => setShip(null)} talking={talking} />
     </div>
   );
+}
+
+/** An image can be in the area of its job and in that of all images. */
+const keyOf = (area: AreaImages) => `${area.group_id ?? area.within} ${area.image_ids[0]}`;
+
+function nameOf(area: AreaImages, areas: AreaImages[], groups: Group[]): string {
+  const count = many(area.image_ids.length, 'image');
+  const same = areas.filter((a) => a.within === area.within && a.group_id === area.group_id);
+  const place = same.indexOf(area) + 1;
+  if (same.length === areas.length && area.within !== 'group') return t`Area ${place}, ${count}`; // there are no jobs
+  const job = area.within === 'all' ? t`All jobs` : area.within === 'none' ? t`Not in a job` : groups.find((g) => g.id === area.group_id)?.name ?? '';
+  return same.length > 1 ? t`${job}, area ${place}, ${count}` : t`${job}, ${count}`;
 }
 
 const waitingFor = (ships: string, images: number) =>

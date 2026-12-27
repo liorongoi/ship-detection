@@ -136,6 +136,7 @@ class Library:
         saved = self.output / (file_name(row["name"]) + ".shp")
         return Image(
             id=row["id"],
+            group_id=row["group_id"],
             name=row["name"],
             satellite=row["satellite"],
             product_type=row["product_type"],
@@ -284,12 +285,13 @@ class Library:
                 "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
                 (image_id, *UNFINISHED),
             ).fetchone():
-                raise JobProblem("This image is being processed. Stop the job first.")
+                raise JobProblem("This image is being processed. Stop the run first.")
             try:
                 remove(self.output, row["name"])
             except OSError as error:
                 raise JobProblem(
-                    "Its shapefile is open in another program. Close it there, then try again."
+                    f"The shapefile of {row['name']} is open in another program. "
+                    "Close it there, then try again."
                 ) from error
             db.execute("DELETE FROM image WHERE id = ?", (image_id,))
         shutil.rmtree(own(self.cache, image_id), ignore_errors=True)

@@ -244,6 +244,25 @@ def test_images_of_other_places_are_another_group(sea):
         sea.maker.make([near[0], far])
 
 
+def test_each_job_has_its_own_areas(sea):
+    near = [sea.image("S2", 1), sea.image("S1", 2), sea.image("S2", 3)]
+    assert [a.within for a in sea.maker.areas_by_group()] == ["all"]
+    with sea.store.transaction() as db:
+        db.execute("INSERT INTO image_group VALUES ('old', 'Old', '1'), ('new', 'New', '2')")
+        db.execute("UPDATE image SET group_id = 'old' WHERE id = ?", (near[0],))
+        db.execute("UPDATE image SET group_id = 'new' WHERE id = ?", (near[1],))
+    found = [(a.within, a.group_id, a.image_ids) for a in sea.maker.areas_by_group()]
+    assert found == [
+        ("group", "new", [near[1]]),
+        ("group", "old", [near[0]]),
+        ("none", None, [near[2]]),
+        ("all", None, near),
+    ]
+    with sea.store.transaction() as db:
+        db.execute("UPDATE image SET group_id = 'new'")
+    assert [(a.within, a.group_id) for a in sea.maker.areas_by_group()] == [("group", "new")]
+
+
 def test_radar_ships_go_back_to_their_place(sea):
     """Undoes the shift of a moving ship and the measured shift of the whole image."""
     radar, optical = sea.image("S1", 1), sea.image("S2", 2)

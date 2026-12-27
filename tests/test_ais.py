@@ -378,7 +378,8 @@ def test_an_earlier_library_gets_the_tables_for_ais(tmp_path):
                    source_path TEXT NOT NULL, column_mapping TEXT NOT NULL, first_utc TEXT,
                    last_utc TEXT) STRICT;
                CREATE TABLE ais_match (detection_id TEXT PRIMARY KEY) STRICT;
-               PRAGMA user_version = 3;"""
+               DROP INDEX image_in_group; ALTER TABLE image DROP COLUMN group_id;
+               DROP TABLE image_group; PRAGMA user_version = 3;"""
         )
     Store(path)
     assert shape() == wanted

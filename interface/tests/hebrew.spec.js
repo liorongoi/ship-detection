@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { HEBREW, NOUNS } from '../src/he';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { records, serve } from './service.js';
+import { grouped, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Ships', 'Unusual', 'Accuracy', 'Checks'];
@@ -197,3 +197,32 @@ test('in Hebrew the left arrow goes on to the next ship', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await expect.poll(now).toBe(start + 1);
 });
+
+for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
+  test(`the jobs fit in Hebrew ${width} x ${height}`, async ({ page }) => {
+    test.setTimeout(240_000); // as above
+    grouped(service.data);
+    service.data.groups = [{ id: 'g1', name: 'המעגן של פוג׳יירה והנתיבים אל מצר הורמוז' }, { id: 'g2', name: 'שבוע 51' }];
+    await page.setViewportSize({ width, height });
+    await page.goto(service.address);
+    const fits = async (name) => {
+      await expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
+      expect(await page.evaluate(english), name).toEqual([]);
+    };
+    await expect(page.locator('.item.group').first()).toBeVisible();
+    await fits('home');
+    await page.click(`nav button:has-text("${he('Map')}")`);
+    await page.locator('.item.group input:enabled').first().check();
+    await page.selectOption(`[aria-label="${he('Job for the ticked images')}"]`, 'new');
+    await fits('a new job for ticked images');
+    await page.locator('.side .item.inside .name').first().click();
+    await expect(page.locator('.card h3')).toBeVisible();
+    await fits('an image in a job');
+    await page.locator('.item.group .bad').first().click();
+    await fits('deleting a job');
+    await page.keyboard.press('Escape');
+    await page.click(`nav button:has-text("${he('Insights')}")`);
+    await expect(page.getByLabel(he('Area'), { exact: true })).toBeVisible();
+    await fits('insights of a job');
+  });
+}

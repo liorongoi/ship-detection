@@ -1,8 +1,9 @@
 name: Update
 
 # Installs the newest installers of this branch over an older version, and looks at what an update
-# keeps. Runs only for commits that ask for it with [update] in their message.
+# keeps. Runs only for commits that ask for it with [update] in their message, or by hand.
 on:
+  workflow_dispatch:
   push:
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   update:
-    if: contains(github.event.head_commit.message, '[update]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[update]')
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -21,7 +22,7 @@ jobs:
           - { kind: nvidia, tasks: "airgapped,chat" }
     timeout-minutes: 60
     env:
-      OLD_RUN: 51921794968 # 0.9.0, which was still named Ship Finder
+      OLD_RUN: 51977171856 # 0.11.0
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.ref_name }}
     steps:
@@ -40,7 +41,7 @@ jobs:
           $new = gh run list --workflow installer.yml --branch $env:BRANCH --status success --limit 1 --json databaseId --jq ".[0].databaseId"
           if (-not $new) { throw "No finished installers on this branch" }
           Write-Output "From run $new"
-          gh run download $env:OLD_RUN --name ship-finder-installer-${{ matrix.kind }} --dir old
+          gh run download $env:OLD_RUN --name navalytics-installer-${{ matrix.kind }} --dir old
           if ($LASTEXITCODE) { exit 1 }
           gh run download $new --name navalytics-installer-${{ matrix.kind }} --dir new
           if ($LASTEXITCODE) { exit 1 }

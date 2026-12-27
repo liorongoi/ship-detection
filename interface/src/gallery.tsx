@@ -61,7 +61,7 @@ export function Gallery({ dark }: { dark: boolean }) {
     .filter((f) => {
       const p = f.properties!;
       return (view.show === 'all' || state(f) === view.show)
-        && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where)
+        && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where || images.get(p.image)?.group_id === view.where)
         && (!view.flag || p.flags.split(';').includes(view.flag) || p.motion === view.flag || `ais ${p.ais}` === view.flag);
     })
     .sort(ORDER[view.sort]), [app.ships, view, images]);
@@ -156,6 +156,7 @@ export function Gallery({ dark }: { dark: boolean }) {
         </select>
         <select className="short" aria-label={t`Images`} value={view.where} onChange={(e) => change({ where: e.target.value })}>
           <option value="">{t`All images`}</option>
+          {app.groups.map((g) => <option key={g.id} value={g.id}>{t`Job: ${g.name}`}</option>)}
           {[...new Set(app.images.map((i) => i.satellite))].map((s) => <option key={s} value={s}>{t`Only ${SATELLITE[s]!}`}</option>)}
           {app.images.filter((i) => i.ships || i.removed).map((i) => <option key={i.id} value={i.id}>{imageName(i)}</option>)}
         </select>

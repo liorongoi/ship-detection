@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
-VERSION = 5
+VERSION = 6
 UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f]|[. ]$')
 # Names of devices in Windows, also with an ending.
 RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)", re.I)
@@ -66,6 +66,15 @@ STEPS = {
         CREATE INDEX IF NOT EXISTS detection_job ON detection (job_id, filter_reason);
         CREATE INDEX IF NOT EXISTS wake_image ON wake (image_id);
         CREATE INDEX IF NOT EXISTS wake_ship ON wake (detection_id);
+    """,
+    5: """
+        CREATE TABLE image_group (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
+            created_utc TEXT NOT NULL
+        ) STRICT;
+        ALTER TABLE image ADD COLUMN group_id TEXT REFERENCES image_group (id) ON DELETE SET NULL;
+        CREATE INDEX image_in_group ON image (group_id);
     """,
 }
 

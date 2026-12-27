@@ -5,7 +5,7 @@ import './style.css';
 import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
 import { useTalking } from './chat';
-import { Dialog, useCtrl } from './dialog';
+import { Ask, Dialog, useCtrl } from './dialog';
 import { Gallery } from './gallery';
 import { Home } from './home';
 import { InsightsScreen } from './insights';
@@ -31,6 +31,9 @@ function Whole() {
   const [area, setArea] = useState<Polygon | null>(null);
   const [copy, setCopy] = useKept<'yes' | 'no'>('copy', 'no');
   const [theme, setTheme] = useKept<Theme>('theme', 'system');
+  const [away, setAway] = useKept<string>('folded', '[]');
+  const folded = useMemo(() => new Set<string>(JSON.parse(away)), [away]);
+  const fold = (id: string, on: boolean) => { const next = new Set(folded); if (on) next.add(id); else next.delete(id); setAway(JSON.stringify([...next])); };
   const [earlier, setEarlier] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [adding, setAdding] = useState<{ dropped: Dropped[] | null } | null>(null);
@@ -77,14 +80,18 @@ function Whole() {
     }
   };
   const app: App = {
-    ...live, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes', earlier,
+    ...live, folded, fold, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
     go, setShip, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
-    show: (id, ship) => { setImage(id); setShip(ship ?? null); go('map'); },
+    show: (id, ship) => {
+      const group = live.images.find((i) => i.id === id)?.group_id ?? '';
+      if (folded.has(group)) fold(group, false); // the list shows what the map shows
+      setImage(id); setShip(ship ?? null); go('map');
+    },
     tick: (ids, on) => setTicked((old) => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }),
     undo: () => { const id = live.undo(); if (id) setShip(id); },
     add: () => setAdding({ dropped: null }),
@@ -126,13 +133,7 @@ function Whole() {
       {adding && <Dialog close={() => setAdding(null)}><AddDialog key={adding.dropped ? 'dropped' : 'choose'} dropped={adding.dropped} close={() => setAdding(null)} /></Dialog>}
       {question && (
         <Dialog close={() => setQuestion(null)}>
-          <div className="ask">
-            <h2>{question.title}</h2>
-            <p>{question.about}</p>
-            <div className="row"><span className="push" />
-              <button autoFocus onClick={() => setQuestion(null)}>{t`Cancel`}</button>
-              <button className="bad" onClick={() => { void attempt(question.step); setQuestion(null); }}>{question.yes}</button></div>
-          </div>
+          <Ask question={question} close={() => setQuestion(null)} yes={(answer) => { void attempt(() => question.step(answer)); setQuestion(null); }} />
         </Dialog>
       )}
       <div id="toast" role="status" className={message || live.lost ? 'on' : ''}>

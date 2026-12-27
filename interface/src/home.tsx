@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Bar, imageName, JobButtons, note } from './jobs';
+import { GroupHead, lines } from './groups';
 import { Pages } from './pages';
 import { useApp } from './state';
 import { APP, STATE } from './text';
@@ -16,6 +17,12 @@ export function Home() {
       .filter((image) => image.state !== 'new')
       .sort((a, b) => order(a.state) - order(b.state) || (a.state === 'queued' ? place(a.id) - place(b.id) : place(b.id) - place(a.id)));
   }, [app.images, app.now.jobs]);
+
+  /** The job with the most urgent work comes first. */
+  const listed = useMemo(() => {
+    const order = [...new Set(work.map((image) => image.group_id))].map((id) => app.groups.find((g) => g.id === id) ?? null);
+    return lines(work, order, app.folded);
+  }, [work, app.groups, app.folded]);
 
   const found = app.images.filter((image) => image.state === 'needs_review' || image.state === 'reviewed').length;
   const steps = [
@@ -46,11 +53,13 @@ export function Home() {
       </header>
       <section className="work">
         <h2>{t`Recent work`}</h2>
-        <Pages items={work} height={3.7} empty={t`No work yet. Add an image to begin.`}>
-          {(image) => {
+        <Pages items={listed} height={3.7} empty={t`No work yet. Add an image to begin.`}>
+          {(line) => {
+            if ('head' in line) return <GroupHead key={line.head?.id ?? ''} head={line.head} images={line.images} />;
+            const { image, inside } = line;
             const job = app.jobOf(image.id);
             return (
-              <div className="item" data-state={image.state} key={image.id}>
+              <div className={`item${inside ? ' inside' : ''}`} data-state={image.state} key={image.id}>
                 <span aria-hidden="true">{STATE[image.state].sign}</span>
                 <button className="name" onClick={() => app.show(image.id)}>
                   <div className="cut">{imageName(image)}</div>

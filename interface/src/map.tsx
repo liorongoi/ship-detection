@@ -4,6 +4,7 @@ import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, ty
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
+import { GroupHead, GroupOf, lines, useGroupChoice } from './groups';
 import { Pages } from './pages';
 import { type Ships, useApp, useKept } from './state';
 import { AIS, AIS_SHIP, BASIS, coordinates, distance, FALSE, FLAG, metres, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW, WORKFLOW } from './text';
@@ -181,11 +182,14 @@ export function MapScreen({ dark }: { dark: boolean }) {
   };
 
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
+  const into = useGroupChoice();
+  const listed = useMemo(() => lines(app.images, [...app.groups, null], app.folded), [app.images, app.groups, app.folded]);
   const start = async () => {
     const ids = [...app.ticked];
-    if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier))) {
+    if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier, into.choice))) {
       app.say(t`${many(ids.length, 'image')} added to the queue.`);
       app.tick(ids, false);
+      into.clear();
     }
   };
   const credit = [CREDIT, online && base !== 'plain' && BASE[base].credit, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
@@ -217,12 +221,22 @@ export function MapScreen({ dark }: { dark: boolean }) {
           {free.length > 0 && <input type="checkbox" aria-label={t`Choose all images that can start`} checked={all} onChange={() => app.tick(free, !all)} />}
           <h2>{t`Images`}</h2><span className="push" /><button onClick={app.add}>{t`Add`}</button>
         </div>
-        <Pages items={app.images} height={3.6} at={app.images.findIndex((i) => i.id === app.imageId)} empty={t`No images yet. Press Add, or drop them in the window.`} extra={app.images.length > 1 && outlineSwitch}>
-          {(i) => <Row key={i.id} image={i} />}
+        <Pages items={listed} height={3.6} mark={app.imageId} at={listed.findIndex((l) => 'image' in l && l.image.id === app.imageId)} empty={t`No images yet. Press Add, or drop them in the window.`} extra={app.images.length > 1 && outlineSwitch}>
+          {(line) => {
+            if ('image' in line) return <Row key={line.image.id} image={line.image} inside={line.inside} />;
+            const its = line.images.filter(canStart).map((i) => i.id);
+            const every = its.length > 0 && its.every((id) => app.ticked.has(id));
+            return (
+              <GroupHead key={line.head?.id ?? ''} head={line.head} images={line.images}>
+                <input type="checkbox" aria-label={t`Choose the images of ${line.head?.name ?? t`Not in a job`}`} checked={every} disabled={!its.length} onChange={() => app.tick(its, !every)} />
+              </GroupHead>
+            );
+          }}
         </Pages>
         <div className="begin">
           {app.area && <div className="row"><span>{t`Only inside the drawn area`}</span><button className="plain" onClick={() => app.setArea(null)}>{t`Whole image`}</button></div>}
-          <button className="main" disabled={!app.ticked.size} onClick={start}>
+          {app.ticked.size > 0 && into.field}
+          <button className="main" disabled={!app.ticked.size || into.unnamed} onClick={start}>
             {app.ticked.size ? t`Find ships in ${many(app.ticked.size, 'image')}` : t`Tick images to start`}
           </button>
         </div>
@@ -309,11 +323,11 @@ const BASE: Record<Base, { name: string; credit: string }> = {
 };
 const canStart = (image: Image) => image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed';
 
-function Row({ image }: { image: Image }) {
+function Row({ image, inside }: { image: Image; inside: boolean }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   return (
-    <div className="item" data-state={image.state} aria-selected={image.id === app.imageId}>
+    <div className={`item${inside ? ' inside' : ''}`} data-state={image.state} aria-selected={image.id === app.imageId}>
       <input type="checkbox" aria-label={t`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image)}
         onChange={(e) => app.tick([image.id], e.target.checked)} />
       <button className="name" title={image.name} onClick={() => app.show(image.id)}>
@@ -343,7 +357,8 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
     <div className="card">
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
-      {!active && <span className="soft">{WORKFLOW[image.satellite]}</span>}
+      <GroupOf image={image} />
+      {!active && <span className="soft wide">{WORKFLOW[image.satellite]}</span>}
       {image.satellite === 'S1' && (
         <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so platforms may be reported as ships`}</span>
       )}

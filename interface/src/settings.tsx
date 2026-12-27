@@ -127,7 +127,7 @@ export function Settings() {
           <button disabled={!!busy} onClick={exportTraining}>{busy === 'training' ? t`Saving…` : t`Export`}</button>
         </Line>
         <Line name={t`Processor`} about={status.graphics_card || t`Less for ship finding leaves more for your other programs`}>
-          <select aria-label={t`Processor`} title={t`Counts for jobs that begin or are resumed from now on`} value={status.processor} onChange={(e) => app.attempt(() => api.limitProcessor(e.target.value as typeof status.processor))}>
+          <select aria-label={t`Processor`} title={t`Counts for runs that begin or are resumed from now on`} value={status.processor} onChange={(e) => app.attempt(() => api.limitProcessor(e.target.value as typeof status.processor))}>
             <option value="all">{t`Use all of it`}</option><option value="half">{t`Use half`}</option><option value="quarter">{t`Use a quarter`}</option>
           </select>
         </Line>
@@ -147,10 +147,10 @@ export function Settings() {
             </select>
           : <b>{t`Not in this installation`}</b>}</Line>
         <Line name={t`Version`} about={`${packages.models.length ? t`Finds ships in ${packages.models.map((s) => SATELLITE[s]).join(', ')} images` : t`No detector is installed`}. ${packages.coastline ? t`With coastline` : t`The coastline is missing, so detections on land stay`}`}><b>{status.version}</b></Line>
-        <Line name={t`Close the app`} about={t`Closing only the browser window lets a job go on`}>
+        <Line name={t`Close the app`} about={t`Closing only the browser window lets a run go on`}>
           <button onClick={() => app.confirm({
             title: t`Close the app?`,
-            about: t`A running job is paused and keeps its progress. Open the app again from its icon.`,
+            about: t`A run that is under way is paused and keeps its progress. Open the app again from its icon.`,
             yes: t`Close the app`,
             step: api.close,
           })}>{t`Close`}</button>

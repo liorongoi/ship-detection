@@ -37,7 +37,7 @@ export const REMOVED: Record<string, string> = {
 export const FLAG: Record<string, string> = {
   near_cloud: t`clouds nearby`, below_tested_size: t`smaller than the ships in the tests`, glint: t`in sun glint`, dust: t`in dust or haze`, interference: t`on a stripe of radar interference`, high_object: t`may be a small cloud or an aircraft`,
   near_shore: t`less than 1 km from shore`, no_coastline: t`no coastline data here`,
-  no_earlier_image: t`no earlier image, may be a platform`, incomplete: t`from a stopped job`,
+  no_earlier_image: t`no earlier image, may be a platform`, incomplete: t`from a stopped run`,
 };
 
 export const AIS: Record<NonNullable<Ship['ais_status']>, string> = {

@@ -1,6 +1,6 @@
 // What all screens share: the library, the jobs and the ships, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type AisLayer, type FoundImage, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
+import { api, follow, type AisLayer, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
 import { many, t, word } from './language';
 
 export type Screen = 'home' | 'map' | 'gallery' | 'insights' | 'settings';
@@ -11,6 +11,11 @@ export interface App {
   status: Status | null;
   now: Now;
   images: Image[];
+  /** What the screens call jobs, the newest first. */
+  groups: Group[];
+  /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
+  folded: Set<string>;
+  fold: (id: string, away: boolean) => void;
   ships: Ships;
   orthophotos: Orthophoto[];
   aisLayers: AisLayer[];
@@ -67,7 +72,17 @@ export interface Search {
   busy: boolean;
 }
 export type Theme = 'system' | 'light' | 'dark';
-export interface Question { title: string; about: string; yes: string; step: () => Promise<unknown> }
+export interface Question {
+  title: string; about: string; yes: string;
+  /** A name to type, and what is there at first. */
+  name?: string;
+  /** Something that can be done along with it. */
+  also?: string;
+  /** One of these has to be chosen. */
+  choices?: string[];
+  step: (answer: Answer) => Promise<unknown>;
+}
+export interface Answer { name: string; also: boolean; choice: number }
 
 export const AppContext = createContext<App | null>(null);
 export function useApp(): App {
@@ -82,6 +97,7 @@ const NOTHING: Now = { jobs: [], library: -1, making_pictures: 0, downloads: [],
 export function useLive(say: (message: string) => void) {
   const [now, setNow] = useState<Now>(NOTHING);
   const [images, setImages] = useState<Image[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [ships, setShips] = useState<Ships>(NO_SHIPS);
   const [orthophotos, setOrthophotos] = useState<Orthophoto[]>([]);
   const [aisLayers, setAisLayers] = useState<AisLayer[]>([]);
@@ -93,9 +109,10 @@ export function useLive(say: (message: string) => void) {
   const refresh = useCallback(async () => {
     const turn = ++newest.current;
     try {
-      const [images, ships, orthophotos, status, aisLayers, ais] = await Promise.all([api.images(), api.ships(), api.orthophotos(), api.status(), api.aisLayers(), api.aisShips()]);
+      const [images, groups, ships, orthophotos, status, aisLayers, ais] = await Promise.all([api.images(), api.groups(), api.ships(), api.orthophotos(), api.status(), api.aisLayers(), api.aisShips()]);
       if (turn !== newest.current) return; // a later answer is on its way
       setImages(images);
+      setGroups(groups);
       setShips(ships);
       setOrthophotos(orthophotos);
       setStatus(status);
@@ -170,7 +187,7 @@ export function useLive(say: (message: string) => void) {
   useEffect(() => {
     if (now.library >= 0) void refresh();
   }, [now.library, now.making_pictures, refresh]);
-  return { now, images, ships, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
+  return { now, images, groups, ships, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
 }
 
 /** A choice that this browser remembers. */
