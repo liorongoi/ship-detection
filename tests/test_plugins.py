@@ -344,3 +344,11 @@ def test_setup_names_the_folder_of_the_plugin(tmp_path):
     )
     assert load(place, "S2", CPU).ran_on == "read mine"
     assert Setup(place, read_plugin(place).detector("S2"), CPU).threads is None
+
+
+def test_the_description_in_the_guide_is_valid(tmp_path):
+    guide = (EXAMPLES.parent / "docs" / "plugins.md").read_text("utf-8")
+    text = guide.split("```json\n")[1].split("```")[0].replace("…", "0" * 64)
+    (tmp_path / "storage-tanks").mkdir()
+    (tmp_path / "storage-tanks" / "plugin.json").write_text(text, "utf-8")
+    assert read_plugin(tmp_path / "storage-tanks").shape == "box"

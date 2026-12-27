@@ -36,11 +36,11 @@ STEP = 64
 
 
 class _Sentinel2(Sentinel2Scene):
-    order = ("B04", "B03", "B02", "B08")
+    every = ("B04", "B03", "B02", "B08")
 
 
 class _Landsat(LandsatScene):
-    order = ("B4", "B3", "B2", "B5", "B8")
+    every = ("B4", "B3", "B2", "B5", "B8")
 
 
 class _Sentinel1(Sentinel1Scene):

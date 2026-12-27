@@ -1,0 +1,237 @@
+# How to connect an algorithm
+
+An algorithm is a folder in `plugins`. The app needs nothing else: no change to its code, screens or
+installer. The folder holds `plugin.json`, which says what the algorithm looks for, and what it
+needs to run.
+
+## Choose a way
+
+| Way | `kind` | You bring | Choose it if |
+|---|---|---|---|
+| Model file | `model` | An ONNX file | You trained a network that gives boxes or a mask, and its input needs only scaling. No code |
+| Command | `command` | Any program | You have a tool that reads a GeoTIFF and writes GeoJSON, in any language |
+| Python | `python` | A module with `load(setup)` | You need your own steps before or after the network, an NVIDIA card, or no network at all |
+
+Each has an example to copy: `water-areas` (model file), `hot-spots` (command) and `bright-spots`
+(Python).
+
+The app cuts the image into tiles, hides clouds, leaves out land or sea, joins what lies in two
+tiles, puts everything on the map, and does the review, the insights, the report and the shapefiles.
+The algorithm only gets a tile and says what is in it.
+
+**Trust.** A Python plug-in or a command can do whatever a program of this user can. The app cannot
+check it. Install only those you trust. A model file is safer: it holds no Python, and is loaded only
+if its checksum is right.
+
+## Step by step
+
+1. Copy the example that is nearest to `plugins/<name>`, and give `name` in `plugin.json` the same
+   value.
+2. Fill in `plugin.json`, and put the model, the program or the module beside it.
+3. Try it on one image. The result is a GeoJSON file, which QGIS opens:
+
+   ```
+   visint-worker detect D:\images\S2B_MSIL1C_....SAFE found.geojson --plugin plugins\<name>
+   ```
+
+4. Save a piece of a real image as a test, with what the algorithm finds there now. Look at the
+   result first, because the self-test later compares with it. The two numbers are the longitude and
+   latitude of its middle:
+
+   ```
+   visint-worker sample D:\images\S2B_MSIL1C_....SAFE 56.31 25.18 --plugin plugins\<name>
+   visint-worker selftest --plugins plugins
+   ```
+
+   Make one for each satellite. The self-test says "Not tested" for one without it.
+5. Start the app with a new library, and choose the algorithm in Settings, Algorithm. If it is not in
+   the list, the same window says what is wrong with its `plugin.json`.
+6. Delete the examples from `plugins` before you build an installer for operators.
+
+One library uses one algorithm. After the first run it takes no other, because the results could not
+be told apart.
+
+## plugin.json
+
+```json
+{
+  "name": "storage-tanks",
+  "title": { "en": "Storage tanks", "he": "מכלי אחסון" },
+  "version": "1",
+  "where": "land",
+  "shape": "box",
+  "classes": {
+    "tank": { "en": "Tank", "he": "מכל" }
+  },
+  "features": [],
+  "detectors": [
+    {
+      "satellites": ["S2"],
+      "bands": ["B04", "B03", "B02"],
+      "tile_size": 640,
+      "overlap": 64,
+      "cutoff": 0.5,
+      "run": {
+        "kind": "model",
+        "file": "tanks.onnx",
+        "sha256": "…",
+        "output": "yolo",
+        "divide": [3000]
+      }
+    }
+  ]
+}
+```
+
+A word that is misspelled or unknown is refused, with its place in the file.
+
+| Field | Meaning |
+|---|---|
+| `name` | Small letters, digits, `-` and `_`. The folder has the same name |
+| `title` | What the operator sees, in both languages |
+| `version` | Raise it with every change of the algorithm. It is stored with each result |
+| `where` | `sea`, `land` or `anywhere`. The rest is not searched, where the area package has a coastline |
+| `shape` | `box` for single things, `area` for outlines |
+| `classes` | The types it tells apart, at most 24 letters each. Leave it out if there is only one |
+| `features` | `motion` if targets can move: shows heading, speed, lanes and moving or standing. `ais` if they can carry AIS |
+| `detectors` | One entry for each group of satellites that share their settings |
+
+Each entry of `detectors`:
+
+| Field | Meaning | If left out |
+|---|---|---|
+| `satellites` | `S1`, `S2`, `L8`, `L9` | needed |
+| `bands` | In the order in which the algorithm gets them. See below | needed |
+| `tile_size` | Pixels, 32 to 8192 | 512 |
+| `overlap` | Pixels that neighbours share. More than the largest target, for boxes | 64 |
+| `cutoff` | The lowest score that counts. The operator can change it later without a new run | 0.5 |
+| `smallest_m` | Shorter finds get a note that they are smaller than the algorithm is meant for | 0 |
+| `same_within_px` | Two boxes whose middles are this near are one target | 10 |
+| `confidence` | `slope` and `offset` that make a true share from a score. Measure them on reviewed targets | the score itself |
+| `earlier_image` | Only for `S1`: also gives an older image of the same place. `ideal_age_days`, `oldest_days`, `newest_days` | none |
+| `run` | One of the three ways, below | needed |
+
+### The pixels
+
+All bands of a tile lie on one grid, that of the finest band, in the UTM zone of the image. Coarser
+bands are repeated, not smoothed. A pixel without data is 0.
+
+| Satellite | Bands | Pixel | Values |
+|---|---|---|---|
+| `S1` | `VV`, `VH` | 10 m | As in the GRD product, not calibrated |
+| `S2` | `B02` to `B08`, `B11`, `B12` | 10 m | Reflectance times 10 000, Level-1C, without the offset of newer products |
+| `L8`, `L9` | `B1` to `B11` | 15 m | As in the Level-1 product, not converted to reflectance |
+
+Train with the same values. A network that was trained on atmospherically corrected images
+(Level-2A) or on photos from the air does not work here without new training.
+
+**What these images cannot show.** A thing needs several pixels. At 10 m that means ships, large
+aircraft, storage tanks, fields, water, burnt land and large buildings, but not cars or people.
+
+## A model file
+
+The app runs it with OpenVINO, on Intel graphics if these give the same numbers as the processor, else
+on the processor. It has one input of 1 x bands x `tile_size` x `tile_size`, 32-bit floats.
+
+| Field of `run` | Meaning |
+|---|---|
+| `file`, `sha256` | The ONNX file, and its checksum in small letters: `(Get-FileHash tanks.onnx).Hash.ToLower()` |
+| `subtract`, `divide` | Each band becomes (value - subtract) / divide. One number for all bands, or one for each |
+| `most` | Brighter values are cut to this before that |
+| `output` | `boxes`, `yolo` or `mask` |
+| `activation` | For a mask: `sigmoid`, `softmax`, or `none` if its values already are 0 to 1 |
+| `background` | For a mask: `true` if its first layer means "nothing here" |
+| `threshold` | For a mask: from which value on a pixel counts. 0.5 if left out |
+
+| `output` | What the network must give |
+|---|---|
+| `boxes` | N x 4 corners (left, top, right, bottom) in pixels, then N scores, then N class numbers from 0 if there are classes |
+| `yolo` | One output of 1 x (4 + classes) x N with middle x, middle y, width, height in pixels, and a score for each class, as YOLOv8 and later export it |
+| `mask` | One output of 1 x classes x height x width, as large as the tile. Needs `"shape": "area"` |
+
+Boxes of one class that mostly cover each other become one. Anything else, such as rotated boxes or two
+inputs, needs the Python way.
+
+An NVIDIA card is used only if the package `onnxruntime-gpu` is installed beside the app. The
+installers do not hold it, and this path was never tried on a card.
+
+## A command
+
+```json
+"run": {
+  "kind": "command",
+  "command": ["mytool.exe", "--in", "{input}", "--out", "{output}"],
+  "coordinates": "degrees",
+  "longest_seconds": 600
+}
+```
+
+The app starts it once for each tile, in the plug-in's folder, without a shell. The first word is a
+file in that folder, a program that Windows finds, or `{python}` for the app's own Python.
+
+- **`{input}`** is a GeoTIFF with the bands in their order, 32-bit floats, its place on the map, and 0
+  for no data.
+- **`{output}`** is where it writes GeoJSON: a `FeatureCollection` of `Point`, `Polygon` or
+  `MultiPolygon`. An empty list means that nothing is there.
+- **`coordinates`** is `degrees` for longitude and latitude, or `pixels` from the top left corner.
+- **Properties**, all optional: `score` (0 to 1, else 1), `class`, `length_m`, `width_m`, `heading`,
+  `speed_kn`, `moving`.
+- An end with another code than 0, no file, or more than `longest_seconds` stops the run with a
+  message. What the program printed is then in the log.
+
+A program that takes long to start is slow, because it starts for each tile. Give it large tiles, or
+use the Python way.
+
+## Python
+
+```python
+from visint_contracts.detector import RawDetection
+
+
+class Mine:
+    at_once = 4  # optional: how many tiles it takes at once
+    ran_on = "Processor"  # optional: shown beside the result
+
+    def find(self, tiles):
+        # One list for each tile. piece.pixels is bands x rows x columns, 32-bit floats.
+        return [
+            [RawDetection(x=100.5, y=40.5, score=0.9, box=(95, 35, 106, 46), kind="tank")]
+            for piece in tiles
+        ]
+
+
+def load(setup):
+    # setup.folder, setup.detector, setup.device (a torch device), setup.threads,
+    # setup.allow_graphics, setup.scratch
+    return Mine()
+```
+
+- Places are in pixels from the top left corner of the tile. The middle of the first pixel is 0.5, 0.5.
+- For `"shape": "area"`, give `outline`: the outer ring and then its holes, each a tuple of points.
+  `visint_worker.models.areas` makes outlines from a mask, and `visint_worker.tiling.around` a
+  find from an outline.
+- `length_m`, `width_m`, `heading`, `speed_kn` and `moving` are optional. Length, width and area follow
+  from the shape if they are missing.
+- `worth(self, pixels)` may say `False` after a quick look, so that the tile is skipped.
+- `finish(self, scene, found)` may change or drop finds after the tiles are joined. `scene.read(tile)`
+  gives pixels of any place.
+- `piece.transform` and `piece.crs` lead to the map.
+- NumPy, PyTorch, OpenVINO, rasterio and shapely are there. For others, add them to
+  `pyproject.toml` and `installer/requirements.txt`.
+- Load models from `setup.folder`, never from the internet: the app has to work without it. Do not open
+  a `.pt` or `.pkl` file that you did not make, because it can hold a program. Use `safetensors`.
+
+## Before you rely on it
+
+- Run it on images that it was not trained on, review the targets, and count what it missed and what it
+  made up. The app does not know how good an algorithm is.
+- Settings, Training data, Export gives the reviewed targets with their pixels, to train it further.
+- The filters for surf, sun glint and wakes of the ship detection app are not in this baseline. An
+  algorithm for the sea may need such a step in `finish`.
+- The chat assistant takes the words for targets from the plug-in. Its test with a language model
+  (`tools/try_chat_models.py`) was not run again since the ship detection was taken out.
+
+## Another satellite or image source
+
+A plug-in cannot do this. The app reads Sentinel-1, Sentinel-2 and Landsat 8/9 only.
+`docs/developer.md`, "Usual changes", names the files to change.
