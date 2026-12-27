@@ -1,0 +1,41 @@
+{
+  "name": "bright-tool",
+  "title": {
+    "en": "Bright tool",
+    "he": "כלי בהירות"
+  },
+  "version": "1",
+  "where": "anywhere",
+  "shape": "box",
+  "classes": {
+    "tank": {
+      "en": "Tank",
+      "he": "מכל"
+    }
+  },
+  "features": [],
+  "detectors": [
+    {
+      "satellites": [
+        "S2"
+      ],
+      "bands": [
+        "B04"
+      ],
+      "tile_size": 1024,
+      "overlap": 64,
+      "cutoff": 0.5,
+      "run": {
+        "kind": "command",
+        "command": [
+          "{python}",
+          "tool.py",
+          "{input}",
+          "{output}"
+        ],
+        "coordinates": "degrees",
+        "longest_seconds": 60
+      }
+    }
+  ]
+}

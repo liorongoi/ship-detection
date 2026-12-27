@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
-const PAGE = new URL('../../service/shipdet_service/interface/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
+const PAGE = new URL('../../service/visint_service/interface/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
 /** Made by the analysis itself, from the made-up sea of tests/test_insights.py. */
 const INSIGHTS = JSON.parse(await readFile(new URL('insights.json', import.meta.url)));
@@ -17,20 +17,20 @@ export function records(count = 24) {
       id: `image${i}`, group_id: null, name: `S1A_IW_GRDH_1SDV_202412${10 + (i % 20)}T144651_20241223T144716_057121_${i}`,
       satellite: ['S1', 'S2', 'L8', 'L9'][i % 4], product_type: 'IW_GRDH', time_utc: `2024-12-${10 + (i % 20)}T14:46:51Z`,
       footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
-      state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: i % 8 === 5 ? ['true', 'nir'] : [], earlier_image_id: null,
+      state: STATES[i % 8], targets: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: i % 8 === 5 ? ['true', 'nir'] : [], earlier_image_id: null,
       hidden: i % 4 === 1 ? { share: 0.23, outline: { type: 'MultiPolygon', coordinates: [[[[west, north], [west + 0.4, north], [west + 0.4, north - 0.3], [west, north]]]] } } : null,
-      ais_ships: i % 8 === 5 ? 14 : 0, ais_missed: i % 8 === 5 ? 2 : 0,
+      ais_targets: i % 8 === 5 ? 14 : 0, ais_missed: i % 8 === 5 ? 2 : 0,
       cutoff: i % 8 > 3 && i % 8 < 7 ? 0.7 : null,
-      shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
+      shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
     };
   });
   const jobs = images.filter((i) => i.state !== 'new').map((image, i) => ({
-    id: `job-${image.id}`, image_id: image.id, earlier_image_id: null, position: i, stage: 'Finding ships', progress: 0.41, seconds_used: 60, seconds_left: 700,
-    state: ['needs_review', 'reviewed'].includes(image.state) ? 'done' : image.state, ships_so_far: 12, detector: 'skylight-s1 20261107', whole_image: true,
+    id: `job-${image.id}`, image_id: image.id, earlier_image_id: null, position: i, stage: 'Finding targets', progress: 0.41, seconds_used: 60, seconds_left: 700,
+    state: ['needs_review', 'reviewed'].includes(image.state) ? 'done' : image.state, targets_so_far: 12, detector: 'skylight-s1 20261107', whole_image: true,
     error: image.state === 'failed' ? 'S1A_IW_GRDH_1SDV_20241213T144651: band VH is damaged or incomplete. Copy the product again.' : null,
     details: image.state === 'failed' ? 'RasterioIOError: vh.tiff, block 12' : null,
   }));
-  const ships = images.filter((i) => i.ships).flatMap((image) => [0, 1, 2].map((n) => ({
+  const targets = images.filter((i) => i.targets).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
     properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: n === 1 ? 'moving' : 'standing', source: 'auto', length: 183, width: n === 1 ? null : 30, heading: 40, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
@@ -40,19 +40,19 @@ export function records(count = 24) {
     satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-${10 + (i % 20)}T14:23:50Z`, cloud: i % 2 ? 12.3 : null, covered: 0.87, in_library: i === 3, footprint: images[i].footprint,
   }));
   const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
-  const ais = ships.filter((s) => !s.properties.id.endsWith('0')).map((s, i) => ({
+  const ais = targets.filter((s) => !s.properties.id.endsWith('0')).map((s, i) => ({
     type: 'Feature', geometry: { type: 'Point', coordinates: [s.geometry.coordinates[0] + 0.1, s.geometry.coordinates[1]] },
     properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
   }));
-  const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', ships: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
+  const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', targets: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
   const detectors = [
-    { satellite: 'S1', ships: 412, others: 95, images: 18, missing: null, versions: [] },
-    { satellite: 'S2', ships: 640, others: 210, images: 12, missing: null, versions: [
-      ...Array.from({ length: 9 }, (_, i) => ({ id: `${i + 1}`.repeat(32), number: i + 1, made_utc: `2026-12-${17 + i}T10:00:00Z`, ships: 480, others: 160, lost_images: 0, cutoff: 0.6, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: i === 1 })),
+    { satellite: 'S1', targets: 412, others: 95, images: 18, missing: null, versions: [] },
+    { satellite: 'S2', targets: 640, others: 210, images: 12, missing: null, versions: [
+      ...Array.from({ length: 9 }, (_, i) => ({ id: `${i + 1}`.repeat(32), number: i + 1, made_utc: `2026-12-${17 + i}T10:00:00Z`, targets: 480, others: 160, lost_images: 0, cutoff: 0.6, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: i === 1 })),
     ] },
-    { satellite: 'L8', ships: 12, others: 3, images: 2, missing: 'Needs 100 reviewed ships in 4 images or more. There are 12 in 2.', versions: [] },
+    { satellite: 'L8', targets: 12, others: 3, images: 2, missing: 'Needs 100 reviewed targets in 4 images or more. There are 12 in 2.', versions: [] },
   ];
-  return { training: null, detectors, ais, aisLayers, groups: [], images, jobs, ships, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+  return { training: null, detectors, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, found, online: false, downloads: [], chat: 'ready' };
 }
 
 /** The same library in two jobs, with some images in none. */
@@ -81,7 +81,7 @@ export async function serve(data = records()) {
         return answer.end(file);
       } catch { answer.statusCode = 404; return answer.end(); }
     }
-    if (request.headers['x-shipdet-session'] !== 'test') { answer.statusCode = 403; return json({ message: 'Open the app from its own icon to sign in.' }); }
+    if (request.headers['x-visint-session'] !== 'test') { answer.statusCode = 403; return json({ message: 'Open the app from its own icon to sign in.' }); }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
@@ -106,7 +106,7 @@ export async function serve(data = records()) {
       return json(image_ids.length ? [{ within: 'all', group_id: null, image_ids, to_review: waiting(image_ids) }] : []);
     }
     if (call === 'POST /api/insights') return json(data.language === 'he' ? HEBREW_INSIGHTS : INSIGHTS);
-    if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
+    if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'GET /api/groups') return json(data.groups);
@@ -116,23 +116,23 @@ export async function serve(data = records()) {
     if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });
     if (call === 'POST /api/downloads') { for (const id of JSON.parse(body).ids) data.downloads.push({ id, name: id, state: ['running', 'failed', 'queued'][data.downloads.length % 3], progress: 0.4, megabytes: 1167.1, error: 'The download broke off. Try again; it goes on where it stopped.' }); change(); }
     if (call === 'POST /api/chat') {
-      const said = data.says?.(JSON.parse(body)) ?? { text: 'There are 9 ships.\n- 3 in the first image\n- 6 in the others\nNone of them is reviewed yet.', basis: 'data', lookups: [{ name: 'count_ships', choices: { motion: 'moving', group_by: 'image' }, found: 9 }], ships: data.ships.slice(0, 3).map((s) => ({ id: s.properties.id, image_id: s.properties.image })), tables: [{ title: 'Moving ships by image', columns: ['Image', 'Ships', 'Median length, m', 'Median speed, kn'], rows: [[data.images[0]?.name ?? 'S1A', 3, 182, 11.5], ['Another image', 6, 95.5, null]], chart: [1], note: '' }] };
+      const said = data.says?.(JSON.parse(body)) ?? { text: 'There are 9 targets.\n- 3 in the first image\n- 6 in the others\nNone of them is reviewed yet.', basis: 'data', lookups: [{ name: 'count_targets', choices: { motion: 'moving', group_by: 'image' }, found: 9 }], targets: data.targets.slice(0, 3).map((s) => ({ id: s.properties.id, image_id: s.properties.image })), tables: [{ title: 'Moving targets by image', columns: ['Image', 'Targets', 'Median length, m', 'Median speed, kn'], rows: [[data.images[0]?.name ?? 'S1A', 3, 182, 11.5], ['Another image', 6, 95.5, null]], chart: [1], note: '' }] };
       answer.write(`${JSON.stringify({ step: 'thinking' })}\n`);
       return setTimeout(() => answer.end(`${JSON.stringify(said.problem ? { step: 'failed', problem: said.problem } : { step: 'done', answer: said })}\n`), data.wait ?? 150);
     }
     if (call === 'POST /api/area') return json({ area: { type: 'Polygon', coordinates: [[[50, 24], [52, 24], [52, 25], [50, 24]]] }, parts: 2, exact: false });
     if (call === 'GET /api/ais') return json(data.aisLayers);
-    if (call === 'GET /api/ais/ships') return json({ type: 'FeatureCollection', features: data.ais });
+    if (call === 'GET /api/ais/targets') return json({ type: 'FeatureCollection', features: data.ais });
     if (call === 'POST /api/ais/look') {
       const columns = JSON.parse(body).columns ?? { mmsi: 'MMSI', time: 'Position time', lat: 'Latitude', lon: null, speed: 'SOG', course: 'COG', length: null };
-      return json({ names: ['MMSI', 'Position time', 'Latitude', 'East', 'SOG', 'COG'], has_places: false, columns, zone_known: false, order_unsure: true, first: columns.lon ? { Ship: '470000001', Place: '25.5000, 56.5000', Time: '03 Apr 2026, 07:00', Speed: '12.3 knots' } : {} });
+      return json({ names: ['MMSI', 'Position time', 'Latitude', 'East', 'SOG', 'COG'], has_places: false, columns, zone_known: false, order_unsure: true, first: columns.lon ? { Target: '470000001', Place: '25.5000, 56.5000', Time: '03 Apr 2026, 07:00', Speed: '12.3 knots' } : {} });
     }
     if (call === 'POST /api/ais') return json(data.aisLayers[0]);
-    if (call.startsWith('GET /api/ships/') && path.endsWith('/ais')) return json([{ mmsi: '470000001', distance_m: 812, length_m: 183, speed_kn: 11 }]);
-    if (call.startsWith('PUT /api/ships/motion')) {
+    if (call.startsWith('GET /api/targets/') && path.endsWith('/ais')) return json([{ mmsi: '470000001', distance_m: 812, length_m: 183, speed_kn: 11 }]);
+    if (call.startsWith('PUT /api/targets/motion')) {
       const wanted = JSON.parse(body);
       const before = (wanted.ids ?? wanted.map((b) => b.id)).map((id, i) => {
-        const p = data.ships.find((s) => s.properties.id === id).properties;
+        const p = data.targets.find((s) => s.properties.id === id).properties;
         const old = { id, motion: p.motion, motion_by: 'wake', speed_kn: 12, review: p.review };
         Object.assign(p, wanted.ids ? { motion: wanted.motion, review: 'edited' } : { motion: wanted[i].motion, review: wanted[i].review });
         return old;
@@ -140,32 +140,32 @@ export async function serve(data = records()) {
       change();
       return json(before);
     }
-    if (call.startsWith('PUT /api/ships/')) return json({});
+    if (call.startsWith('PUT /api/targets/')) return json({});
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
-    if (call === 'GET /api/ships') return json({ type: 'FeatureCollection', features: data.ships });
+    if (call === 'GET /api/targets') return json({ type: 'FeatureCollection', features: data.targets });
     if (call === 'GET /api/wakes') return json({ type: 'FeatureCollection', features: data.wakes ?? [] });
     if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
-    if (call.endsWith('/fixed')) data.ships.find((s) => path.includes(`/${s.properties.id}/`)).properties.removed = JSON.parse(body).fixed ? 'fixed_object' : '';
+    if (call.endsWith('/fixed')) data.targets.find((s) => path.includes(`/${s.properties.id}/`)).properties.removed = JSON.parse(body).fixed ? 'fixed_object' : '';
     if (path.endsWith('/crop')) { answer.setHeader('content-type', 'image/svg+xml'); return answer.end('<svg xmlns="http://www.w3.org/2000/svg"/>'); }
-    if (call === 'PATCH /api/ships') { for (const id of JSON.parse(body).ids) data.ships.find((s) => s.properties.id === id).properties.review = JSON.parse(body).review; change(); }
-    if (call === 'POST /api/ships') return json({ ...data.ships[0].properties, id: 'image5-0' });
-    if (call.startsWith('GET /api/ships/') || call.startsWith('PATCH /api/ships/') || call.endsWith('/fixed')) {
-      const ship = data.ships.find((s) => path.replace('/fixed', '').endsWith(s.properties.id));
-      if (body && !path.endsWith('/fixed')) Object.assign(ship.properties, JSON.parse(body), JSON.parse(body).motion && { review: 'edited' });
+    if (call === 'PATCH /api/targets') { for (const id of JSON.parse(body).ids) data.targets.find((s) => s.properties.id === id).properties.review = JSON.parse(body).review; change(); }
+    if (call === 'POST /api/targets') return json({ ...data.targets[0].properties, id: 'image5-0' });
+    if (call.startsWith('GET /api/targets/') || call.startsWith('PATCH /api/targets/') || call.endsWith('/fixed')) {
+      const target = data.targets.find((s) => path.replace('/fixed', '').endsWith(s.properties.id));
+      if (body && !path.endsWith('/fixed')) Object.assign(target.properties, JSON.parse(body), JSON.parse(body).motion && { review: 'edited' });
       if (body) change();
-      const p = ship.properties;
+      const p = target.properties;
       return json({
         id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: 0.75, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
-        ship_type: null, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
+        target_type: null, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'GET /api/detectors') return json({ detectors: data.detectors, problem: null });
     if (call === 'POST /api/detectors/training') { data.training = { satellite: JSON.parse(body).satellite, stage: 'Training', progress: 0.37 }; change(); }
     if (call === 'DELETE /api/detectors/training') { data.training = null; change(); }
     if (call === 'PUT /api/detectors/in-use') { const { satellite, id } = JSON.parse(body); for (const v of data.detectors.find((d) => d.satellite === satellite).versions) v.in_use = v.id === id; change(); }
-    if (call === 'POST /api/training') return json({ folder: 'C:\\out\\ship training data', ships: 2, left_out: 1 });
+    if (call === 'POST /api/training') return json({ folder: 'C:\\out\\target training data', targets: 2, left_out: 1 });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);
     if (call === 'POST /api/drops') return json('0'.repeat(32));

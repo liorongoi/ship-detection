@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Ship detection",
+    "title": "VISINT baseline",
     "version": "1"
   },
   "paths": {
@@ -371,7 +371,7 @@
     "/api/training": {
       "post": {
         "summary": "Export Training Data",
-        "description": "Reviewed ships with their pixels, for whoever improves the detectors (OUT-9).",
+        "description": "Reviewed targets with their pixels, for whoever improves the detectors (OUT-9).",
         "operationId": "export_training_data_api_training_post",
         "requestBody": {
           "content": {
@@ -509,7 +509,7 @@
     "/api/detectors/training": {
       "post": {
         "summary": "Train",
-        "description": "Trains on the reviewed ships. Images wait in the queue until it ends.",
+        "description": "Trains on the reviewed targets. Images wait in the queue until it ends.",
         "operationId": "train_api_detectors_training_post",
         "requestBody": {
           "content": {
@@ -702,7 +702,7 @@
     "/api/self-test": {
       "post": {
         "summary": "Run Self Test",
-        "description": "Finds the ships in the test images again, and compares (REL-4).",
+        "description": "Finds the targets in the test images again, and compares (REL-4).",
         "operationId": "run_self_test_api_self_test_post",
         "responses": {
           "204": {
@@ -1936,11 +1936,11 @@
         }
       }
     },
-    "/api/ais/ships": {
+    "/api/ais/targets": {
       "get": {
-        "summary": "Ais Ships",
-        "description": "Where the AIS ships should be in the images, as GeoJSON for the map.",
-        "operationId": "ais_ships_api_ais_ships_get",
+        "summary": "Ais Targets",
+        "description": "Where the AIS targets should be in the images, as GeoJSON for the map.",
+        "operationId": "ais_targets_api_ais_targets_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1993,18 +1993,18 @@
         }
       }
     },
-    "/api/ships/{ship_id}/ais": {
+    "/api/targets/{target_id}/ais": {
       "get": {
         "summary": "Ais Candidates",
-        "operationId": "ais_candidates_api_ships__ship_id__ais_get",
+        "operationId": "ais_candidates_api_targets__target_id__ais_get",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -2018,7 +2018,7 @@
                   "items": {
                     "$ref": "#/components/schemas/AisCandidate"
                   },
-                  "title": "Response Ais Candidates Api Ships  Ship Id  Ais Get"
+                  "title": "Response Ais Candidates Api Targets  Target Id  Ais Get"
                 }
               }
             }
@@ -2077,15 +2077,15 @@
       },
       "put": {
         "summary": "Choose Ais",
-        "operationId": "choose_ais_api_ships__ship_id__ais_put",
+        "operationId": "choose_ais_api_targets__target_id__ais_put",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -2105,7 +2105,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -3434,7 +3434,7 @@
     "/api/images/group": {
       "put": {
         "summary": "Move Images",
-        "description": "Puts images in a group, in a new one, or in none. Their ships stay as they are.",
+        "description": "Puts images in a group, in a new one, or in none. Their targets stay as they are.",
         "operationId": "move_images_api_images_group_put",
         "requestBody": {
           "content": {
@@ -3671,11 +3671,11 @@
         }
       }
     },
-    "/api/ships": {
+    "/api/targets": {
       "get": {
-        "summary": "Ships On Map",
-        "description": "Every ship as GeoJSON points, with only what the map needs to draw them.",
-        "operationId": "ships_on_map_api_ships_get",
+        "summary": "Targets On Map",
+        "description": "Every target as GeoJSON points, with only what the map needs to draw them.",
+        "operationId": "targets_on_map_api_targets_get",
         "parameters": [
           {
             "name": "image",
@@ -3702,7 +3702,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Ships On Map Api Ships Get"
+                  "title": "Response Targets On Map Api Targets Get"
                 }
               }
             }
@@ -3760,14 +3760,14 @@
         }
       },
       "post": {
-        "summary": "Draw Ship",
-        "operationId": "draw_ship_api_ships_post",
+        "summary": "Draw Target",
+        "operationId": "draw_target_api_targets_post",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewShip"
+                "$ref": "#/components/schemas/NewTarget"
               }
             }
           }
@@ -3778,7 +3778,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -3837,7 +3837,7 @@
       },
       "patch": {
         "summary": "Decide",
-        "operationId": "decide_api_ships_patch",
+        "operationId": "decide_api_targets_patch",
         "requestBody": {
           "required": true,
           "content": {
@@ -3905,18 +3905,18 @@
         }
       }
     },
-    "/api/ships/{ship_id}": {
+    "/api/targets/{target_id}": {
       "get": {
-        "summary": "Ship",
-        "operationId": "ship_api_ships__ship_id__get",
+        "summary": "Target",
+        "operationId": "target_api_targets__target_id__get",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -3926,7 +3926,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -3984,16 +3984,16 @@
         }
       },
       "patch": {
-        "summary": "Change Ship",
-        "operationId": "change_ship_api_ships__ship_id__patch",
+        "summary": "Change Target",
+        "operationId": "change_target_api_targets__target_id__patch",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -4002,7 +4002,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ShipChange"
+                "$ref": "#/components/schemas/TargetChange"
               }
             }
           }
@@ -4013,7 +4013,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -4071,10 +4071,10 @@
         }
       }
     },
-    "/api/ships/motion": {
+    "/api/targets/motion": {
       "put": {
         "summary": "Correct Motion",
-        "operationId": "correct_motion_api_ships_motion_put",
+        "operationId": "correct_motion_api_targets_motion_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4095,7 +4095,7 @@
                     "$ref": "#/components/schemas/MotionBefore"
                   },
                   "type": "array",
-                  "title": "Response Correct Motion Api Ships Motion Put"
+                  "title": "Response Correct Motion Api Targets Motion Put"
                 }
               }
             }
@@ -4153,10 +4153,10 @@
         }
       }
     },
-    "/api/ships/motion/before": {
+    "/api/targets/motion/before": {
       "put": {
         "summary": "Take Motion Back",
-        "operationId": "take_motion_back_api_ships_motion_before_put",
+        "operationId": "take_motion_back_api_targets_motion_before_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4311,19 +4311,19 @@
         }
       }
     },
-    "/api/ships/{ship_id}/crop": {
+    "/api/targets/{target_id}/crop": {
       "get": {
         "summary": "Crop",
-        "description": "The ship in the middle of a small picture.",
-        "operationId": "crop_api_ships__ship_id__crop_get",
+        "description": "The target in the middle of a small picture.",
+        "operationId": "crop_api_targets__target_id__crop_get",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           },
           {
@@ -4396,18 +4396,18 @@
         }
       }
     },
-    "/api/ships/{ship_id}/fixed": {
+    "/api/targets/{target_id}/fixed": {
       "post": {
         "summary": "Set Fixed",
-        "operationId": "set_fixed_api_ships__ship_id__fixed_post",
+        "operationId": "set_fixed_api_targets__target_id__fixed_post",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -4427,7 +4427,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -4745,7 +4745,7 @@
       },
       "post": {
         "summary": "Make Insights",
-        "description": "What the reviewed ships tell about an area. The first time it compares the images.",
+        "description": "What the reviewed targets tell about an area. The first time it compares the images.",
         "operationId": "make_insights_api_insights_post",
         "requestBody": {
           "content": {
@@ -5445,7 +5445,7 @@
             },
             "type": "object",
             "title": "Corrected",
-            "description": "Radar image to the metres east and north that its ships were moved"
+            "description": "Radar image to the metres east and north that its targets were moved"
           },
           "not_measured": {
             "items": {
@@ -5601,7 +5601,7 @@
           "speed_kn"
         ],
         "title": "AisCandidate",
-        "description": "An AIS ship that a detection could be (AIS-11)."
+        "description": "An AIS target that a detection could be (AIS-11)."
       },
       "AisChoice": {
         "properties": {
@@ -5808,9 +5808,9 @@
             "type": "string",
             "title": "Name"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "positions": {
             "type": "integer",
@@ -5847,7 +5847,7 @@
         "required": [
           "id",
           "name",
-          "ships",
+          "targets",
           "positions",
           "first_utc",
           "last_utc"
@@ -5921,7 +5921,7 @@
             },
             "type": "object",
             "title": "To Review",
-            "description": "Images with ships that wait for a decision"
+            "description": "Images with targets that wait for a decision"
           },
           "radar": {
             "type": "integer",
@@ -6027,12 +6027,12 @@
             "type": "array",
             "title": "Lookups"
           },
-          "ships": {
+          "targets": {
             "items": {
-              "$ref": "#/components/schemas/ChatShip"
+              "$ref": "#/components/schemas/ChatTarget"
             },
             "type": "array",
-            "title": "Ships"
+            "title": "Targets"
           },
           "tables": {
             "items": {
@@ -6049,7 +6049,7 @@
           "text",
           "basis",
           "lookups",
-          "ships"
+          "targets"
         ],
         "title": "ChatAnswer"
       },
@@ -6059,9 +6059,9 @@
             "type": "string",
             "enum": [
               "overview",
-              "count_ships",
-              "list_ships",
-              "ship_details",
+              "count_targets",
+              "list_targets",
+              "target_details",
               "list_images",
               "area_insights",
               "guide",
@@ -6086,7 +6086,7 @@
               }
             ],
             "title": "Found",
-            "description": "How many ships or images fit"
+            "description": "How many targets or images fit"
           }
         },
         "additionalProperties": false,
@@ -6134,7 +6134,7 @@
         ],
         "title": "ChatQuestion"
       },
-      "ChatShip": {
+      "ChatTarget": {
         "properties": {
           "id": {
             "type": "string",
@@ -6151,8 +6151,8 @@
           "id",
           "image_id"
         ],
-        "title": "ChatShip",
-        "description": "A ship in an answer, to show it on the map."
+        "title": "ChatTarget",
+        "description": "A target in an answer, to show it on the map."
       },
       "ChatStep": {
         "properties": {
@@ -6287,7 +6287,7 @@
         "title": "ChatTurn",
         "description": "One question or answer that was already on the page."
       },
-      "CheckedShips": {
+      "CheckedTargets": {
         "properties": {
           "found": {
             "type": "integer",
@@ -6304,7 +6304,7 @@
           "found",
           "false"
         ],
-        "title": "CheckedShips",
+        "title": "CheckedTargets",
         "description": "How a detector did on images that were kept apart, at its cut-off."
       },
       "Choice": {
@@ -6400,7 +6400,7 @@
           "review"
         ],
         "title": "Decisions",
-        "description": "One decision for several ships (REV-4)."
+        "description": "One decision for several targets (REV-4)."
       },
       "Download": {
         "properties": {
@@ -6491,7 +6491,7 @@
               "standing",
               "spacing",
               "time",
-              "ships"
+              "targets"
             ],
             "title": "Topic"
           },
@@ -6536,7 +6536,7 @@
           "fixed"
         ],
         "title": "FixedChange",
-        "description": "Whether something that is not a ship always stands where a detection is (FLT-2)."
+        "description": "Whether something that is not a target always stands where a detection is (FLT-2)."
       },
       "FoundImage": {
         "properties": {
@@ -6636,7 +6636,7 @@
           "bars"
         ],
         "title": "Gaps",
-        "description": "Distances from ship to ship at the same moment, in metres."
+        "description": "Distances from target to target at the same moment, in metres."
       },
       "Group": {
         "properties": {
@@ -6762,7 +6762,7 @@
           "outline"
         ],
         "title": "Hidden",
-        "description": "What clouds hid, so that \"no ships\" differs from \"could not see\" (FLT-6)."
+        "description": "What clouds hid, so that \"no targets\" differs from \"could not see\" (FLT-6)."
       },
       "Image": {
         "properties": {
@@ -6833,10 +6833,10 @@
             ],
             "title": "State"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships",
-            "description": "Ships that are not declined and not removed by a filter"
+            "title": "Targets",
+            "description": "Targets that are not declined and not removed by a filter"
           },
           "to_review": {
             "type": "integer",
@@ -6906,10 +6906,10 @@
             "title": "Cutoff",
             "description": "Score cut-off of its last run (DET-7)"
           },
-          "ais_ships": {
+          "ais_targets": {
             "type": "integer",
-            "title": "Ais Ships",
-            "description": "AIS ships that should be inside it",
+            "title": "Ais Targets",
+            "description": "AIS targets that should be inside it",
             "default": 0
           },
           "ais_missed": {
@@ -6929,7 +6929,7 @@
           "time_utc",
           "footprint",
           "state",
-          "ships",
+          "targets",
           "to_review",
           "removed",
           "in_library",
@@ -7030,7 +7030,7 @@
             },
             "type": "array",
             "title": "Left Out",
-            "description": "Images with ships that still wait for a review"
+            "description": "Images with targets that still wait for a review"
           },
           "first_utc": {
             "type": "string",
@@ -7055,9 +7055,9 @@
           "near_m": {
             "type": "number",
             "title": "Near M",
-            "description": "How near a ship must be to make a place occupied"
+            "description": "How near a target must be to make a place occupied"
           },
-          "water_km2": {
+          "area_km2": {
             "type": "number",
             "title": "Water Km2"
           },
@@ -7068,9 +7068,9 @@
             "type": "array",
             "title": "Images"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "moving": {
             "type": "integer",
@@ -7083,7 +7083,7 @@
           "not_corrected": {
             "type": "integer",
             "title": "Not Corrected",
-            "description": "Moving radar ships whose shift is not known, for want of a speed or heading"
+            "description": "Moving radar targets whose shift is not known, for want of a speed or heading"
           },
           "findings": {
             "items": {
@@ -7150,7 +7150,7 @@
             },
             "type": "array",
             "title": "Courses",
-            "description": "Moving ships for each of 16 directions, from north"
+            "description": "Moving targets for each of 16 directions, from north"
           },
           "speeds": {
             "items": {
@@ -7182,7 +7182,7 @@
           },
           "odd": {
             "items": {
-              "$ref": "#/components/schemas/OddShip"
+              "$ref": "#/components/schemas/OddTarget"
             },
             "type": "array",
             "title": "Odd"
@@ -7194,7 +7194,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Shapes",
-            "description": "GeoJSON: area, lanes, places, ships and gaps"
+            "description": "GeoJSON: area, lanes, places, targets and gaps"
           }
         },
         "additionalProperties": false,
@@ -7209,9 +7209,9 @@
           "days",
           "per_km2",
           "near_m",
-          "water_km2",
+          "area_km2",
           "images",
-          "ships",
+          "targets",
           "moving",
           "standing",
           "not_corrected",
@@ -7233,7 +7233,7 @@
           "shapes"
         ],
         "title": "Insights",
-        "description": "What the reviewed ships tell about an area."
+        "description": "What the reviewed targets tell about an area."
       },
       "InsightsGrid": {
         "properties": {
@@ -7278,7 +7278,7 @@
             },
             "type": "array",
             "title": "All",
-            "description": "Ships on `per_km2` at any moment"
+            "description": "Targets on `per_km2` at any moment"
           },
           "moving": {
             "items": {
@@ -7321,7 +7321,7 @@
             },
             "type": "array",
             "title": "Occupied",
-            "description": "Share of images with a ship within `near_m`"
+            "description": "Share of images with a target within `near_m`"
           },
           "seen": {
             "items": {
@@ -7387,9 +7387,9 @@
             "title": "Seen Share",
             "description": "Of all water in the area, from 0 to 1"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "moving": {
             "type": "integer",
@@ -7409,7 +7409,7 @@
               }
             ],
             "title": "Density",
-            "description": "Ships on `per_km2` of water; empty if it shows too little water"
+            "description": "Targets on `per_km2` of water; empty if it shows too little water"
           }
         },
         "additionalProperties": false,
@@ -7421,7 +7421,7 @@
           "satellite",
           "seen_km2",
           "seen_share",
-          "ships",
+          "targets",
           "moving",
           "standing",
           "density"
@@ -7459,16 +7459,16 @@
           "width_km": {
             "type": "number",
             "title": "Width Km",
-            "description": "Holds 80 % of its ships"
+            "description": "Holds 80 % of its targets"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "images": {
             "type": "integer",
             "title": "Images",
-            "description": "Images with a ship in it"
+            "description": "Images with a target in it"
           },
           "images_seen": {
             "type": "integer",
@@ -7501,7 +7501,7 @@
               }
             ],
             "title": "Length M",
-            "description": "Median length of its ships"
+            "description": "Median length of its targets"
           },
           "a_day": {
             "anyOf": [
@@ -7513,7 +7513,7 @@
               }
             ],
             "title": "A Day",
-            "description": "Ships that pass in a day, an estimate"
+            "description": "Targets that pass in a day, an estimate"
           },
           "a_day_low": {
             "anyOf": [
@@ -7547,7 +7547,7 @@
               }
             ],
             "title": "Gap Km",
-            "description": "Median distance from a ship to the one ahead"
+            "description": "Median distance from a target to the one ahead"
           },
           "gaps": {
             "type": "integer",
@@ -7580,7 +7580,7 @@
           "towards",
           "length_km",
           "width_km",
-          "ships",
+          "targets",
           "images",
           "images_seen",
           "speed_kn",
@@ -7614,9 +7614,9 @@
             "title": "Near Shore",
             "description": "Most lie less than 1 km from shore"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships",
+            "title": "Targets",
             "description": "Counted again in each image"
           },
           "images": {
@@ -7661,7 +7661,7 @@
               }
             ],
             "title": "Gap M",
-            "description": "Median distance to the next standing ship"
+            "description": "Median distance to the next standing target"
           }
         },
         "additionalProperties": false,
@@ -7671,7 +7671,7 @@
           "lon",
           "lat",
           "near_shore",
-          "ships",
+          "targets",
           "images",
           "images_seen",
           "at_once",
@@ -7681,7 +7681,7 @@
           "gap_m"
         ],
         "title": "InsightsPlace",
-        "description": "Where ships lie still together."
+        "description": "Where targets lie still together."
       },
       "InsightsRequest": {
         "properties": {
@@ -7775,9 +7775,9 @@
             ],
             "title": "Seconds Left"
           },
-          "ships_so_far": {
+          "targets_so_far": {
             "type": "integer",
-            "title": "Ships So Far"
+            "title": "Targets So Far"
           },
           "detector": {
             "type": "string",
@@ -7823,7 +7823,7 @@
           "progress",
           "seconds_used",
           "seconds_left",
-          "ships_so_far",
+          "targets_so_far",
           "detector",
           "whole_image"
         ],
@@ -7954,7 +7954,7 @@
       },
       "Line": {
         "properties": {
-          "stern": {
+          "start": {
             "prefixItems": [
               {
                 "type": "number",
@@ -7972,7 +7972,7 @@
             "minItems": 2,
             "title": "Stern"
           },
-          "bow": {
+          "end": {
             "prefixItems": [
               {
                 "type": "number",
@@ -7994,11 +7994,11 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "stern",
-          "bow"
+          "start",
+          "end"
         ],
         "title": "Line",
-        "description": "Drawn along a ship, from its stern to its bow. Gives place, length and heading."
+        "description": "Drawn along a target, from its start to its end. Gives place, length and heading."
       },
       "LoadedArea": {
         "properties": {
@@ -8087,7 +8087,7 @@
           "review"
         ],
         "title": "MotionBefore",
-        "description": "What `Motions` replaced in one ship, to take it back."
+        "description": "What `Motions` replaced in one target, to take it back."
       },
       "Motions": {
         "properties": {
@@ -8111,9 +8111,9 @@
           "motion"
         ],
         "title": "Motions",
-        "description": "Whether several ships sail, as the operator sees it."
+        "description": "Whether several targets sail, as the operator sees it."
       },
-      "NewShip": {
+      "NewTarget": {
         "properties": {
           "image_id": {
             "type": "string",
@@ -8129,8 +8129,8 @@
           "image_id",
           "line"
         ],
-        "title": "NewShip",
-        "description": "A ship that the detector missed (REV-7)."
+        "title": "NewTarget",
+        "description": "A target that the detector missed (REV-7)."
       },
       "Now": {
         "properties": {
@@ -8144,7 +8144,7 @@
           "library": {
             "type": "integer",
             "title": "Library",
-            "description": "Goes up when images or ships changed, so fetch them again"
+            "description": "Goes up when images or targets changed, so fetch them again"
           },
           "making_pictures": {
             "type": "integer",
@@ -8188,11 +8188,11 @@
         "title": "Now",
         "description": "What the interface shows live. Sent again after every change."
       },
-      "OddShip": {
+      "OddTarget": {
         "properties": {
-          "ship_id": {
+          "target_id": {
             "type": "string",
-            "title": "Ship Id"
+            "title": "Target Id"
           },
           "image_id": {
             "type": "string",
@@ -8224,14 +8224,14 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "ship_id",
+          "target_id",
           "image_id",
           "lon",
           "lat",
           "why",
           "about"
         ],
-        "title": "OddShip"
+        "title": "OddTarget"
       },
       "Orthophoto": {
         "properties": {
@@ -8282,9 +8282,9 @@
             "$ref": "#/components/schemas/Satellite",
             "description": "L8 stands for both Landsat satellites"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "others": {
             "type": "integer",
@@ -8318,7 +8318,7 @@
         "type": "object",
         "required": [
           "satellite",
-          "ships",
+          "targets",
           "others",
           "images",
           "missing",
@@ -8371,10 +8371,10 @@
             "format": "date-time",
             "title": "Made Utc"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships",
-            "description": "Ships that it learned from"
+            "title": "Targets",
+            "description": "Targets that it learned from"
           },
           "others": {
             "type": "integer",
@@ -8389,19 +8389,19 @@
           "cutoff": {
             "type": "number",
             "title": "Cutoff",
-            "description": "Its own score cut-off, with which it finds as many ships"
+            "description": "Its own score cut-off, with which it finds as many targets"
           },
           "checked": {
             "type": "integer",
             "title": "Checked",
-            "description": "Reviewed ships that were kept apart for the comparison"
+            "description": "Reviewed targets that were kept apart for the comparison"
           },
           "before": {
-            "$ref": "#/components/schemas/CheckedShips",
+            "$ref": "#/components/schemas/CheckedTargets",
             "description": "The published detector on those"
           },
           "after": {
-            "$ref": "#/components/schemas/CheckedShips",
+            "$ref": "#/components/schemas/CheckedTargets",
             "description": "This version on those"
           },
           "in_use": {
@@ -8415,7 +8415,7 @@
           "id",
           "number",
           "made_utc",
-          "ships",
+          "targets",
           "others",
           "lost_images",
           "cutoff",
@@ -8425,7 +8425,7 @@
           "in_use"
         ],
         "title": "OwnVersion",
-        "description": "A detector that learned from the operator's own reviewed ships (DET-9)."
+        "description": "A detector that learned from the operator's own reviewed targets (DET-9)."
       },
       "PdfRequest": {
         "properties": {
@@ -8623,7 +8623,7 @@
         "title": "SelfCheck",
         "description": "A number that was worked out twice, in two ways."
       },
-      "Ship": {
+      "Target": {
         "properties": {
           "id": {
             "type": "string",
@@ -8715,7 +8715,7 @@
             ],
             "title": "Speed Kn"
           },
-          "ship_type": {
+          "target_type": {
             "anyOf": [
               {
                 "type": "string"
@@ -8724,7 +8724,7 @@
                 "type": "null"
               }
             ],
-            "title": "Ship Type"
+            "title": "Target Type"
           },
           "motion": {
             "$ref": "#/components/schemas/Motion"
@@ -8827,7 +8827,7 @@
           "width_m",
           "heading_deg",
           "speed_kn",
-          "ship_type",
+          "target_type",
           "motion",
           "motion_by",
           "review",
@@ -8840,9 +8840,9 @@
           "zone",
           "note"
         ],
-        "title": "Ship"
+        "title": "Target"
       },
-      "ShipChange": {
+      "TargetChange": {
         "properties": {
           "line": {
             "anyOf": [
@@ -8951,7 +8951,7 @@
               }
             ]
           },
-          "ship_type": {
+          "target_type": {
             "anyOf": [
               {
                 "type": "string",
@@ -8961,12 +8961,12 @@
                 "type": "null"
               }
             ],
-            "title": "Ship Type"
+            "title": "Target Type"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "ShipChange",
+        "title": "TargetChange",
         "description": "What an operator can change. Empty fields stay as they are."
       },
       "Status": {
@@ -9109,21 +9109,21 @@
             "type": "string",
             "title": "Folder"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "left_out": {
             "type": "integer",
             "title": "Left Out",
-            "description": "Ships whose image files are not there any more"
+            "description": "Targets whose image files are not there any more"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "folder",
-          "ships",
+          "targets",
           "left_out"
         ],
         "title": "TrainingExport"

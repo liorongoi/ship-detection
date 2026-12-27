@@ -1,7 +1,7 @@
-// What the reviewed ships of many images tell about an area, and the questions about them.
+// What the reviewed targets of many images tell about an area, and the questions about them.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type AreaImages, type Group, type Insights } from './api';
-import { Chat, type ShownShip, type Talking } from './chat';
+import { Chat, type ShownTarget, type Talking } from './chat';
 import { Board } from './board';
 import { useKeys } from './gallery';
 import { InsightMap, RAMP, type Surface } from './insightmap';
@@ -11,12 +11,12 @@ import { useApp } from './state';
 import { AIS, distance, metres, percent, SATELLITE, TYPE } from './text';
 import { leftToRight, many, t, word } from './language';
 
-type Topic = 'short' | 'crowding' | 'traffic' | 'standing' | 'spacing' | 'time' | 'ships' | 'odd' | 'accuracy' | 'checks';
+type Topic = 'short' | 'crowding' | 'traffic' | 'standing' | 'spacing' | 'time' | 'targets' | 'odd' | 'accuracy' | 'checks';
 type Finding = Insights['findings'][number];
 type Bars = { name: string; value: number }[];
 
 const TOPIC: Record<Topic, string> = {
-  short: t`In short`, crowding: t`Crowding`, traffic: t`Lanes`, standing: t`Standing`, spacing: t`Spacing`, time: t`Days`, ships: t`Ships`, odd: t`Unusual`, accuracy: t`Accuracy`, checks: t`Checks`,
+  short: t`In short`, crowding: t`Crowding`, traffic: t`Lanes`, standing: t`Standing`, spacing: t`Spacing`, time: t`Days`, targets: t`Targets`, odd: t`Unusual`, accuracy: t`Accuracy`, checks: t`Checks`,
 };
 /** What the map shows first for each topic. */
 const SURFACE: Partial<Record<Topic, Surface>> = { traffic: 'moving', standing: 'standing', spacing: 'moving' };
@@ -24,10 +24,10 @@ const SURFACE: Partial<Record<Topic, Surface>> = { traffic: 'moving', standing: 
 const water = (found: Insights) => t`${found.per_km2.toLocaleString('en')} km²`;
 const near = (metres: number) => distance(metres < 1000 ? Math.round(metres) : metres);
 const SURFACES: Record<Surface, { name: string; unit: string }> = {
-  all: { name: t`All ships`, unit: t`ships on AREA` },
-  moving: { name: t`Moving ships`, unit: t`moving ships on AREA` },
-  standing: { name: t`Standing ships`, unit: t`standing ships on AREA` },
-  occupied: { name: t`How often a ship is near`, unit: t`of images with a ship within NEAR` },
+  all: { name: t`All targets`, unit: t`targets on AREA` },
+  moving: { name: t`Moving targets`, unit: t`moving targets on AREA` },
+  standing: { name: t`Standing targets`, unit: t`standing targets on AREA` },
+  occupied: { name: t`How often a target is near`, unit: t`of images with a target within NEAR` },
   seen: { name: t`How often it was seen`, unit: t`images show this place` },
 };
 const ODD: Record<Insights['odd'][number]['why'], string> = {
@@ -49,7 +49,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  const [ship, setShip] = useState<ShownShip | null>(null); // from an answer
+  const [target, setTarget] = useState<ShownTarget | null>(null); // from an answer
   const [report, setReport] = useState<{ folder: string; busy: boolean } | null>(null);
   const [saving, setSaving] = useState(false); // the report as a PDF
 
@@ -57,7 +57,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
     let here = true;
     api.insightAreas().then((a) => here && setAreas(a), (e: Error) => here && setProblem(e.message));
     return () => { here = false; };
-  }, [app.images, app.ships]);
+  }, [app.images, app.targets]);
 
   const group = areas?.find((a) => keyOf(a) === view.first) ?? areas?.[0];
   const chosen = useMemo(() => group?.image_ids.filter((id) => !view.off.has(id)) ?? [], [group, view.off]);
@@ -76,7 +76,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
       .then((f) => here && setFound(f), (e: Error) => here && setProblem(e.message))
       .finally(() => here && setBusy(false));
     return () => { here = false; setBusy(false); };
-  }, [ask, ready, app.area, app.ships]);
+  }, [ask, ready, app.area, app.targets]);
 
   const write = async () => {
     setReport({ folder: '', busy: true });
@@ -119,8 +119,8 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
         )}
         {areas && !group ? (
           <div className="begin">
-            <p>{t`Here you will see where ships gather, the lanes they follow and how far apart they keep.`}</p>
-            <p className="soft">{t`Search some images of the same water for ships first, and review the ships.`}</p>
+            <p>{t`Here you will see where targets gather, the lanes they follow and how far apart they keep.`}</p>
+            <p className="soft">{t`Search some images of the same water for targets first, and review the targets.`}</p>
             <button className="main" onClick={() => app.go('map')}>{t`Go to the map`}</button>
           </div>
         ) : choosing && group ? (
@@ -128,10 +128,10 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
         ) : waiting.length > 0 && !view.skip ? (
           <div className="begin">
             <h3>{t`Review first`}</h3>
-            <p>{waitingFor(many(waiting.reduce((sum, id) => sum + group!.to_review[id]!, 0), 'ship'), waiting.length)}</p>
-            <p className="soft">{t`Insights count only ships that you kept, so that a wave or a platform does not become traffic.`}</p>
+            <p>{waitingFor(many(waiting.reduce((sum, id) => sum + group!.to_review[id]!, 0), 'target'), waiting.length)}</p>
+            <p className="soft">{t`Insights count only targets that you kept, so that a wave or a platform does not become traffic.`}</p>
             <div className="row wrap">
-              <button className="main" onClick={() => app.go('gallery')}>{t`Review the ships`}</button>
+              <button className="main" onClick={() => app.go('gallery')}>{t`Review the targets`}</button>
               {ready > 0 && <button onClick={() => change({ skip: true })}>{waiting.length === 1 ? t`Go on without this image` : t`Go on without these images`}</button>}
             </div>
           </div>
@@ -145,9 +145,9 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
           </div>
         )}
         </section>
-        {app.status && app.status.chat !== 'none' && <Chat talking={talking} card={app.status.chat !== 'no_card'} show={setShip} />}
+        {app.status && app.status.chat !== 'none' && <Chat talking={talking} card={app.status.chat !== 'no_card'} show={setTarget} />}
       </div>
-      <Stage dark={dark} found={found} topic={view.topic} ship={ship} leave={() => setShip(null)} talking={talking} />
+      <Stage dark={dark} found={found} topic={view.topic} target={target} leave={() => setTarget(null)} talking={talking} />
     </div>
   );
 }
@@ -164,8 +164,8 @@ function nameOf(area: AreaImages, areas: AreaImages[], groups: Group[]): string 
   return same.length > 1 ? t`${job}, area ${place}, ${count}` : t`${job}, ${count}`;
 }
 
-const waitingFor = (ships: string, images: number) =>
-  images === 1 ? t`${ships} in ${many(images, 'image')} still waits for your decision.` : t`${ships} in ${many(images, 'image')} still wait for your decision.`;
+const waitingFor = (targets: string, images: number) =>
+  images === 1 ? t`${targets} in ${many(images, 'image')} still waits for your decision.` : t`${targets} in ${many(images, 'image')} still wait for your decision.`;
 
 /** Which images count. */
 function Choose({ group, off, change }: { group: AreaImages; off: Set<string>; change: (off: Set<string>) => void }) {
@@ -178,7 +178,7 @@ function Choose({ group, off, change }: { group: AreaImages; off: Set<string>; c
           <label className="item" key={image.id}>
             <input type="checkbox" checked={!off.has(image.id)} onChange={() => { const now = new Set(off); if (!now.delete(image.id)) now.add(image.id); change(now); }} />
             <span className="cut">{imageName(image)}</span>
-            <span className="state">{group.to_review[image.id] ? t`${group.to_review[image.id]!} to review` : many(image.ships, 'ship')}</span>
+            <span className="state">{group.to_review[image.id] ? t`${group.to_review[image.id]!} to review` : many(image.targets, 'target')}</span>
           </label>
         )}
       </Pages>
@@ -202,11 +202,11 @@ function Told({ found, topic, choose }: { found: Insights; topic: Topic; choose:
         {(Object.keys(TOPIC) as Topic[]).map((t) => <button key={t} aria-pressed={t === topic} onClick={() => choose(t)}>{TOPIC[t]}{t === 'checks' && failed ? ' !' : ''}</button>)}
       </div>
       {topic === 'odd' ? (
-        <Pages key={topic} items={found.odd} height={5} empty={t`Every ship fits the pattern.`}>
+        <Pages key={topic} items={found.odd} height={5} empty={t`Every target fits the pattern.`}>
           {(o) => (
-            <div className="item odd" key={o.why + o.ship_id}>
+            <div className="item odd" key={o.why + o.target_id}>
               <div><b>{ODD[o.why]}</b><span className="soft two-lines" title={o.about}>{o.about}</span></div>
-              <button title={t`Open ${names.get(o.image_id) ?? t`its image`} on the map`} onClick={() => app.show(o.image_id, o.ship_id)}>{t`Show`}</button>
+              <button title={t`Open ${names.get(o.image_id) ?? t`its image`} on the map`} onClick={() => app.show(o.image_id, o.target_id)}>{t`Show`}</button>
             </div>
           )}
         </Pages>
@@ -220,7 +220,7 @@ function Told({ found, topic, choose }: { found: Insights; topic: Topic; choose:
           ) : <Summary key="summary" found={found} />}
         </Pages>
       ) : topic === 'checks' ? (
-        <Pages key={topic} items={found.checks} height={5.4} empty={t`Too few ships to check anything.`}>
+        <Pages key={topic} items={found.checks} height={5.4} empty={t`Too few targets to check anything.`}>
           {(c) => <div className="item one" key={c.what}><b>{c.passed ? t`✓ Agrees` : t`! Differs, so it is left out`}</b><span className="soft two-lines" title={c.what}>{c.what}</span><span className="soft cut">{t`${c.first} and ${c.second}`}</span></div>}
         </Pages>
       ) : (
@@ -238,19 +238,19 @@ function Summary({ found }: { found: Insights }) {
   return (
     <div className="item one">
       <b>{between !== undefined ? t`Radar and optical images lie ${Math.round(between)} m apart` : found.basis === 'both' ? t`Radar to optical could not be measured` : t`Only one kind of image, nothing to compare`}</b>
-      <span className="soft two-lines">{Object.keys(a.corrected).length ? t`The radar ships were moved by what was measured, so that they fit.` : t`The ships stay where the images show them.`}</span>
+      <span className="soft two-lines">{Object.keys(a.corrected).length ? t`The radar targets were moved by what was measured, so that they fit.` : t`The targets stay where the images show them.`}</span>
     </div>
   );
 }
 
-function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking; dark: boolean; found: Insights | null; topic: Topic; ship: ShownShip | null; leave: () => void }) {
+function Stage({ dark, found, topic, target, leave, talking }: { talking: Talking; dark: boolean; found: Insights | null; topic: Topic; target: ShownTarget | null; leave: () => void }) {
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<InsightMap | null>(null);
   useKeys({ BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1) });
   const [at, setAt] = useState<{ lng: number; lat: number } | null>(null);
   const [surface, setSurface] = useState<Surface>('all');
-  const [ships, setShips] = useState(true);
+  const [targets, setTargets] = useState(true);
   useEffect(() => {
     const made = new InsightMap(host.current!, dark ? 'dark' : 'light', ({ lng, lat }) => setAt({ lng, lat }));
     setChart(made);
@@ -264,11 +264,11 @@ function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking;
   }, [found, surface]);
   useEffect(() => { if (found) chart?.setInsights(found); }, [chart, found]);
   useEffect(() => { if (found) chart?.setSurface(found, surface, most); }, [chart, found, surface, most]);
-  useEffect(() => chart?.show({ lanes: ['short', 'crowding', 'traffic', 'odd'].includes(topic), places: ['short', 'crowding', 'standing', 'odd'].includes(topic), ships, gaps: topic === 'spacing' }), [chart, topic, ships]);
+  useEffect(() => chart?.show({ lanes: ['short', 'crowding', 'traffic', 'odd'].includes(topic), places: ['short', 'crowding', 'standing', 'odd'].includes(topic), targets, gaps: topic === 'spacing' }), [chart, topic, targets]);
 
-  // The ship that an answer named, with a frame around it.
-  const named = ship ? app.ships.features.find((f) => f.properties!.id === ship.id) : undefined;
-  const image = ship ? app.images.find((i) => i.id === ship.image_id) : undefined;
+  // The target that an answer named, with a frame around it.
+  const named = target ? app.targets.features.find((f) => f.properties!.id === target.id) : undefined;
+  const image = target ? app.images.find((i) => i.id === target.image_id) : undefined;
   useEffect(() => chart?.point(named as GeoJSON.Feature<GeoJSON.Point> | undefined), [chart, named]);
 
   const under = found && at ? valueAt(found.grid, surface, at) : null;
@@ -281,7 +281,7 @@ function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking;
         <select aria-label={t`Colours show`} value={surface} disabled={!found} onChange={(e) => setSurface(e.target.value as Surface)}>
           {Object.entries(SURFACES).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <button aria-pressed={ships} onClick={() => setShips(!ships)}>{t`Ships`}</button>
+        <button aria-pressed={targets} onClick={() => setTargets(!targets)}>{t`Targets`}</button>
         <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
         <button aria-label={t`Zoom out`} title={t`Zoom out, with [`} onClick={() => chart?.zoom(-1)}>−</button>
       </div>
@@ -293,11 +293,11 @@ function Stage({ dark, found, topic, ship, leave, talking }: { talking: Talking;
           <span className="soft cut">{under === null ? unit : t`here ${say(under)} ${unit}`}</span>
         </div>
       )}
-      {ship && image ? (
-        <div className="card" aria-label={t`Ship from an answer`}>
+      {target && image ? (
+        <div className="card" aria-label={t`Target from an answer`}>
           <h3>{imageName(image)}</h3>
           <dl><dt>{t`Length`}</dt><dd>{named?.properties!.length ? metres(named.properties!.length) : t`not known`}</dd><dt>{t`Motion`}</dt><dd>{named ? word(named.properties!.motion) : t`not known`}</dd></dl>
-          <div className="row wrap"><button className="main" onClick={() => app.show(ship.image_id, ship.id)}>{t`See it in the image`}</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>{t`Back to the area`}</button></div>
+          <div className="row wrap"><button className="main" onClick={() => app.show(target.image_id, target.id)}>{t`See it in the image`}</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>{t`Back to the area`}</button></div>
         </div>
       ) : found && <Graphs found={found} topic={topic} />}
       {talking.tables && <Board tables={talking.tables} close={() => talking.lay(null)} />}
@@ -320,15 +320,15 @@ function Graphs({ found, topic }: { found: Insights; topic: Topic }) {
   const charts: { name: string; about: React.ReactNode; says?: string }[] = [];
   const bars = (name: string, values: Bars, says?: string) => { if (some(values)) charts.push({ name, says, about: <Chart name={name} bars={values} /> }); };
   if (topic === 'traffic') {
-    if (some(found.courses)) charts.push({ name: t`Directions`, says: t`Where moving ships head. A larger wedge means more ships.`, about: <Rose bars={found.courses} /> });
-    bars(t`Speed`, found.speeds, t`How many moving ships sail at each speed.`);
+    if (some(found.courses)) charts.push({ name: t`Directions`, says: t`Where moving targets head. A larger wedge means more targets.`, about: <Rose bars={found.courses} /> });
+    bars(t`Speed`, found.speeds, t`How many moving targets sail at each speed.`);
   }
-  if (topic === 'spacing') { // to the nearest other ship
-    bars(t`Moving ships`, found.moving_gaps?.bars ?? []);
-    bars(t`Standing ships`, found.standing_gaps?.bars ?? []);
+  if (topic === 'spacing') { // to the nearest other target
+    bars(t`Moving targets`, found.moving_gaps?.bars ?? []);
+    bars(t`Standing targets`, found.standing_gaps?.bars ?? []);
   }
-  if (topic === 'time') charts.push({ name: t`Ships on ${water(found)}`, about: <Days images={found.images} on={water(found)} /> });
-  if (topic === 'ships') {
+  if (topic === 'time') charts.push({ name: t`Targets on ${water(found)}`, about: <Days images={found.images} on={water(found)} /> });
+  if (topic === 'targets') {
     bars(t`Length`, found.lengths);
     bars(found.ais.length ? 'AIS' : t`Type, a guess`, found.ais.length ? found.ais.map((b) => ({ ...b, name: AIS[b.name as keyof typeof AIS] ?? b.name })) : found.types.slice(0, 7).map((b) => ({ ...b, name: TYPE[b.name] ?? word(b.name) })));
   }
@@ -356,7 +356,7 @@ function Days({ images, on }: { on: string; images: Insights['images'] }) {
       <div className="days">
         {images.map((i) => (
           <i key={i.id} className={i.satellite === 'S1' ? 'radar' : undefined} style={{ height: `${Math.max(2, ((i.density ?? 0) / most) * 100)}%` }}
-            title={t`${SATELLITE[i.satellite]}, ${i.time_utc.slice(0, 10)}, ${i.clock} by the sun: ${i.ships} ships, ${i.density === null ? t`too little water seen` : t`${i.density} on ${on}`}, ${percent(i.seen_share)} of the water seen`} />
+            title={t`${SATELLITE[i.satellite]}, ${i.time_utc.slice(0, 10)}, ${i.clock} by the sun: ${i.targets} targets, ${i.density === null ? t`too little water seen` : t`${i.density} on ${on}`}, ${percent(i.seen_share)} of the water seen`} />
         ))}
       </div>
       <div className="row soft"><span>{images[0]!.time_utc.slice(0, 10)}</span><span className="push">{images.at(-1)!.time_utc.slice(0, 10)}</span></div>
@@ -365,7 +365,7 @@ function Days({ images, on }: { on: string; images: Insights['images'] }) {
   );
 }
 
-/** Where moving ships head. The surface of each part shows the number. */
+/** Where moving targets head. The surface of each part shows the number. */
 function Rose({ bars }: { bars: Bars }) {
   const most = Math.max(...bars.map((b) => b.value));
   const at = (far: number, degrees: number) => `${(far * Math.sin((degrees * Math.PI) / 180)).toFixed(1)},${(-far * Math.cos((degrees * Math.PI) / 180)).toFixed(1)}`;

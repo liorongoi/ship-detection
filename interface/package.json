@@ -1,5 +1,5 @@
 {
-  "name": "ship-detection-interface",
+  "name": "visint-baseline-interface",
   "private": true,
   "type": "module",
   "scripts": {

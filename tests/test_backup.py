@@ -10,11 +10,11 @@ from contextlib import closing
 import numpy as np
 import pytest
 from rasterio.transform import from_origin
-from shipdet_service import backup
-from shipdet_service.app import Service
-from shipdet_service.backup import _only_tables, own_disk
-from shipdet_service.jobs import JobProblem
-from shipdet_service.store import Store
+from visint_service import backup
+from visint_service.app import Service
+from visint_service.backup import _only_tables, own_disk
+from visint_service.jobs import JobProblem
+from visint_service.store import Store
 
 from .conftest import save
 
@@ -22,7 +22,7 @@ RING = [[50, 15], [51, 15], [51, 16], [50, 16], [50, 15]]
 DISK = "D:/images/x" if os.name == "nt" else "/images/x"
 SETTINGS = '{"area": null, "cutoff": 0.5, "allow_gpu": true}'
 SHAPE = json.dumps({"type": "Polygon", "coordinates": [RING]})
-A, B, SHIP = "a" * 32, "b" * 32, str(uuid.uuid4())
+A, B, TARGET = "a" * 32, "b" * 32, str(uuid.uuid4())
 IMAGE = """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc, footprint,
                               path, in_library, added_utc)
            VALUES (?, 'c', 'n', 'S2', 'MSIL1C', '2024-01-01T00:00:00Z', ?, ?, 0, 't')"""
@@ -44,7 +44,7 @@ def restore(tmp_path):
         with closing(sqlite3.connect(made, autocommit=True)) as db:
             db.execute("PRAGMA journal_mode = DELETE")
             db.executescript(script)
-        path = tmp_path / "x.shipbackup"
+        path = tmp_path / "x.visintbackup"
         with zipfile.ZipFile(path, "w") as file:
             file.write(made, "project.db")
             for name, content in (files or {}).items():
@@ -58,9 +58,9 @@ def restore(tmp_path):
 
 
 def test_an_honest_one_is_restored(restore):
-    service = restore((IMAGE, (A, SHAPE, DISK)), (JOB, (B, A, SETTINGS)), (DRAWN, (SHIP, A)))
+    service = restore((IMAGE, (A, SHAPE, DISK)), (JOB, (B, A, SETTINGS)), (DRAWN, (TARGET, A)))
     [image] = service.library.images()
-    assert (image.id, image.ships) == (A, 1)
+    assert (image.id, image.targets) == (A, 1)
     assert service.library.path(A).as_posix() == DISK
 
 
@@ -85,7 +85,7 @@ def test_numbers_that_are_paths(restore, number):
 
 
 def test_endless_names_are_refused(restore):
-    rows = (IMAGE, (A, SHAPE, DISK)), (DRAWN, (SHIP, A))
+    rows = (IMAGE, (A, SHAPE, DISK)), (DRAWN, (TARGET, A))
     logged = "INSERT INTO decision (detection_id, time_utc, {0}) VALUES ('x', 't', {1})"
     for sql in (
         "UPDATE image SET name = ?",

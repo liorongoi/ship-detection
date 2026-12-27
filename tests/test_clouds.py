@@ -7,11 +7,11 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import from_origin
-from shipdet_contracts.detector import Satellite
-from shipdet_worker import job
-from shipdet_worker.clouds import _raster, read_clouds
-from shipdet_worker.products import recognise
-from shipdet_worker.scenes import open_scene
+from visint_contracts.detector import Satellite
+from visint_worker import job
+from visint_worker.clouds import _raster, read_clouds
+from visint_worker.products import recognise
+from visint_worker.scenes import open_scene
 
 from .fake_worker import BrightSpots
 
@@ -47,7 +47,7 @@ def add_clouds(product: Path, kind: str) -> None:
 
 
 @pytest.mark.parametrize("kind", ["jp2", "gml"])
-def test_ships_under_clouds_are_marked(large_image, tmp_path, kind):
+def test_targets_under_clouds_are_marked(large_image, tmp_path, kind):
     add_clouds(large_image, kind)
     product = recognise(large_image)
     with open_scene(product) as scene:
@@ -66,13 +66,13 @@ def test_ships_under_clouds_are_marked(large_image, tmp_path, kind):
     assert job.main(folder, load=BrightSpots) == 0
     result = json.loads((folder / "result.json").read_text())
     assert result["hidden"]["share"] == pytest.approx(0.09, abs=0.002)
-    # The tile at the corner is all cloud, so the ship there was not even looked for.
-    places = {(round(s["column"] - 0.5), round(s["row"] - 0.5)): s for s in result["ships"]}
+    # The tile at the corner is all cloud, so the target there was not even looked for.
+    places = {(round(s["column"] - 0.5), round(s["row"] - 0.5)): s for s in result["targets"]}
     assert places[1500, 1490].get("reason") is None
     assert all(s.get("reason") == "cloud" for (x, y), s in places.items() if x < 600 and y < 600)
 
 
-def test_a_small_cloud_is_taken_for_the_ship_itself(large_image):
+def test_a_small_cloud_is_taken_for_the_target_itself(large_image):
     add_clouds(large_image, "jp2")
     path = next(large_image.rglob("MSK_CLASSI_B00.jp2"))
     with rasterio.open(path, "r+") as file:

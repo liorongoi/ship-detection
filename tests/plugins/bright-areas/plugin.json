@@ -1,0 +1,38 @@
+{
+  "name": "bright-areas",
+  "title": {
+    "en": "Bright areas",
+    "he": "שטחים בהירים"
+  },
+  "version": "1",
+  "where": "anywhere",
+  "shape": "area",
+  "classes": {
+    "tank": {
+      "en": "Tank",
+      "he": "מכל"
+    }
+  },
+  "features": [],
+  "detectors": [
+    {
+      "satellites": [
+        "S2"
+      ],
+      "bands": [
+        "B04",
+        "B03",
+        "B02",
+        "B08"
+      ],
+      "cutoff": 0.5,
+      "smallest_m": 0,
+      "tile_size": 512,
+      "overlap": 64,
+      "run": {
+        "kind": "python",
+        "file": "plugin.py"
+      }
+    }
+  ]
+}

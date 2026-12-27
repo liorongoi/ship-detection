@@ -24,7 +24,7 @@ import numpy as np
 import rasterio
 from rasterio.features import sieve
 from rasterio.transform import from_origin
-from shipdet_worker.land import BLOCK, block_name
+from visint_worker.land import BLOCK, block_name
 
 COVER = (
     "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
@@ -36,7 +36,7 @@ EARTH = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/g
 AREAS = ((21, 9, 78, 39), (-84, 6, -75, 12))
 NO_DATA, WATER = 0, 80
 PIXELS = 9000  # for each block, so about 37 m
-SMALLEST_ISLAND = 10  # pixels; smaller spots are often ships that lay still for a year
+SMALLEST_ISLAND = 10  # pixels; smaller spots are often targets that lay still for a year
 CREDIT = "ESA WorldCover 2021 (contains Copernicus Sentinel data) · Natural Earth · Satlas"
 
 

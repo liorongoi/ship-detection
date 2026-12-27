@@ -74,14 +74,14 @@ if ($Gpu) {
 Invoke-Checked $python -I "$PSScriptRoot\components.py" "$app\components.txt"
 
 # Proves that the pieces fit together before they are packed.
-Invoke-Checked $python -I -c "import openvino, torch, torchvision, shipdet_service.main, shipdet_worker.job, tkinter; from pathlib import Path; assert (Path(shipdet_service.main.__file__).parent / 'interface/index.html').is_file()"
+Invoke-Checked $python -I -c "import openvino, torch, torchvision, visint_service.main, visint_worker.job, tkinter; from pathlib import Path; assert (Path(visint_service.main.__file__).parent / 'interface/index.html').is_file()"
 
-$version = & $python -I -c "from importlib.metadata import version; print(version('ship-detection'))"
+$version = & $python -I -c "from importlib.metadata import version; print(version('visint-baseline'))"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/DChatModel1=$($chat.model.files[0].name)" "/DChatModel2=$($chat.model.files[1].name)" "/O$Output" "$PSScriptRoot\app.iss"
 
 # So that the copy can be checked after it was carried to another computer (INS-5).
-Get-ChildItem $Output -File -Filter "navalytics-*" | ForEach-Object {
+Get-ChildItem $Output -File -Filter "visint-baseline-*" | ForEach-Object {
     "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)"
 } | Set-Content "$Output\checksums.txt" -Encoding ascii
 if ($Gpu) { $chat.model.files | ForEach-Object { "$($_.sha256)  $($_.name)" } | Add-Content "$Output\checksums.txt" -Encoding ascii }

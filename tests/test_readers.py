@@ -8,14 +8,14 @@ from pathlib import Path
 import psutil
 import pytest
 import torch
-from shipdet_contracts.detector import Satellite
-from shipdet_worker import job
-from shipdet_worker.detect import _groups
-from shipdet_worker.device import DeviceChoice
-from shipdet_worker.products import recognise
-from shipdet_worker.readers import MOST, how_many, more_readers
-from shipdet_worker.scenes import open_scene
-from shipdet_worker.tiling import Tile, plan_tiles
+from visint_contracts.detector import Satellite
+from visint_worker import job
+from visint_worker.detect import _groups
+from visint_worker.device import DeviceChoice
+from visint_worker.products import recognise
+from visint_worker.readers import MOST, how_many, more_readers
+from visint_worker.scenes import open_scene
+from visint_worker.tiling import Tile, plan_tiles
 
 from .conftest import make_sentinel1
 
@@ -26,7 +26,7 @@ class Plain:
     def prepare(self, pixels):
         return torch.from_numpy(pixels.copy())
 
-    def may_hold_ship(self, pixels):
+    def may_hold_target(self, pixels):
         return pixels[0, 0, 0] % 3 != 0
 
 
@@ -69,8 +69,8 @@ def test_a_reader_that_dies_is_noticed(pair):
 def test_readers_end_with_the_job_even_if_it_is_killed(pair):
     code = (
         "import sys, time; "
-        "from shipdet_worker.readers import DistantScene; "
-        "from shipdet_worker.tiling import Tile; "
+        "from visint_worker.readers import DistantScene; "
+        "from visint_worker.tiling import Tile; "
         "scene = DistantScene(sys.argv[1], None); "
         "scene.look(Tile(0, 0, 32)); print(scene._process.pid, flush=True); time.sleep(60)"
     )

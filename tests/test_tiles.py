@@ -9,7 +9,7 @@ import pytest
 import rasterio
 from PIL import Image
 from rasterio.transform import from_origin
-from shipdet_service import tiles
+from visint_service import tiles
 
 SIDE = 256
 ZOOM = 12
@@ -61,7 +61,7 @@ def test_tiny_pictures_are_shown(tmp_path, shape):
     assert (tile[..., 3] > 0).sum() == min(512, shape[0] * 4) * min(512, shape[1] * 4)
 
 
-def test_auto_makes_a_ship_stand_out_and_keeps_the_sea_calm(tmp_path):
+def test_auto_makes_a_target_stand_out_and_keeps_the_sea_calm(tmp_path):
     sea = np.random.default_rng(1).normal(50, 3, (SIDE, SIDE))
     sea[100:103, 100:106] = 130
     path = _picture(tmp_path / "sea.tif", sea)

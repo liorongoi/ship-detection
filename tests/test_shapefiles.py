@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 import shapefile
-from shipdet_service import shapefiles
-from shipdet_service.shapefiles import (
+from visint_service import shapefiles
+from visint_service.shapefiles import (
     PARTS,
     Locked,
     ShapefileWriter,
@@ -14,11 +14,11 @@ from shipdet_service.shapefiles import (
     recover,
     swap,
 )
-from shipdet_service.store import Store, safe_parts
+from visint_service.store import Store, safe_parts
 
 from .test_service import IMAGE
 
-SHIP = (
+TARGET = (
     "INSERT INTO detection (id, image_id, source, lon, lat, motion, motion_by, zone)"
     " VALUES (?, 'i', 'manual', 50, 15, 'standing', 'operator', 'sea')"
 )
@@ -35,9 +35,9 @@ def writer(tmp_path):
     return writer
 
 
-def add_ship(writer, name="d"):
+def add_target(writer, name="d"):
     with writer.store.transaction() as db:
-        db.execute(SHIP, (name,))
+        db.execute(TARGET, (name,))
         ShapefileWriter.mark(db, "i")
 
 
@@ -47,7 +47,7 @@ def count(output: Path) -> int:
         return len(reader)
 
 
-def test_no_ships_gives_a_valid_empty_file(writer):
+def test_no_targets_gives_a_valid_empty_file(writer):
     assert count(writer.output) == 0
     assert {p.name for p in writer.output.iterdir()} == {f"n{part}" for part in PARTS}
 
@@ -58,7 +58,7 @@ def test_a_crash_at_any_moment_leaves_the_old_or_the_new_file(writer, monkeypatc
         for name in ("d1", "d2"):
             with writer.store.transaction() as db:
                 db.execute("DELETE FROM detection")
-            add_ship(writer, name)
+            add_target(writer, name)
         before = count(writer.output)
         calls = 0
 
@@ -95,7 +95,7 @@ def test_a_file_held_open_keeps_the_old_set_and_is_written_later(writer, monkeyp
             raise PermissionError
         real(source, target)
 
-    add_ship(writer)
+    add_target(writer)
     with monkeypatch.context() as patched:
         patched.setattr(shapefiles.os, "replace", locked)
         writer.write_due()
@@ -107,7 +107,7 @@ def test_a_file_held_open_keeps_the_old_set_and_is_written_later(writer, monkeyp
 
 @pytest.mark.skipif(os.name != "nt", reason="only Windows locks open files")
 def test_a_real_open_file(writer):
-    add_ship(writer)
+    add_target(writer)
     with (writer.output / "n.dbf").open("rb"):
         writer.write_due()
         assert writer.locked
@@ -140,7 +140,7 @@ def test_file_names():
 
 
 def test_outlines_and_wakes_are_optional(writer):
-    add_ship(writer)
+    add_target(writer)
     with writer.store.transaction() as db:
         db.execute(
             """UPDATE detection
@@ -169,7 +169,7 @@ def test_one_image_that_cannot_be_written_does_not_stop_the_others(writer, monke
     with writer.store.transaction() as db:
         db.execute(IMAGE.replace("'n'", "'m'"), ("k", "e"))
         ShapefileWriter.mark(db, "k")
-    add_ship(writer)
+    add_target(writer)
     real = writer.write
 
     def write(image_id, name):
@@ -194,7 +194,7 @@ def test_writing_goes_on_after_an_unexpected_error(writer):
             raise ValueError("unexpected")
 
     writer._before, writer.settle_seconds, writer.trouble_seconds = before, 0, 0.05
-    add_ship(writer)
+    add_target(writer)
     writer.start()
     for _ in range(100):
         if count(writer.output) == 1:

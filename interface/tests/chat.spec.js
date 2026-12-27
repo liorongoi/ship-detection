@@ -27,18 +27,18 @@ test('without a card the box says so', async ({ page }) => {
   await expect(page.locator('.chat textarea')).toHaveCount(0);
 });
 
-test('an answer shows what it rests on, and its ships on the map', async ({ page }) => {
+test('an answer shows what it rests on, and its targets on the map', async ({ page }) => {
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
-  await ask(page, 'How many ships move?');
-  await expect(page.locator('.talk')).toContainText('There are 9 ships.');
-  await expect(page.locator('.talk')).toContainText('Looked up: number of ships (motion moving, group by image): 9.');
+  await ask(page, 'How many targets move?');
+  await expect(page.locator('.talk')).toContainText('There are 9 targets.');
+  await expect(page.locator('.talk')).toContainText('Looked up: number of targets (motion moving, group by image): 9.');
   await ask(page, 'And in the first?');
   await expect(page.locator('.talk .asked')).toHaveCount(2);
   await expect.poll(() => service.asked.filter((a) => a.startsWith('POST chat')).length).toBe(2);
-  await expect(page.locator('.talk button')).toHaveCount(8); // three ships and a chart each
-  await page.click('.talk button:text-is("Ship 1") >> nth=1');
-  await expect(page.locator('.card dl')).toBeVisible(); // the ship, on the map beside the answer
+  await expect(page.locator('.talk button')).toHaveCount(8); // three targets and a chart each
+  await page.click('.talk button:text-is("Target 1") >> nth=1');
+  await expect(page.locator('.card dl')).toBeVisible(); // the target, on the map beside the answer
   await expect(page.locator('.talk .asked')).toHaveCount(2);
   await page.click('text=See it in the image');
   await expect(page.locator('nav [aria-current]')).toHaveText('Map');
@@ -48,21 +48,21 @@ test('an answer shows what it rests on, and its ships on the map', async ({ page
 });
 
 test('a question of the assistant is answered with a button', async ({ page }) => {
-  service.data.says = ({ text }) => (text === 'Radar' ? { text: 'There are 4 ships.', basis: 'data', lookups: [], ships: [] }
-    : { text: 'Which images do you mean?', basis: 'question', options: ['Radar', 'All images'], lookups: [], ships: [] });
+  service.data.says = ({ text }) => (text === 'Radar' ? { text: 'There are 4 targets.', basis: 'data', lookups: [], targets: [] }
+    : { text: 'Which images do you mean?', basis: 'question', options: ['Radar', 'All images'], lookups: [], targets: [] });
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
-  await ask(page, 'How many ships are there?');
+  await ask(page, 'How many targets are there?');
   await expect(page.locator('.talk')).toContainText('It asks, so that it does not have to guess.');
   expect((await page.evaluate(misfits))).toEqual([]);
   await page.click('.talk button:text-is("Radar")');
-  await expect(page.locator('.talk')).toContainText('There are 4 ships.');
+  await expect(page.locator('.talk')).toContainText('There are 4 targets.');
   await expect(page.locator('.talk button')).toHaveCount(0);
 });
 
 test('a long conversation scrolls, and follows the newest answer', async ({ page }) => {
   const line = 'This is a sentence of an answer that is long enough to need more than one line in the box.';
-  service.data.says = ({ text }) => ({ text: `${text} begins.\n${Array(16).fill(line).join('\n')}`, basis: 'data', lookups: [], ships: [] });
+  service.data.says = ({ text }) => ({ text: `${text} begins.\n${Array(16).fill(line).join('\n')}`, basis: 'data', lookups: [], targets: [] });
   await page.setViewportSize({ width: 1024, height: 600 });
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
@@ -87,11 +87,11 @@ test('an answer arrives while another screen is open', async ({ page }) => {
   service.data.wait = 1500;
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
-  await ask(page, 'How many ships move?');
+  await ask(page, 'How many targets move?');
   await page.click('nav button:has-text("Map")');
   await page.waitForTimeout(2000);
   await page.click('nav button:has-text("Insights")');
-  await expect(page.locator('.talk')).toContainText('There are 9 ships.');
+  await expect(page.locator('.talk')).toContainText('There are 9 targets.');
 });
 
 test('a failure keeps the question, and Stop gives it back', async ({ page }) => {
@@ -109,18 +109,18 @@ test('a failure keeps the question, and Stop gives it back', async ({ page }) =>
 
 test('what an answer compared is shown as a chart and a table, instead of the map', async ({ page }) => {
   const rows = Array.from({ length: 31 }, (_, i) => [`2026-10-${String(i + 1).padStart(2, '0')}`, i + 4, i, 4, 120.5, i % 3 ? 11.2 : null]);
-  service.data.says = ({ text }) => ({ text: 'The last day has the most.', basis: 'data', lookups: [], ships: [],
+  service.data.says = ({ text }) => ({ text: 'The last day has the most.', basis: 'data', lookups: [], targets: [],
     tables: text === 'Plain?' ? [] : [
-      { title: 'Ships by day', columns: ['Day', 'Ships', 'Moving', 'Standing', 'Median length, m', 'Median speed, kn'], rows, chart: [2, 3], note: '31 of 40 are shown' },
-      { title: 'Lengths and speeds of 94 ships', columns: ['Measure', 'Smallest', 'Largest'], rows: [['Length, m', 21, 333]], chart: [], note: '' }] });
+      { title: 'Targets by day', columns: ['Day', 'Targets', 'Moving', 'Standing', 'Median length, m', 'Median speed, kn'], rows, chart: [2, 3], note: '31 of 40 are shown' },
+      { title: 'Lengths and speeds of 94 targets', columns: ['Measure', 'Smallest', 'Largest'], rows: [['Length, m', 21, 333]], chart: [], note: '' }] });
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
   await ask(page, 'How many each day?');
   const board = page.locator('.board');
-  await expect(board.locator('h2')).toHaveText('Ships by day');
+  await expect(board.locator('h2')).toHaveText('Targets by day');
   await expect(board.locator('.pile')).toHaveCount(31);
   const high = (n) => board.locator('.pile').nth(n).evaluate((p) => [...p.children].reduce((sum, i) => sum + i.getBoundingClientRect().height, 0));
-  expect(await high(30)).toBeGreaterThan(100); // the most ships
+  expect(await high(30)).toBeGreaterThan(100); // the most targets
   expect(await high(0) / await high(30)).toBeCloseTo(4 / 34, 1);
   await expect(board.locator('.line').nth(1)).toHaveText('2026-10-01404120.5–');
   await expect(page.locator('.stage .tools')).toBeHidden();

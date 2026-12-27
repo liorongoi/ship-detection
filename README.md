@@ -1,6 +1,6 @@
-# Ship detection
+# VISINT baseline
 
-A Windows app that finds ships in Sentinel-1, Sentinel-2 and Landsat 8/9 images. It works without
+A Windows app that finds targets in Sentinel-1, Sentinel-2 and Landsat 8/9 images. It works without
 an internet connection, with or without an NVIDIA graphics card.
 
 | Folder | What it holds |
@@ -28,15 +28,15 @@ Run the app. It opens in the browser, and keeps its library in the folder you na
 
 ```
 cd interface && npm ci && npm run build && cd ..
-python tools/make_area.py D:\ships\area
-shipdet-service --folder D:\ships --models D:\models
+python tools/make_area.py D:\targets\area
+visint-service --folder D:\targets --models D:\models
 ```
 
-Or find ships in one image without it, given a folder with the converted model files:
+Or find targets in one image without it, given a folder with the converted model files:
 
 ```
-shipdet-worker recognise D:\images\S2B_MSIL1C_....SAFE
-shipdet-worker detect D:\images\S2B_MSIL1C_....SAFE ships.geojson --models D:\models
+visint-worker recognise D:\images\S2B_MSIL1C_....SAFE
+visint-worker detect D:\images\S2B_MSIL1C_....SAFE targets.geojson --models D:\models
 ```
 
 After changing the web API, run `python tools/write_openapi.py`, and `npm run types` in

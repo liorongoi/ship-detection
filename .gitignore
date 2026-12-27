@@ -22,6 +22,6 @@ test-results/
 playwright-report/
 # Written by Intel's graphics compiler into the current folder
 kernel.errors.txt
-service/shipdet_service/interface/
+service/visint_service/interface/
 /work/
 /data/

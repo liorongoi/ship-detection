@@ -1,6 +1,6 @@
 """Uses an installed copy as an operator would: self-test, then one image from start to shapefile.
 
-    python installer/try.py "C:/.../Navalytics"
+    python installer/try.py "C:/.../VISINT Baseline"
 
 Run it from the repository, with the development tools installed. The installed copy uses only
 its own Python.
@@ -22,24 +22,24 @@ python = app / "python" / ("python.exe" if sys.platform == "win32" else "bin/pyt
 models = app / "models"
 
 subprocess.run(
-    [python, "-I", "-m", "shipdet_worker.cli", "selftest", "--models", models, "--cpu"], check=True
+    [python, "-I", "-m", "visint_worker.cli", "selftest", "--models", models, "--cpu"], check=True
 )
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
-    folder = Path(temporary) / "ספינות ü"
+    folder = Path(temporary) / "מטרות ü"
     image = large_sentinel2(Path(temporary) / "my images")
     chat = app / "chat"
     options = ["--folder", folder, "--models", models, "--area", app / "area", "--no-browser"]
     if chat.is_dir():
         options += ["--chat", chat, "--chat-on-processor"]
     service = subprocess.Popen(
-        [python, "-I", "-m", "shipdet_service.main", *options], stdout=subprocess.PIPE, text=True
+        [python, "-I", "-m", "visint_service.main", *options], stdout=subprocess.PIPE, text=True
     )
     base, _, key = service.stdout.readline().strip().partition("/#key=")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def call(method, path, body=None, seconds=1800):
-        headers = {"x-shipdet-session": key, "content-type": "application/json"}
+        headers = {"x-visint-session": key, "content-type": "application/json"}
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(f"{base}/{path}", data, headers, method=method)
         with opener.open(request, timeout=seconds) as answer:
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         call("POST", "api/jobs", {"image_ids": [added["image"]["id"]]})
         done = wait(lambda: ended(call("GET", "api/now")["jobs"][0]), 600)
         assert done["state"] == "done", done
-        print(f"{done['ships_so_far']} ships in {time.monotonic() - started:.0f} s")
+        print(f"{done['targets_so_far']} targets in {time.monotonic() - started:.0f} s")
         picture = wait(lambda: (i := call("GET", "api/images")[0])["views"] and i, 120)
         saved = wait(lambda: call("GET", "api/images")[0]["shapefile"], 20)
         assert Path(saved).stem == picture["name"]
@@ -79,17 +79,17 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         assert call("GET", "api/status")["chat"] == ("ready" if chat.is_dir() else "none")
         if chat.is_dir():
             started = time.monotonic()
-            for n in range(1, 4):  # the made-up image holds no real ship
+            for n in range(1, 4):  # the made-up image holds no real target
                 (west, north), east = picture["footprint"]["coordinates"][0][0][:2], n / 1000
-                line = {"stern": [west + east, north - 0.01], "bow": [west + east, north - 0.009]}
-                call("POST", "api/ships", {"image_id": picture["id"], "line": line})
+                line = {"start": [west + east, north - 0.01], "end": [west + east, north - 0.009]}
+                call("POST", "api/targets", {"image_id": picture["id"], "line": line})
             picture = call("GET", "api/images")[0]
-            question = {"text": "How many ships are there in all?"}
+            question = {"text": "How many targets are there in all?"}
             last = json.loads(call("POST", "api/chat", question).splitlines()[-1])
             print(f"{last} in {time.monotonic() - started:.0f} s")
-            count = str(picture["ships"])
+            count = str(picture["targets"])
             assert last["answer"]["basis"] == "data" and count in last["answer"]["text"], last
-            assert "ship" in last["answer"]["text"], last  # it once answered in French
+            assert "target" in last["answer"]["text"], last  # it once answered in French
         call("POST", "api/close")
         assert service.wait(30) == 0
         print("The installed app passed")

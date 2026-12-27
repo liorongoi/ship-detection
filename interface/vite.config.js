@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   worker: { format: 'es' },
   build: {
-    outDir: '../service/shipdet_service/interface',
+    outDir: '../service/visint_service/interface',
     emptyOutDir: true,
     // The page runs only in current Edge and Chrome (ENV-7).
     target: 'chrome120',

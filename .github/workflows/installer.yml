@@ -42,7 +42,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: data
-          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/shipdet_worker/descriptions.py', 'worker/shipdet_worker/convert.py') }}
+          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/visint_worker/descriptions.py', 'worker/visint_worker/convert.py') }}
       - if: steps.data.outputs.cache-hit != 'true'
         run: |
           python tools/get_models.py data/models
@@ -86,9 +86,9 @@ jobs:
         run: .\installer\try.ps1 -Folder $env:WORK
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: navalytics-installer-${{ matrix.kind }}
+          name: visint-baseline-installer-${{ matrix.kind }}
           path: |
-            work/navalytics-*
+            work/visint-baseline-*
             work/checksums.txt
           compression-level: 0
           retention-days: 30

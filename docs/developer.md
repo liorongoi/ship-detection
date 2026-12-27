@@ -32,11 +32,11 @@ the image, and all runs of an image are in the same one.
 3. The worker then marks surf (`surf.py`), glint and dust (`sea.py`), and adds length, course,
    movement and wakes (`attributes.py`, `bands.py`, `trails.py`, `wakes.py`). It writes
    `result.json`.
-4. `jobs.py` stores the ships, with a reason for each one that a filter removed. Nothing is
+4. `jobs.py` stores the targets, with a reason for each one that a filter removed. Nothing is
    thrown away, so the operator can put it back.
 5. `matcher.py` compares with AIS, and `shapefiles.py` writes the shapefile from the database.
 
-The Insights screen starts at `insights.py`, which picks the images and their kept ships and asks a
+The Insights screen starts at `insights.py`, which picks the images and their kept targets and asks a
 worker how the images fit (`align.py`). `study.py` works out what they tell, with the methods in
 `patterns.py`, and does the main numbers a second time in `_checks`. A topic with a failed check is
 withheld everywhere. `report.py` writes the page and its layers, and
@@ -58,9 +58,9 @@ without a graphics card, put `llama-server` in `D:\chat\llama`, the two files of
 - **Another model or a newer llama.cpp:** change `installer/chat.json`, and `MODEL` in `chat.py`.
   Then run the test in `docs/models.md` again.
 
-## Training on the operator's own ships
+## Training on the operator's own targets
 
-`trainer.py` gathers the reviewed ships, keeps about a fifth apart in whole images, and starts the
+`trainer.py` gathers the reviewed targets, keeps about a fifth apart in whole images, and starts the
 worker with `learn` while the queue waits (`JobManager.hold`). `worker/learn.py` always begins from
 the published detector and lets only the pyramid and the two networks after it learn. It leaves
 `learned.safetensors` in `trained/<number>`, and `trainer.py` adds `about.json`. A job stores the
@@ -69,12 +69,12 @@ A new version of a published detector starts without trained versions, because t
 
 ## Usual changes
 
-- **A field in the API:** change `contracts/shipdet_contracts/api.py`, run
+- **A field in the API:** change `contracts/visint_contracts/api.py`, run
   `python tools/write_openapi.py`, then `npm run types` in `interface`.
 - **A column or table:** change `schema.sql`, raise its `user_version` and `VERSION` in `store.py`,
   and add a step to `STEPS` that brings an older library up to date. Add a new table to `TABLES`
   in `backup.py`.
-- **A new version of a detector:** convert the weights with `worker/shipdet_worker/convert.py`, put
+- **A new version of a detector:** convert the weights with `worker/visint_worker/convert.py`, put
   the checksum in `descriptions.py`, run `tools/make_fast_models.py --networks`, make new self-test
   samples with `tools/make_sample.py`, and measure score limits and confidence again.
 - **Another satellite:** add it to `Satellite`, recognise its products in `products.py`, read its
@@ -83,7 +83,7 @@ A new version of a published detector starts without trained versions, because t
   `_checks`, and add a made-up sea with a known answer to `tests/test_insights.py`.
 - **A text on the screen:** write it as t`${count} added` and put its Hebrew in `interface/src/he.ts`
   under `'{0} added'`. A message of the service is one whole sentence, with its Hebrew in
-  `service/shipdet_service/hebrew.py`. The tests stop at a text without Hebrew. Change the guide in
+  `service/visint_service/hebrew.py`. The tests stop at a text without Hebrew. Change the guide in
   `interface/public/guide/he` too. The files that the app writes for other programs stay English.
 - **A newer library:** the command is in `installer/build.ps1`. Every build stops if a library has
   a known weakness.
@@ -102,7 +102,7 @@ A new version of a published detector starts without trained versions, because t
 Raise the version in `pyproject.toml`, and push a commit with `[installer]` in its message.
 GitHub then checks that no detector became more than a tenth slower than in the last release
 (`tools/compare_speed.py`), and builds the standard and the NVIDIA installer. It installs each
-without a network, finds the ships of a test image with it, and keeps it as an artifact with
+without a network, finds the targets of a test image with it, and keeps it as an artifact with
 `checksums.txt`. GitHub has no graphics card, so test the NVIDIA version on one as well.
 
 Then push a commit with `[update]` in its message. It installs these over the older version that

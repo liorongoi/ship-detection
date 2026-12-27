@@ -4,15 +4,15 @@ import zipfile
 from importlib.metadata import version
 
 import pytest
-from shipdet_service.checkup import REPORT, Checkup, _without_names
-from shipdet_service.store import Store
+from visint_service.checkup import REPORT, Checkup, _without_names
+from visint_service.store import Store
 
 from .test_service import IMAGE
 
 WRITES = """
 import sys
 sys.argv[1:4] = []
-open(sys.argv[2], "w").write("Ship detection self-test, version {version}\\nRESULT: {result}\\n")
+open(sys.argv[2], "w").write("VISINT baseline self-test, version {version}\\nRESULT: {result}\\n")
 """
 
 
@@ -20,7 +20,7 @@ open(sys.argv[2], "w").write("Ship detection self-test, version {version}\\nRESU
 def make(tmp_path):
     def with_result(result, script=WRITES):
         store = Store(tmp_path / "project.db")
-        program = script.replace("{version}", version("ship-detection")).replace("{result}", result)
+        program = script.replace("{version}", version("visint-baseline")).replace("{result}", result)
         # Called as: python -c PROGRAM selftest --models FOLDER --report FILE
         worker = (sys.executable, "-c", program)
         return Checkup(store, tmp_path, tmp_path, lambda: None, worker)

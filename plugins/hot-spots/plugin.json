@@ -1,0 +1,22 @@
+{
+  "name": "hot-spots",
+  "title": { "en": "Example: fires and gas flares", "he": "דוגמה: שריפות ולפידי גז" },
+  "version": "1",
+  "where": "anywhere",
+  "shape": "box",
+  "detectors": [
+    {
+      "satellites": ["S2"],
+      "bands": ["B04", "B11", "B12"],
+      "tile_size": 2048,
+      "overlap": 32,
+      "cutoff": 0.5,
+      "run": {
+        "kind": "command",
+        "command": ["{python}", "hot_spots.py", "{input}", "{output}"],
+        "coordinates": "degrees",
+        "longest_seconds": 600
+      }
+    }
+  ]
+}

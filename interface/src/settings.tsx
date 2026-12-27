@@ -44,7 +44,7 @@ export function Settings() {
       const [folder] = await api.choose('folder');
       if (!folder) return;
       const done = await api.exportTraining(folder);
-      app.say(t`${many(done.ships, 'ship')} saved in ${done.folder}${done.left_out ? t`. ${many(done.left_out, 'ship')} left out, because the image files are not there any more` : ''}`);
+      app.say(t`${many(done.targets, 'target')} saved in ${done.folder}${done.left_out ? t`. ${many(done.left_out, 'target')} left out, because the image files are not there any more` : ''}`);
     });
     setBusy('');
   };
@@ -86,7 +86,7 @@ export function Settings() {
         <Line name={t`Copy chosen images into the library`} about={t`Otherwise they stay in their own folder. Originals are never changed`}>
           <input type="checkbox" aria-label={t`Copy chosen images`} checked={app.copy} onChange={(e) => app.setCopy(e.target.checked)} />
         </Line>
-        <Line name={t`Outlines and wakes as shapefiles`} about={t`Two more files for each image, beside the one with the ships`}>
+        <Line name={t`Outlines and wakes as shapefiles`} about={t`Two more files for each image, beside the one with the targets`}>
           <input type="checkbox" aria-label={t`Outlines and wakes`} checked={status.extra_shapefiles} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
         </Line>
         <Line name={t`Orthophotos`} about={t`Your own GeoTIFF or MBTiles pictures, under the images on the map`}>
@@ -103,7 +103,7 @@ export function Settings() {
           </>}
           <button disabled={!!busy} onClick={addPhotos}>{busy === 'photo' ? t`Preparing…` : t`Add`}</button>
         </Line>
-        <Line name={t`AIS`} about={layer ? `${layer.name}: ${many(layer.ships, 'ship')}, ${layer.first_utc ? t`${time(layer.first_utc)} to ${time(layer.last_utc!)} UTC` : t`without times, so it is only shown`}` : t`Ship positions from a file, to compare with the ships in the images`}>
+        <Line name={t`AIS`} about={layer ? `${layer.name}: ${many(layer.targets, 'target')}, ${layer.first_utc ? t`${time(layer.first_utc)} to ${time(layer.last_utc!)} UTC` : t`without times, so it is only shown`}` : t`Target positions from a file, to compare with the targets in the images`}>
           {layer && <>
             <select className="short" aria-label={t`AIS file`} value={layer.id} onChange={(e) => setAis(e.target.value)}>
               {app.aisLayers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -122,16 +122,16 @@ export function Settings() {
           <button disabled={!!busy} onClick={save}>{busy === 'save' ? t`Saving…` : t`Save`}</button>
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? t`Reading…` : t`Restore`}</button>
         </Line>
-        <Line name={t`Training data`} about={app.now.training ? t`A detector is being trained. Images wait until it ends` : t`The ships you reviewed. They improve the detectors here, or go with their pixels to a folder you choose`}>
+        <Line name={t`Training data`} about={app.now.training ? t`A detector is being trained. Images wait until it ends` : t`The targets you reviewed. They improve the detectors here, or go with their pixels to a folder you choose`}>
           <button onClick={() => setTraining(true)}>{app.now.training ? t`Training…` : t`Train`}</button>
           <button disabled={!!busy} onClick={exportTraining}>{busy === 'training' ? t`Saving…` : t`Export`}</button>
         </Line>
-        <Line name={t`Processor`} about={status.graphics_card || t`Less for ship finding leaves more for your other programs`}>
+        <Line name={t`Processor`} about={status.graphics_card || t`Less for target finding leaves more for your other programs`}>
           <select aria-label={t`Processor`} title={t`Counts for runs that begin or are resumed from now on`} value={status.processor} onChange={(e) => app.attempt(() => api.limitProcessor(e.target.value as typeof status.processor))}>
             <option value="all">{t`Use all of it`}</option><option value="half">{t`Use half`}</option><option value="quarter">{t`Use a quarter`}</option>
           </select>
         </Line>
-        <Line name={t`Self-test`} about={t`Finds the ships in test images and compares. The log for support holds no images`}>
+        <Line name={t`Self-test`} about={t`Finds the targets in test images and compares. The log for support holds no images`}>
           <b>{TEST[status.self_test]}</b>
           <button disabled={status.self_test === 'running'} onClick={() => app.attempt(api.selfTest)}>{t`Run`}</button>
           <button onClick={() => app.attempt(async () => {
@@ -146,7 +146,7 @@ export function Settings() {
               <option value="off">{t`Air-gapped`}</option><option value="on">{t`Online`}</option>
             </select>
           : <b>{t`Not in this installation`}</b>}</Line>
-        <Line name={t`Version`} about={`${packages.models.length ? t`Finds ships in ${packages.models.map((s) => SATELLITE[s]).join(', ')} images` : t`No detector is installed`}. ${packages.coastline ? t`With coastline` : t`The coastline is missing, so detections on land stay`}`}><b>{status.version}</b></Line>
+        <Line name={t`Version`} about={`${packages.models.length ? t`Finds targets in ${packages.models.map((s) => SATELLITE[s]).join(', ')} images` : t`No detector is installed`}. ${packages.coastline ? t`With coastline` : t`The coastline is missing, so detections on land stay`}`}><b>{status.version}</b></Line>
         <Line name={t`Close the app`} about={t`Closing only the browser window lets a run go on`}>
           <button onClick={() => app.confirm({
             title: t`Close the app?`,

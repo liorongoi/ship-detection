@@ -1,4 +1,4 @@
-// The questions about the ships and images, under the insights. Only the NVIDIA version with its
+// The questions about the targets and images, under the insights. Only the NVIDIA version with its
 // language model has it. The conversation scrolls, which nothing else does.
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ask, type ChatAnswer, type ChatStep, type ChatTable } from './api';
@@ -46,9 +46,9 @@ export function useTalking(imageId: string | null): Talking {
   return { talks, step, text, setText, send, stop: () => running.current?.abort(), clear: () => { setTalks([]); lay(null); }, tables, lay };
 }
 
-export type ShownShip = ChatAnswer['ships'][number];
+export type ShownTarget = ChatAnswer['targets'][number];
 
-export function Chat({ talking, card, show }: { talking: Talking; card: boolean; show: (ship: ShownShip) => void }) {
+export function Chat({ talking, card, show }: { talking: Talking; card: boolean; show: (target: ShownTarget) => void }) {
   const { talks, step, text, setText } = talking;
   const field = useRef<HTMLTextAreaElement>(null);
   const send = async (question: string) => { await talking.send(question); field.current?.focus(); };
@@ -59,7 +59,7 @@ export function Chat({ talking, card, show }: { talking: Talking; card: boolean;
         {card && <button disabled={!talks.length || !!step} onClick={talking.clear}>{t`New chat`}</button>}
       </div>
       {!card ? <p>{t`The assistant found no NVIDIA graphics card that it can use. The rest of the app works without it.`}</p>
-        : talks.length ? <Conversation talks={talks} step={step} send={send} show={(ship) => { talking.lay(null); show(ship); }} lay={talking.lay} />
+        : talks.length ? <Conversation talks={talks} step={step} send={send} show={(target) => { talking.lay(null); show(target); }} lay={talking.lay} />
           : (
             <div className="talk" tabIndex={0}>
               <div className="ideas">{CHAT_IDEAS.map((idea) => <button key={idea} onClick={() => void send(idea)}>{idea}</button>)}</div>
@@ -68,7 +68,7 @@ export function Chat({ talking, card, show }: { talking: Talking; card: boolean;
           )}
       {card && (
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); void send(text); }}>
-          <textarea ref={field} dir="auto" rows={2} maxLength={2000} aria-label={t`Your question`} placeholder={t`Write a question about ships, images or the app`} value={text}
+          <textarea ref={field} dir="auto" rows={2} maxLength={2000} aria-label={t`Your question`} placeholder={t`Write a question about targets, images or the app`} value={text}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
           {step ? <button key="stop" type="button" onClick={talking.stop}>{t`Stop`}</button> : <button key="send" className="main" disabled={!text.trim()}>{t`Send`}</button>}
         </form>
@@ -77,7 +77,7 @@ export function Chat({ talking, card, show }: { talking: Talking; card: boolean;
   );
 }
 
-function Conversation({ talks, step, send, show, lay }: { lay: Talking['lay']; talks: Talk[]; step: ChatStep['step'] | null; send: (text: string) => void; show: (ship: ShownShip) => void }) {
+function Conversation({ talks, step, send, show, lay }: { lay: Talking['lay']; talks: Talk[]; step: ChatStep['step'] | null; send: (text: string) => void; show: (target: ShownTarget) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   // A new question or answer scrolls to where it begins, or to the end if all of it fits.
@@ -91,8 +91,8 @@ function Conversation({ talks, step, send, show, lay }: { lay: Talking['lay']; t
           {talk.answer && (
             <>
               {talk.answer.text.split('\n').filter(Boolean).map((line, n) => <p key={n} dir="auto" className={line.startsWith('- ') ? 'point' : undefined}>{line.replace(/^- /, '')}</p>)}
-              {(talk.answer.ships.length > 0 || !!talk.answer.tables?.length) && (
-                <div className="row wrap">{!!talk.answer.tables?.length && <button onClick={() => lay(talk.answer!.tables!)}>{talk.answer.tables[0]!.chart.length ? t`Show the chart` : t`Show the table`}</button>}{talk.answer.ships.map((ship, n) => <button key={ship.id} onClick={() => show(ship)}>{talk.answer!.ships.length > 1 ? t`Ship ${n + 1}` : t`Show the ship`}</button>)}</div>
+              {(talk.answer.targets.length > 0 || !!talk.answer.tables?.length) && (
+                <div className="row wrap">{!!talk.answer.tables?.length && <button onClick={() => lay(talk.answer!.tables!)}>{talk.answer.tables[0]!.chart.length ? t`Show the chart` : t`Show the table`}</button>}{talk.answer.targets.map((target, n) => <button key={target.id} onClick={() => show(target)}>{talk.answer!.targets.length > 1 ? t`Target ${n + 1}` : t`Show the target`}</button>)}</div>
               )}
               {i === talks.length - 1 && !!talk.answer.options?.length && (
                 <div className="row wrap">{talk.answer.options.map((option) => <button key={option} dir="auto" onClick={() => send(option)}>{option}</button>)}</div>

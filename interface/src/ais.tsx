@@ -5,7 +5,7 @@ import { useApp } from './state';
 import { many, t, word } from './language';
 
 const MEANING: [keyof AisColumns, string][] = [
-  ['mmsi', t`Ship number (MMSI)`], ['time', t`Time`], ['lat', t`Latitude`], ['lon', t`Longitude`], ['speed', t`Speed, knots`], ['course', t`Course, degrees`], ['length', t`Length, metres`],
+  ['mmsi', t`Target number (MMSI)`], ['time', t`Time`], ['lat', t`Latitude`], ['lon', t`Longitude`], ['speed', t`Speed, knots`], ['course', t`Course, degrees`], ['length', t`Length, metres`],
 ];
 const ZONES = Array.from({ length: 27 }, (_, i) => i - 12);
 
@@ -25,14 +25,14 @@ export function AisDialog({ path, close }: { path: string; close: () => void }) 
     setBusy(true);
     const done = await app.attempt(async () => {
       const layer = await api.addAis({ path, columns: file!.columns, minutes_from_utc: zone === '' ? null : Number(zone) * 60, day_first: dayFirst });
-      app.say(t`${many(layer.ships, 'AIS ship')} added. They are compared with your images now.`);
+      app.say(t`${many(layer.targets, 'AIS target')} added. They are compared with your images now.`);
     });
     setBusy(false);
     if (done) close();
   };
   const columns = file?.columns;
   const missing = !columns ? t`Reading the file` : !file.has_places && !(columns.lat && columns.lon) ? t`Choose latitude and longitude`
-    : columns.time && !columns.mmsi ? t`Choose the ship number` : columns.time && !file.zone_known && zone === '' ? t`Choose the time zone` : '';
+    : columns.time && !columns.mmsi ? t`Choose the target number` : columns.time && !file.zone_known && zone === '' ? t`Choose the time zone` : '';
 
   return (
     <dialog ref={box} onCancel={(e) => { e.preventDefault(); if (!busy) close(); }}>
@@ -65,8 +65,8 @@ export function AisDialog({ path, close }: { path: string; close: () => void }) 
               </label>
             )}
           </div>
-          <span className="soft">{Object.keys(file.first).length ? t`First ship: ${Object.entries(file.first).map(([k, v]) => `${word(k.toLowerCase())} ${v}`).join(', ')}` : t`No ship can be read with these columns.`}</span>
-          {!columns!.time && <span className="soft">{t`Without times, the ships are shown on the map but not compared with the images.`}</span>}
+          <span className="soft">{Object.keys(file.first).length ? t`First target: ${Object.entries(file.first).map(([k, v]) => `${word(k.toLowerCase())} ${v}`).join(', ')}` : t`No target can be read with these columns.`}</span>
+          {!columns!.time && <span className="soft">{t`Without times, the targets are shown on the map but not compared with the images.`}</span>}
         </>}
         <div className="row"><button className="main" disabled={busy || !!missing} onClick={add}>{busy ? t`Reading the file…` : missing || t`Add`}</button><button disabled={busy} onClick={close}>{t`Cancel`}</button></div>
       </div>

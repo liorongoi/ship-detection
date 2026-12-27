@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 TRY = """
-from shipdet_worker.limits import limit_memory
+from visint_worker.limits import limit_memory
 import numpy as np
 limit_memory(1024**3)
 np.ones(200_000_000, "uint8")

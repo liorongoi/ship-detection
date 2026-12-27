@@ -10,6 +10,7 @@ import rasterio
 from rasterio.control import GroundControlPoint
 from rasterio.transform import from_origin
 
+PLUGINS = Path(__file__).with_name("plugins")
 S2 = "S2B_MSIL1C_20241221T070219_N0511_R063_T39PVS_20241221T092226"
 S1 = "S1A_IW_GRDH_1SDV_20241220T145100_20241220T145125_057000_070000_ABCD"
 L9 = "LC09_L1TP_164050_20241218_20241218_02_T1"
@@ -114,11 +115,11 @@ def sentinel1(tmp_path: Path) -> Path:
     return make_sentinel1(tmp_path / f"{S1}.SAFE", "2024-12-20T14:51:00.123456")
 
 
-SHIPS = [(100, 100), (470, 900), (1500, 1490), (2300, 60), (2399, 2399), (1200, 700)]
+TARGETS = [(100, 100), (470, 900), (1500, 1490), (2300, 60), (2399, 2399), (1200, 700)]
 
 
 def large_sentinel2(root: Path, day: int = 21) -> Path:
-    """An image of 2400 by 2400 pixels, 36 tiles, with a bright pixel for each ship."""
+    """An image of 2400 by 2400 pixels, 36 tiles, with a bright pixel for each target."""
     name = S2.replace("20241221T070219", f"202412{day}T070219")
     root = root / f"{name}.SAFE"
     root.mkdir(parents=True)
@@ -132,7 +133,7 @@ def large_sentinel2(root: Path, day: int = 21) -> Path:
     for band in ("B02", "B03", "B04", "B08", "B05", "B06", "B07", "B11", "B12"):
         factor = 1 if band in ("B02", "B03", "B04", "B08") else 2
         pixels = np.full((2400 // factor, 2400 // factor), 500, "uint16")
-        for x, y in SHIPS:
+        for x, y in TARGETS:
             pixels[y // factor, x // factor] = 10000
         save(
             images / f"T39PVS_202412{day}_{band}.jp2",

@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 
 import rasterio
-from shipdet_worker.attributes import WEIGHTS
-from shipdet_worker.descriptions import DESCRIPTIONS, FAST_WEIGHTS
+from visint_worker.attributes import WEIGHTS
+from visint_worker.descriptions import DESCRIPTIONS, FAST_WEIGHTS
 
 KNOWN = Path(__file__).with_name("area.json")
 

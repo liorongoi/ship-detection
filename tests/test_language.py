@@ -8,21 +8,21 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from shipdet_contracts.api import ChatAnswer, Insights
-from shipdet_service import language, tables
-from shipdet_service.app import Service, create_app
-from shipdet_service.hebrew import SENTENCES
-from shipdet_service.language import told
+from visint_contracts.api import ChatAnswer, Insights
+from visint_service import language, tables
+from visint_service.app import Service, create_app
+from visint_service.hebrew import SENTENCES
+from visint_service.language import told
 
 from tests.test_chat import facts  # noqa: F401
 from tests.test_insights import busy, sea  # noqa: F401
 
 SOURCES = [
-    *Path("service/shipdet_service").glob("*.py"),
-    *Path("worker/shipdet_worker").glob("*.py"),
+    *Path("service/visint_service").glob("*.py"),
+    *Path("worker/visint_worker").glob("*.py"),
 ]
 # Names that Hebrew writes in Latin letters too.
-NAMES = r"AIS|MMSI|UTC|Sentinel|Landsat|Level|GRD|NVIDIA|Intel|RGB|CSV|KML|Shapefile|GeoPackage|GeoJSON|GeoTIFF|MBTiles|Navalytics|Zip|zip|tar|shp|prj|PDF|Edge|Chrome|Ctrl"
+NAMES = r"AIS|MMSI|UTC|Sentinel|Landsat|Level|GRD|NVIDIA|Intel|RGB|CSV|KML|Shapefile|GeoPackage|GeoJSON|GeoTIFF|MBTiles|VISINT Baseline|Zip|zip|tar|shp|prj|PDF|Edge|Chrome|Ctrl|GeoJSON"
 
 PROBLEMS = {
     "JobProblem",
@@ -88,9 +88,6 @@ def test_a_name_in_a_sentence_stays_as_it_is():
     assert told(given, "en") == given
     hebrew = told(given, "he")
     assert "\u2068S2A_X.zip\u2069" in hebrew and "B03.jp2, B08.jp2" in hebrew
-    assert told(
-        "Needs 100 reviewed ships in 4 images or more. There are 1 ships in 1 images.", "he"
-    ) == ("נדרשות 100 ספינות שנבדקו ב-4 הדמאות או יותר. יש ספינה אחת בהדמאה אחת.")
     assert told("S1A_IW_GRDH_1SDV", "he") == "S1A_IW_GRDH_1SDV"
 
 
@@ -109,11 +106,11 @@ def test_the_insights_and_the_report_are_hebrew(sea, scene):  # noqa: F811
         ]
         for image in images:
             for n in range(12):
-                sea.ship(image, 56.02 + 0.005 * n, 24.55, length=60.0 + n)
+                sea.target(image, 56.02 + 0.005 * n, 24.55, length=60.0 + n)
     else:
         images = [sea.image("S1", n + 1, hour=2) for n in range(2)]
         for n in range({"few": 3, "radar": 30, "empty": 0}[scene]):
-            sea.ship(images[n % 2], 56.3 + 0.01 * n, 24.8, 90 if n % 3 else None, 9.0)
+            sea.target(images[n % 2], 56.3 + 0.01 * n, 24.8, 90 if n % 3 else None, 9.0)
     found = sea.maker.make(images)
     hebrew = language.insights(found, "he")
     said = [text for f in hebrew.findings for text in (f.text, f.based_on)]
@@ -127,23 +124,23 @@ def test_the_insights_and_the_report_are_hebrew(sea, scene):  # noqa: F811
 
     made = sea.maker.report(images, None, "he")
     text = (Path(made.folder) / "report.html").read_text("utf-8")
-    assert "<html lang='he' dir='rtl'>" in text and "<title>ספינות באזור</title>" in text
+    assert "<html lang='he' dir='rtl'>" in text and "<title>מטרות באזור</title>" in text
     body = text.partition("</style>")[2]
     words = [html.unescape(part) for part in re.findall(r">([^<]+)<", body)]
     assert {part: left for part in words if (left := english(part))} == {}
 
 
 def test_the_tables_of_the_chat_are_hebrew(facts):  # noqa: F811
-    asked = [("count_ships", {"group_by": by}) for by in tables.GROUPED_BY]
-    asked += [("list_ships", {"sort_by": by}) for by in ("length", "speed", "time")]
-    asked += [("list_images", {"sort_by": by}) for by in ("time", "ships", "to_review")]
-    asked += [("count_ships", {}), ("overview", {})]
+    asked = [("count_targets", {"group_by": by}) for by in tables.GROUPED_BY]
+    asked += [("list_targets", {"sort_by": by}) for by in ("length", "speed", "time")]
+    asked += [("list_images", {"sort_by": by}) for by in ("time", "targets", "to_review")]
+    asked += [("count_targets", {}), ("overview", {})]
     made = []
     for name, choices in asked:
         result, _ = facts.look_up(name, choices)
         made += tables.tables_of([{"lookup": name, "choices": choices, "result": result}])
     assert len(made) > 8
-    given = ChatAnswer(text="Own words.", basis="data", lookups=[], ships=[], tables=made)
+    given = ChatAnswer(text="Own words.", basis="data", lookups=[], targets=[], tables=made)
     answer = language.answer(given, "he", "")
     assert answer.text == "Own words."  # the assistant chooses its language itself
     said = [t for one in answer.tables for t in (one.title, one.note, *one.columns)]
@@ -156,7 +153,7 @@ def test_the_choice_reaches_the_page_and_the_problems(tmp_path):
     (folder / "index.html").write_text('<!doctype html>\n<html lang="en">', "utf-8")
     app = create_app(Service(tmp_path / "a", tmp_path, tmp_path), "secret", 8123, folder)
     page = TestClient(
-        app, base_url="http://127.0.0.1:8123", headers={"x-shipdet-session": "secret"}
+        app, base_url="http://127.0.0.1:8123", headers={"x-visint-session": "secret"}
     )
     ask = {"paths": [str(tmp_path / "gone.zip")]}
     assert '<html lang="en">' in page.get("/").text

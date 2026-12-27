@@ -10,11 +10,11 @@ import pytest
 import rasterio
 from rasterio.control import GroundControlPoint
 from rasterio.errors import RasterioIOError
-from shipdet_worker.intake import inspect
-from shipdet_worker.orthophoto import make_orthophoto
-from shipdet_worker.products import ProductError, recognise
-from shipdet_worker.rasters import open_raster
-from shipdet_worker.scenes import open_scene
+from visint_worker.intake import inspect
+from visint_worker.orthophoto import make_orthophoto
+from visint_worker.products import ProductError, recognise
+from visint_worker.rasters import open_raster
+from visint_worker.scenes import open_scene
 
 from .conftest import large_sentinel2, make_sentinel1, save
 

@@ -4,7 +4,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from shipdet_worker.products import NotRecognised, ProductError, recognise
+from visint_worker.products import NotRecognised, ProductError, recognise
 
 from .conftest import L9, S1, S2, landsat_metadata
 

@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 from rasterio.control import GroundControlPoint
-from shipdet_worker.products import ProductError, recognise
-from shipdet_worker.scenes import at_sea_level, footprint, open_scene
-from shipdet_worker.tiling import Tile
+from visint_worker.products import ProductError, recognise
+from visint_worker.scenes import at_sea_level, footprint, open_scene
+from visint_worker.tiling import Tile
 
 from .conftest import make_sentinel1, ramp
 
