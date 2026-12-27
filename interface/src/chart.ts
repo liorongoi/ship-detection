@@ -1,8 +1,8 @@
 // The map itself: MapLibre with only local data. React tells it what to show.
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { api, SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon } from './api';
-import { boxOnMap, isKept, sails } from './boxes';
+import { api, SIGNED, type FoundImage, type Image, type Line, type Orthophoto, type Polygon, type Ring } from './api';
+import { boxOnMap, heads, isKept } from './boxes';
 import type { Targets } from './state';
 import { SATELLITE, STATE } from './text';
 
@@ -28,7 +28,7 @@ const LAYERS: Record<LayerName, string[]> = {
   picture: ['picture'],
   footprints: ['footprint', 'footprint-chosen', 'footprint-name'],
   ais: ['ais', 'ais-name'],
-  targets: ['wakes', 'groups', 'group-count', 'targets'],
+  targets: ['outlines', 'groups', 'group-count', 'targets'],
   removed: ['removed'],
 };
 /** What may cover a target. */
@@ -50,6 +50,7 @@ export interface Heard {
   found: (id: string) => void;
   area: (area: Polygon) => void;
   line: (line: Line) => void;
+  outline: (outline: Ring) => void;
   moved: (at: maplibregl.LngLat, metresPerPixel: number) => void;
 }
 
@@ -68,6 +69,7 @@ export class Chart {
   private corners: [number, number][] = []; // of an area that is being drawn, one click each
   private ending = false; // the double click that ends an area must not zoom the map
   private held = -1; // the corner of the area that is being moved
+  private targetIs: 'line' | 'area' = 'line'; // how a target is drawn
 
   private boxes = false;
   private targetsNow: { all: Targets; chosen: string | null } = { all: EMPTY as Targets, chosen: null };
@@ -103,7 +105,7 @@ export class Chart {
           fixed: { type: 'geojson', data: EMPTY },
           hidden: { type: 'geojson', data: EMPTY },
           found: { type: 'geojson', data: EMPTY },
-          wakes: { type: 'geojson', data: EMPTY },
+          outlines: { type: 'geojson', data: EMPTY },
           ais: { type: 'geojson', data: EMPTY },
           chosen: { type: 'geojson', data: EMPTY },
           boxes: { type: 'geojson', data: EMPTY },
@@ -146,7 +148,7 @@ export class Chart {
           },
           { id: 'fixed', type: 'symbol', source: 'fixed', minzoom: 5, layout: { 'icon-image': 'fixed', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 11, 1] } },
           { id: 'removed', type: 'symbol', source: 'removed', layout: { 'icon-image': 'removed', 'icon-allow-overlap': true } },
-          { id: 'wakes', type: 'line', source: 'wakes', minzoom: 9, paint: { 'line-color': '#8ff0cf', 'line-width': 2, 'line-dasharray': [2, 2] } },
+          { id: 'outlines', type: 'line', source: 'outlines', minzoom: GROUPED_UNTIL, paint: { 'line-color': ['get', 'colour'], 'line-width': 2 } },
           { id: 'ais', type: 'symbol', source: 'ais', minzoom: 7, layout: { 'icon-image': ['get', 'sign'], 'icon-allow-overlap': true, 'icon-rotate': ['get', 'turn'], 'icon-rotation-alignment': 'map', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 12, 1] } },
           { id: 'ais-name', type: 'symbol', source: 'ais', minzoom: 12, layout: { 'text-field': ['get', 'mmsi'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, 1.3], 'text-optional': true }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0c1b2e', 'text-halo-width': 1.5 } },
           { id: 'groups', type: 'circle', source: 'targets', filter: ['has', 'point_count'], paint: { 'circle-color': c.group, 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 100, 24], 'circle-stroke-color': '#10213a', 'circle-stroke-width': 1.5 } },
@@ -187,6 +189,11 @@ export class Chart {
     return this.map.getSource(name) as maplibregl.GeoJSONSource;
   }
 
+  /** Whether the tool draws corner by corner, and not a line. */
+  private get cornering() {
+    return this.tool === 'area' || (this.tool === 'target' && this.targetIs === 'area');
+  }
+
   private listen(heard: Heard) {
     const map = this.map;
     const measure = (at: maplibregl.LngLat) => {
@@ -223,9 +230,9 @@ export class Chart {
         const area = this.moved(event.lngLat);
         this.held = -1;
         heard.area(area);
-      } else if (this.tool === 'area' && !small && !this.corners.length) heard.area(box(from, event.lngLat));
-      else if (this.tool === 'area') this.addCorner(event, heard);
-      if (this.tool !== 'target') return;
+      } else if (this.cornering && !small && !this.corners.length) this.end(box(from, event.lngLat), heard);
+      else if (this.cornering) this.addCorner(event, heard);
+      if (this.tool !== 'target' || this.cornering) return;
       this.setTool('target', this.area); // the line goes, and the next target can be drawn
       if (!small) heard.line({ start: [from.lng, from.lat], end: [event.lngLat.lng, event.lngLat.lat] });
     });
@@ -267,11 +274,17 @@ export class Chart {
     const again = last && near(this.map.project(last), event.point);
     if (corners.length > 2 && (again || near(this.map.project(first!), event.point))) {
       this.corners = [];
-      heard.area(closed(corners));
+      this.end(closed(corners), heard);
     } else if (!again) {
       corners.push([event.lngLat.lng, event.lngLat.lat]);
       this.showCorners(event.lngLat);
     }
+  }
+
+  private end(area: Polygon, heard: Heard) {
+    if (this.tool === 'area') return heard.area(area);
+    this.setTool('target', this.area); // the outline goes, and the next target can be drawn
+    heard.outline(area.coordinates[0]!.slice(1));
   }
 
   private showCorners(to: maplibregl.LngLat) {
@@ -290,7 +303,7 @@ export class Chart {
   }
 
   private draw(a: maplibregl.LngLat, b: maplibregl.LngLat) {
-    if (this.tool === 'area') this.source('drawing').setData({ type: 'Feature', properties: {}, geometry: box(a, b) });
+    if (this.cornering) this.source('drawing').setData({ type: 'Feature', properties: {}, geometry: box(a, b) });
     else {
       const metres = a.distanceTo(b);
       const label = metres < 1000 ? `${metres.toFixed(0)} m` : `${(metres / 1000).toFixed(2)} km`;
@@ -298,8 +311,9 @@ export class Chart {
     }
   }
 
-  setTool(tool: Tool, area: Polygon | null) {
+  setTool(tool: Tool, area: Polygon | null, targetIs = this.targetIs) {
     this.tool = tool;
+    this.targetIs = targetIs;
     this.area = area;
     this.corners = [];
     this.from = null;
@@ -452,15 +466,15 @@ export class Chart {
     this.when(() => this.map.fitBounds(around(area.coordinates[0]!), { padding: 60, animate: false }));
   }
 
-  /** AIS targets where they should be in the images. The mark points where the target sails. */
+  /** AIS targets where they should be in the images. The mark points where the target goes. */
   setAis(ais: Targets) {
     this.when(() => this.source('ais').setData({
       type: 'FeatureCollection',
       features: ais.features.map((target) => {
         const p = target.properties!;
-        const sails = p.course !== null && (p.speed ?? 0) >= 1;
+        const goes = p.course !== null && (p.speed ?? 0) >= 1;
         const kind = p.state === 'missed' ? 'missed' : p.state === 'rejected' ? 'false' : 'known';
-        return { ...target, properties: { ...p, key: aisKey(p), turn: sails ? p.course : 0, sign: `ais-${kind}-${sails ? 'sails' : 'waits'}` } };
+        return { ...target, properties: { ...p, key: aisKey(p), turn: goes ? p.course : 0, sign: `ais-${kind}-${goes ? 'goes' : 'waits'}` } };
       }),
     }));
   }
@@ -468,15 +482,6 @@ export class Chart {
   /** Puts the frame of the chosen target around something else. */
   mark(feature: GeoJSON.Feature | undefined) {
     this.when(() => this.source('chosen').setData(feature ?? EMPTY));
-  }
-
-  loadWakes() {
-    this.when(() => this.source('wakes').setData(`${location.origin}/api/wakes`));
-  }
-
-  /** Shows the wakes of one image or of one target, or with null all. */
-  onlyWakesOf(id: string | null, of: 'image' | 'target' = 'image') {
-    this.when(() => this.map.setFilter('wakes', id === null ? null : ['==', ['get', of], id]));
   }
 
   loadFixed() {
@@ -493,11 +498,17 @@ export class Chart {
         features: kept.map((target) => {
           const p = target.properties!;
           const state = p.review === 'unreviewed' ? 'waiting' : 'accepted';
-          const sign = sails(p) ? `${state}-sails` : p.source === 'manual' ? 'manual' : state;
-          return { ...target, properties: { ...p, sign, turn: sails(p) ? p.heading : 0 } };
+          const sign = heads(p) ? `${state}-goes` : p.source === 'manual' ? 'manual' : state;
+          return { ...target, properties: { ...p, sign, turn: heads(p) ? p.heading : 0 } };
         }),
       });
       this.source('removed').setData({ type: 'FeatureCollection', features: left });
+      this.source('outlines').setData({
+        type: 'FeatureCollection',
+        features: kept.filter((target) => target.properties!.outline).map((target) => ({
+          type: 'Feature', properties: { colour: target.properties!.review === 'unreviewed' ? '#ffffff' : '#8ff0cf' }, geometry: target.properties!.outline,
+        })),
+      });
       this.source('chosen').setData({ type: 'FeatureCollection', features: targets.features.filter((target) => target.properties!.id === chosen) });
       if (this.boxes) this.drawBoxes();
     });
@@ -515,7 +526,7 @@ export class Chart {
 
   private drawBoxes() {
     const { all, chosen } = this.targetsNow;
-    // Targets of another day would stand around empty water.
+    // Targets of another day would stand around nothing.
     const here = (target: GeoJSON.Feature) => !this.picture || this.picture.startsWith(`${target.properties!.image}/`);
     this.source('boxes').setData({
       type: 'FeatureCollection',
@@ -623,15 +634,15 @@ function signs(): Record<string, ImageData> {
     stripes: s.getImageData(0, 0, 24, 24),
     waiting: make(24, '#ffffff', (c, r) => c.rect(-r, -r, 2 * r, 2 * r)),
     accepted: make(24, '#8ff0cf', (c, r) => c.arc(0, 0, r, 0, 7)),
-    // An open arrow around the target, that points where it sails.
+    // An open arrow around the target, that points where it goes.
     ...Object.fromEntries(Object.entries({ waiting: '#ffffff', accepted: '#8ff0cf' }).map(([state, colour]) => [
-      `${state}-sails`, make(34, colour, (c, r) => { c.moveTo(0, -r); c.lineTo(r * 0.6, -r * 0.3); c.lineTo(r * 0.6, r * 0.75); c.lineTo(-r * 0.6, r * 0.75); c.lineTo(-r * 0.6, -r * 0.3); c.closePath(); }),
+      `${state}-goes`, make(34, colour, (c, r) => { c.moveTo(0, -r); c.lineTo(r * 0.6, -r * 0.3); c.lineTo(r * 0.6, r * 0.75); c.lineTo(-r * 0.6, r * 0.75); c.lineTo(-r * 0.6, -r * 0.3); c.closePath(); }),
     ])),
     manual: make(26, '#8ff0cf', (c, r) => { c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); }),
     removed: make(18, '#ffab9c', (c, r) => { c.moveTo(-r, -r); c.lineTo(r, r); c.moveTo(r, -r); c.lineTo(-r, r); }),
     fixed: make(18, '#ffe07a', (c, r) => { c.moveTo(0, -r); c.lineTo(r, r); c.lineTo(-r, r); c.closePath(); }),
     ...Object.fromEntries(Object.entries({ known: '#7fd6ff', missed: '#ffe07a', false: '#ff8b7b' }).flatMap(([kind, colour]) => [
-      [`ais-${kind}-sails`, make(24, colour, (c, r) => { c.moveTo(0, -r); c.lineTo(r * 0.6, r); c.lineTo(0, r * 0.5); c.lineTo(-r * 0.6, r); c.closePath(); })],
+      [`ais-${kind}-goes`, make(24, colour, (c, r) => { c.moveTo(0, -r); c.lineTo(r * 0.6, r); c.lineTo(0, r * 0.5); c.lineTo(-r * 0.6, r); c.closePath(); })],
       [`ais-${kind}-waits`, make(18, colour, (c, r) => { c.arc(0, 0, r * 0.75, 0, 7); c.moveTo(1, 0); c.arc(0, 0, 1, 0, 7); })],
     ])),
     chosen: make(36, '#ff9a4d', (c, r) => {

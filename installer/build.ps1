@@ -1,13 +1,14 @@
 # Builds the Windows installer. Needs the internet, uv, Node.js and Inno Setup 6.
 #
-#   powershell -File installer\build.ps1 -Models D:\models -Area D:\area -Output D:\build
+#   powershell -File installer\build.ps1 -Area D:\area -Output D:\build
 #
+# -Plugins names another folder of algorithms than `plugins` in this repository.
 # -Gpu adds PyTorch for NVIDIA cards, about 3 GB more, and the program for the chat assistant.
 # Without it the app uses the processor and Intel graphics.
 param(
-    [Parameter(Mandatory)][string]$Models,
     [Parameter(Mandatory)][string]$Area,
     [Parameter(Mandatory)][string]$Output,
+    [string]$Plugins = "$PSScriptRoot\..\plugins",
     [switch]$Gpu
 )
 $ErrorActionPreference = "Stop"
@@ -16,7 +17,7 @@ $app = "$Output\app"
 $kind = if ($Gpu) { "nvidia" } else { "standard" }
 
 if (Test-Path $app) { throw "$app already exists. Choose a new folder." }
-New-Item -ItemType Directory "$app\models", "$app\area" | Out-Null
+New-Item -ItemType Directory "$app\area" | Out-Null
 
 function Invoke-Checked {
     $command, $arguments = $args
@@ -46,15 +47,11 @@ Invoke-Checked uv @pip --no-deps --no-build-isolation "$repository"
 # Only needed to compile programs against PyTorch.
 Get-ChildItem "$app\python\Lib\site-packages\torch" -Recurse -Include *.lib, *.h, *.hpp | Remove-Item
 
-foreach ($pattern in "skylight-*.safetensors", "skylight-*-cpu.bin") {
-    $files = Get-ChildItem -Path $Models -Filter $pattern
-    if (-not $files) { throw "No $pattern in $Models" }
-    $files | Copy-Item -Destination "$app\models"
-}
-Copy-Item "$repository\tools\test_kit\samples\sample-*.npz" "$app\models"
+Copy-Item $Plugins "$app\plugins" -Recurse
+Get-ChildItem "$app\plugins" -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse
 Copy-Item "$Area\*" "$app\area" -Recurse
 Copy-Item "$repository\interface\public\guide" $app -Recurse
-Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\models" "$app\area"
+Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\plugins" "$app\area"
 Copy-Item "$repository\NOTICE", "$repository\installer\app.ico" $app
 
 $chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json

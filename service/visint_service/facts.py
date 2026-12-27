@@ -201,8 +201,8 @@ class Facts:
             self._lookups["area_insights"] = (
                 "What this app found in an area, from all its reviewed images together: where the "
                 "lanes are, crowded and empty places, distances between targets, busy "
-                "times of day, routine. Without an image it takes the largest area and says so, so the "
-                "operator need not be asked for the area.",
+                "times of day, routine. Without an image it takes the largest area and says so, so "
+                "the operator need not be asked for the area.",
                 AreaInsights,
                 self._area,
             )
@@ -359,7 +359,7 @@ class Facts:
         for what, value, every in (
             ("image", asked.image, "SELECT DISTINCT name FROM image"),
             ("target type", asked.target_type, "SELECT DISTINCT target_type FROM detection"),
-            ("sea area", asked.region, "SELECT DISTINCT zone FROM detection"),
+            ("region", asked.region, "SELECT DISTINCT zone FROM detection"),
         ):
             if not value:
                 continue
@@ -433,9 +433,9 @@ class Facts:
                 "No image has been searched for targets yet, so nothing is known about targets."
             ]
         return [
-            "No image that was searched for targets fits these choices, so whether targets were there "
-            "is not known. Say this, and not that there were 0 targets. The searched images are "
-            f"from {first[:10]} to {last[:10]}."
+            "No image that was searched for targets fits these choices, so whether targets were "
+            "there is not known. Say this, and not that there were 0 targets. The searched images "
+            f"are from {first[:10]} to {last[:10]}."
         ]
 
     def _searched(self, asked: TargetFilter) -> Counter:

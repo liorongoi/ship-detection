@@ -34,7 +34,6 @@ TYPICAL_PIXELS = {"S1": 29_000 * 21_000, "S2": 10_980**2, "L8": 15_500**2, "L9":
 POSITION_TOLERANCE = 1.0  # pixels
 SCORE_TOLERANCE = 0.02
 SECONDS_PER_SIZE = 4.0
-LOWEST_SCORE = 0.05
 
 
 class SampleError(Exception):
@@ -73,15 +72,14 @@ def make_sample(plugin: Path, product: Path, lon: float, lat: float) -> int:
             pixels = np.concatenate([pixels, np.zeros_like(pixels)])
         west, north = scene.transform * (column, row)
         place = np.array([west, north, scene.transform.a, scene.crs.to_epsg()])
-    sample = Sample(pixels, np.empty((0, 3)), place)
+    return save_sample(sample_file(plugin, image.satellite), runner, pixels, place)
+
+
+def save_sample(path: Path, runner: Runner, pixels: np.ndarray, place: np.ndarray) -> int:
+    sample = Sample(pixels.astype(np.float32), np.empty((0, 3)), place)
     [found] = runner.find([sample.piece])
-    targets = np.array([[f.x, f.y, f.score] for f in found if f.score > LOWEST_SCORE])
-    np.savez_compressed(
-        sample_file(plugin, image.satellite),
-        pixels=pixels,
-        targets=targets.reshape(-1, 3),
-        place=place,
-    )
+    targets = np.array([[f.x, f.y, f.score] for f in found if f.score > runner.detector.cutoff])
+    np.savez_compressed(path, pixels=pixels, targets=targets.reshape(-1, 3), place=place)
     return len(targets)
 
 

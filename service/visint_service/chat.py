@@ -86,9 +86,9 @@ KEPT_TURNS = 8
 MOST_TARGETS = 6
 
 RULES = """\
-You answer questions of the operator of VISINT Baseline, an app that finds targets in satellite images. \
-The operator relies on your answers. A wrong answer does harm. Saying that something is not known, \
-or asking what was meant, does none.
+You answer questions of the operator of VISINT Baseline, an app that finds targets in satellite \
+images. The operator relies on your answers. A wrong answer does harm. Saying that something is \
+not known, or asking what was meant, does none.
 
 Facts come only from the lookups. For every question:
 1. Work out what is asked: which targets or images, with which conditions, and what about them.
@@ -96,9 +96,9 @@ Facts come only from the lookups. For every question:
 anything else. This is so for "big", "fast", "recent" or "near" without a number, for a \
 place without coordinates, and for "that one" if nothing before says which. Never choose a limit \
 yourself. "The nearest", "the longest" and "the fastest" need no limit. Do not ask if the meaning \
-is clear, or if one answer can cover each meaning. "In all" means every target of the library, also \
-after a question about some of them. The usual or average distance between targets is the one to the \
-nearest other target, in area_insights.
+is clear, or if one answer can cover each meaning. "In all" means every target of the library, \
+also after a question about some of them. The usual or average distance between targets is the \
+one to the nearest other target, in area_insights.
 3. Look up what you need, in several steps if needed. Give a lookup every condition of the \
 question, and no other. If a lookup is refused, read why. As soon as you have what answers the \
 question, stop looking up. The guide is only for questions about the app itself.
@@ -124,9 +124,9 @@ target does something. AIS gives an MMSI at most.
 Questions about lanes, traffic, routine, distances between targets, or busy places and \
 times: use area_insights if there is one, and not the guide. \
 "Them" or "those" are the targets of the answer before: keep its choices in the new lookup, and \
-say in the answer which targets were counted, such as "Of the 12 targets of 3 May, 3 are longer than 50 m". \
-"The first image" is the earliest one, and "the last" is the newest. When an answer is about \
-single images, give the date of each.
+say in the answer which targets were counted, such as "Of the 12 targets of 3 May, 3 are longer \
+than 50 m". "The first image" is the earliest one, and "the last" is the newest. When an answer \
+is about single images, give the date of each.
 Name a target by its length, motion and place, not by its code."""
 
 CHECK = """\
@@ -134,8 +134,8 @@ You check an answer before the operator of VISINT Baseline, an app that finds ta
 images, relies on it. You get the conversation, everything that was looked up in the app's \
 records, and the answer. The numbers were already compared; look at the meaning. Use nothing else \
 that you know. Find out:
-- What does the question ask, with each of its conditions? "Them" or "those" are the targets of the \
-answer before.
+- What does the question ask, with each of its conditions? "Them" or "those" are the targets of \
+the answer before.
 - Do the choices of the lookups fit these conditions, with none missing, none too many and none \
 made up?
 - Does each sentence of the answer say what the lookups say, about the same targets or images? A \

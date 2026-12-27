@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { grouped, records, serve } from './service.js';
+import { ALGORITHMS, grouped, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Targets', 'Unusual', 'Accuracy', 'Checks'];
@@ -81,14 +81,9 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('dialog .columns')).toBeVisible();
     await fits('add AIS');
     await page.keyboard.press('Escape');
-    // The fullest it can be: versions of every detector, during a training.
-    for (const detector of service.data.detectors) detector.versions = service.data.detectors[1].versions;
-    service.data.training = { satellite: 'S1', stage: 'Checking the published detector', progress: 0.37 };
-    service.change();
-    await page.click('.set:has-text("Training data") button:text-is("Training…")');
-    await expect(page.locator('dialog .versions')).toHaveCount(3);
-    await expect(page.locator('dialog >> text=Stop training')).toBeVisible();
-    await fits('training');
+    await page.locator('.set:has-text("Algorithm") button:text-is("Choose")').click();
+    await expect(page.locator('dialog .item')).toHaveCount(3);
+    await fits('algorithms');
     await page.keyboard.press('Escape');
     await go(page, 'Home');
     await page.click('.cycle button:has-text("Load")');
@@ -617,7 +612,7 @@ test('M goes to the map and back to the same place in the review', async ({ page
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
   await page.goto(service.address);
   await page.click('text=Review 9 targets');
-  await expect(page.locator('.crop .sails').first()).toHaveAttribute('aria-label', 'Moving, heading 40°');
+  await expect(page.locator('.crop .goes').first()).toHaveAttribute('aria-label', 'Moving, heading 40°');
   await page.locator('.crop > button').nth(1).click();
   const target = service.data.targets.find((s) => s.properties.id === 'image5-1').properties;
   await page.click('.closer >> text=Mark as standing');
@@ -627,7 +622,7 @@ test('a wrong motion is corrected in the review, and taken back', async ({ page 
   await expect(page.locator('.closer')).toBeVisible(); // it shows the next target
   await expect(page.locator('.closer b')).toContainText('to review');
   await page.keyboard.press('u');
-  await expect.poll(() => service.asked.slice(1)).toEqual(['PUT targets/motion/before [{"id":"image5-1","motion":"moving","motion_by":"wake","speed_kn":12,"review":"unreviewed"}]']);
+  await expect.poll(() => service.asked.slice(1)).toEqual(['PUT targets/motion/before [{"id":"image5-1","motion":"moving","motion_by":"model","speed_kn":12,"review":"unreviewed"}]']);
   await expect(page.locator('.closer b')).toContainText('moving'); // back at the target
   await page.keyboard.press('Escape');
   await page.keyboard.press('m');
@@ -650,7 +645,7 @@ test('the gallery is reviewed by keyboard only', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press(' ');
   await page.keyboard.press('d');
-  await expect.poll(() => JSON.parse(service.asked.at(-1).slice(12)).ids).toHaveLength(2);
+  await expect.poll(() => JSON.parse(service.asked.at(-1).slice('PATCH targets '.length)).ids).toHaveLength(2);
   await page.selectOption('[aria-label=Show]', 'removed');
   await expect(page.locator('.crop').first()).toContainText('removed');
   await page.selectOption('[aria-label=Show]', 'all');
@@ -733,22 +728,67 @@ test('reviewed targets are exported as training data', async ({ page }) => {
   await expect(page.locator('text=2 targets saved in')).toContainText('1 target left out');
 });
 
-test('a detector is trained, stopped, and another version chosen', async ({ page }) => {
+test('the algorithm is chosen until there are results', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Settings');
-  await page.locator('.set:has-text("Training data")').locator('button:text-is("Train")').click();
-  const radar = page.locator('dialog').getByRole('region', { name: 'Sentinel-1' });
-  const optical = page.locator('dialog').getByRole('region', { name: 'Sentinel-2' });
-  await expect(optical).toContainText('161 of 170');
-  await expect(page.locator('dialog').getByRole('region', { name: 'Landsat' }).locator('text=Train')).toBeDisabled();
-  await optical.getByLabel('Version for Sentinel-2').selectOption({ label: 'Use the original' });
-  await expect.poll(() => service.asked.at(-1)).toBe('PUT detectors/in-use {"satellite":"S2","id":null}');
-  await radar.locator('text=Train').click();
-  await expect(page.locator('dialog')).toContainText('Sentinel-1: Training, 37%');
-  await expect(radar.locator('text=Train')).toBeDisabled();
-  await page.click('dialog >> text=Stop training');
-  await expect.poll(() => service.asked.at(-1)).toBe('DELETE detectors/training');
-  await expect(radar.locator('text=Train')).toBeEnabled();
+  const open = () => page.locator('.set:has-text("Algorithm") button:text-is("Choose")').click();
+  const fields = page.locator('dialog label:has-text("Flooded fields") input');
+  await open();
+  await expect(fields).toBeDisabled();
+  await expect(page.locator('dialog')).toContainText('already has results');
+  await expect(page.locator('dialog')).toContainText('which the app cannot check');
+  await expect(page.locator('dialog')).toContainText('The plug-in roofs has no plugin.json');
+  await page.keyboard.press('Escape');
+
+  service.data.mayChange = true;
+  await open();
+  await fields.click();
+  await expect.poll(() => service.asked.at(-1)).toBe('PUT algorithms {"name":"fields"}');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.set:has(button:text-is("Choose")) b')).toHaveText('Flooded fields');
+});
+
+test('an algorithm for areas says nothing about motion, and its targets are drawn corner by corner', async ({ page }) => {
+  service.data.algorithm = ALGORITHMS.fields;
+  const target = service.data.targets.find((s) => s.properties.id === 'image5-0');
+  const [x, y] = target.geometry.coordinates;
+  Object.assign(target.properties, { kind: 'field', area: 250_000, outline: { type: 'Polygon', coordinates: [[[x, y], [x + 0.2, y], [x + 0.2, y + 0.1], [x, y + 0.1], [x, y]]] } });
+  target.properties.review = 'accepted';
+  await page.goto(service.address);
+  await page.click('text=Review 9 targets');
+  await expect(page.locator('.crop')).not.toHaveCount(0);
+  await expect(page.locator('.goes')).toHaveCount(0);
+  await expect(page.locator('button:has-text("Mark as")')).toHaveCount(0);
+  await go(page, 'Map');
+  await page.locator(`.item button[title="${service.data.images[5].name}"]`).click();
+  await page.waitForTimeout(700);
+  await page.click('[aria-label="Zoom in"]');
+  await page.click('[aria-label="Zoom in"]');
+  await expect.poll(() => dots(page, [143, 240, 207])).toBeGreaterThan(200); // its outline
+  await expect(page.locator(`.item:has(button[title="${service.data.images[2].name}"]) input`)).toBeDisabled(); // Landsat 8
+
+  await page.click('text=Add target');
+  const box = await page.locator('canvas').boundingBox();
+  const at = (x, y) => [box.x + box.width / 2 - 100 + x, box.y + 250 + y];
+  await page.mouse.click(...at(0, 0));
+  await page.mouse.click(...at(60, 0));
+  await page.mouse.click(...at(60, 60));
+  await page.mouse.click(...at(0, 0));
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^POST targets \{"image_id":"image5","target_type":"field","outline":\[\[/);
+  await expect(page.locator('.card dt:text-is("Surface")')).toBeVisible();
+  await expect(page.locator('.card')).toContainText('0.25 km²');
+  await expect(page.locator('.card dt:text-is("Motion")')).toHaveCount(0);
+});
+
+test('the operator corrects what a target is', async ({ page }) => {
+  await page.goto(service.address);
+  await page.click('text=Review 9 targets');
+  await page.selectOption('[aria-label="Notes"]', { label: 'Type: Truck' });
+  await expect(page.locator('.crop')).toHaveCount(3);
+  await page.locator('.crop > button').first().click();
+  await page.keyboard.press('m');
+  await page.getByLabel('Type').selectOption({ label: 'Storage tank' });
+  await expect.poll(() => service.asked.at(-1)).toMatch(/^PATCH targets\/image\d+-1 \{"target_type":"tank"\}$/);
 });
 
 test('a failure shows its details, and a new image what will be done', async ({ page }) => {
@@ -758,7 +798,7 @@ test('a failure shows its details, and a new image what will be done', async ({ 
   await page.locator('.card button:text-is("Details")').click();
   await expect(page.locator('dialog')).toContainText('RasterioIOError: vh.tiff, block 12');
   await page.click('dialog >> text=Cancel');
-  await expect(page.locator('.card')).toContainText(' workflow: ');
+  await expect(page.locator('.card')).toContainText('Algorithm: Storage tanks and trucks');
 });
 
 test('an empty library invites to add images', async ({ page }) => {
@@ -859,13 +899,13 @@ test('the map shows the outlines of all images, or only of the chosen one', asyn
   await expect(only).toHaveAttribute('aria-pressed', 'true'); // it is remembered
 });
 
-test('the map shows the targets and wakes of all images, or only of the chosen one', async ({ page }) => {
-  // Another image has an accepted target with a wake in the middle of this one.
+test('the map shows the targets and outlines of all images, or only of the chosen one', async ({ page }) => {
+  // Another image has an accepted area in the middle of this one.
   const green = [143, 240, 207];
   const its = service.data.targets.find((s) => s.properties.image === 'image13');
   its.geometry.coordinates = [58.265, 25.5]; // left of the card
   its.properties.review = 'accepted';
-  service.data.wakes = [{ type: 'Feature', properties: { image: 'image13' }, geometry: { type: 'LineString', coordinates: [[58.05, 25.55], [58.25, 25.55]] } }];
+  its.properties.outline = { type: 'Polygon', coordinates: [[[58.05, 25.55], [58.25, 25.55], [58.25, 25.45], [58.05, 25.55]]] };
   await page.goto(service.address);
   await go(page, 'Map');
   const only = page.getByLabel('Only the chosen image');
@@ -874,7 +914,7 @@ test('the map shows the targets and wakes of all images, or only of the chosen o
   await page.click('[aria-label="Zoom in"]');
   await expect.poll(() => dots(page, green)).toBeGreaterThan(100); // more than the target alone
   await only.click();
-  await expect.poll(() => dots(page, green)).toBe(0); // and the map stays at this zoom, where wakes are drawn
+  await expect.poll(() => dots(page, green)).toBe(0); // and the map stays at this zoom, where outlines are drawn
   await page.locator('canvas').click(); // its own target is still there
   await expect(page.locator('.card dt:text-is("Confidence")')).toBeVisible();
   await only.click();

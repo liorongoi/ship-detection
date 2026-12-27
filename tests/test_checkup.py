@@ -20,7 +20,9 @@ open(sys.argv[2], "w").write("VISINT baseline self-test, version {version}\\nRES
 def make(tmp_path):
     def with_result(result, script=WRITES):
         store = Store(tmp_path / "project.db")
-        program = script.replace("{version}", version("visint-baseline")).replace("{result}", result)
+        program = script.replace("{version}", version("visint-baseline")).replace(
+            "{result}", result
+        )
         # Called as: python -c PROGRAM selftest --models FOLDER --report FILE
         worker = (sys.executable, "-c", program)
         return Checkup(store, tmp_path, tmp_path, lambda: None, worker)

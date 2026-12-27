@@ -8,7 +8,7 @@ import { InsightMap, RAMP, type Surface } from './insightmap';
 import { imageName } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
-import { AIS, distance, metres, percent, SATELLITE, TYPE } from './text';
+import { AIS, distance, kindOf, percent, SATELLITE, sizeOf } from './text';
 import { leftToRight, many, t, word } from './language';
 
 type Topic = 'short' | 'crowding' | 'traffic' | 'standing' | 'spacing' | 'time' | 'targets' | 'odd' | 'accuracy' | 'checks';
@@ -20,8 +20,8 @@ const TOPIC: Record<Topic, string> = {
 };
 /** What the map shows first for each topic. */
 const SURFACE: Partial<Record<Topic, Surface>> = { traffic: 'moving', standing: 'standing', spacing: 'moving' };
-/** A port is measured in single square kilometres, the open sea in thousands. */
-const water = (found: Insights) => t`${found.per_km2.toLocaleString('en')} km²`;
+/** A small place is measured in single square kilometres, a large one in thousands. */
+const ground = (found: Insights) => t`${found.per_km2.toLocaleString('en')} km²`;
 const near = (metres: number) => distance(metres < 1000 ? Math.round(metres) : metres);
 const SURFACES: Record<Surface, { name: string; unit: string }> = {
   all: { name: t`All targets`, unit: t`targets on AREA` },
@@ -119,8 +119,8 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
         )}
         {areas && !group ? (
           <div className="begin">
-            <p>{t`Here you will see where targets gather, the lanes they follow and how far apart they keep.`}</p>
-            <p className="soft">{t`Search some images of the same water for targets first, and review the targets.`}</p>
+            <p>{app.moves ? t`Here you will see where targets gather, the lanes they follow and how far apart they keep.` : t`Here you will see where targets gather, how far apart they are and what changes.`}</p>
+            <p className="soft">{t`Search some images of the same place for targets first, and review the targets.`}</p>
             <button className="main" onClick={() => app.go('map')}>{t`Go to the map`}</button>
           </div>
         ) : choosing && group ? (
@@ -129,7 +129,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
           <div className="begin">
             <h3>{t`Review first`}</h3>
             <p>{waitingFor(many(waiting.reduce((sum, id) => sum + group!.to_review[id]!, 0), 'target'), waiting.length)}</p>
-            <p className="soft">{t`Insights count only targets that you kept, so that a wave or a platform does not become traffic.`}</p>
+            <p className="soft">{t`Insights count only targets that you kept, so that no false find becomes a pattern.`}</p>
             <div className="row wrap">
               <button className="main" onClick={() => app.go('gallery')}>{t`Review the targets`}</button>
               {ready > 0 && <button onClick={() => change({ skip: true })}>{waiting.length === 1 ? t`Go on without this image` : t`Go on without these images`}</button>}
@@ -199,7 +199,7 @@ function Told({ found, topic, choose }: { found: Insights; topic: Topic; choose:
   return (
     <div className="told">
       <div className="topics" role="group" aria-label={t`Topic`}>
-        {(Object.keys(TOPIC) as Topic[]).map((t) => <button key={t} aria-pressed={t === topic} onClick={() => choose(t)}>{TOPIC[t]}{t === 'checks' && failed ? ' !' : ''}</button>)}
+        {(Object.keys(TOPIC) as Topic[]).filter((t) => found.motion || (t !== 'traffic' && t !== 'standing')).map((t) => <button key={t} aria-pressed={t === topic} onClick={() => choose(t)}>{TOPIC[t]}{t === 'checks' && failed ? ' !' : ''}</button>)}
       </div>
       {topic === 'odd' ? (
         <Pages key={topic} items={found.odd} height={5} empty={t`Every target fits the pattern.`}>
@@ -256,7 +256,7 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
     setChart(made);
     return () => made.close();
   }, [dark]);
-  useEffect(() => setSurface(SURFACE[topic] ?? 'all'), [topic]);
+  useEffect(() => setSurface((found?.motion !== false && SURFACE[topic]) || 'all'), [topic, found]);
   const most = useMemo(() => {
     if (!found || surface === 'occupied') return 1;
     const known = found.grid[surface].filter((v) => v !== null).sort((a, b) => a - b);
@@ -273,13 +273,13 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
 
   const under = found && at ? valueAt(found.grid, surface, at) : null;
   const say = (v: number) => (surface === 'occupied' ? percent(v) : surface === 'seen' ? String(v) : v.toFixed(most < 1 ? 2 : 1));
-  const unit = found ? SURFACES[surface].unit.replace('AREA', water(found)).replace('NEAR', near(found.near_m)) : '';
+  const unit = found ? SURFACES[surface].unit.replace('AREA', ground(found)).replace('NEAR', near(found.near_m)) : '';
   return (
     <section className="stage">
       <div className="chart" ref={host} role="application" aria-label={t`Map of the insights. The mouse wheel zooms, dragging moves.`} />
       <div className="tools">
         <select aria-label={t`Colours show`} value={surface} disabled={!found} onChange={(e) => setSurface(e.target.value as Surface)}>
-          {Object.entries(SURFACES).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+          {Object.entries(SURFACES).filter(([id]) => found?.motion !== false || (id !== 'moving' && id !== 'standing')).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
         </select>
         <button aria-pressed={targets} onClick={() => setTargets(!targets)}>{t`Targets`}</button>
         <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
@@ -296,7 +296,7 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
       {target && image ? (
         <div className="card" aria-label={t`Target from an answer`}>
           <h3>{imageName(image)}</h3>
-          <dl><dt>{t`Length`}</dt><dd>{named?.properties!.length ? metres(named.properties!.length) : t`not known`}</dd><dt>{t`Motion`}</dt><dd>{named ? word(named.properties!.motion) : t`not known`}</dd></dl>
+          <dl><dt>{t`Size`}</dt><dd>{(named && sizeOf(named.properties!)) || t`not known`}</dd>{app.moves && <><dt>{t`Motion`}</dt><dd>{named ? word(named.properties!.motion) : t`not known`}</dd></>}</dl>
           <div className="row wrap"><button className="main" onClick={() => app.show(target.image_id, target.id)}>{t`See it in the image`}</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>{t`Back to the area`}</button></div>
         </div>
       ) : found && <Graphs found={found} topic={topic} />}
@@ -314,6 +314,7 @@ function valueAt(grid: Insights['grid'], surface: Surface, { lng, lat }: { lng: 
 
 /** The chart that belongs to a topic, over a corner of the map. */
 function Graphs({ found, topic }: { found: Insights; topic: Topic }) {
+  const app = useApp();
   const [second, setSecond] = useState(false);
   useEffect(() => setSecond(false), [topic]);
   const some = (bars: Bars) => bars.some((b) => b.value > 0);
@@ -321,16 +322,16 @@ function Graphs({ found, topic }: { found: Insights; topic: Topic }) {
   const bars = (name: string, values: Bars, says?: string) => { if (some(values)) charts.push({ name, says, about: <Chart name={name} bars={values} /> }); };
   if (topic === 'traffic') {
     if (some(found.courses)) charts.push({ name: t`Directions`, says: t`Where moving targets head. A larger wedge means more targets.`, about: <Rose bars={found.courses} /> });
-    bars(t`Speed`, found.speeds, t`How many moving targets sail at each speed.`);
+    bars(t`Speed`, found.speeds, t`How many moving targets go at each speed.`);
   }
   if (topic === 'spacing') { // to the nearest other target
-    bars(t`Moving targets`, found.moving_gaps?.bars ?? []);
-    bars(t`Standing targets`, found.standing_gaps?.bars ?? []);
+    if (found.motion) bars(t`Moving targets`, found.moving_gaps?.bars ?? []);
+    bars(found.motion ? t`Standing targets` : t`All targets`, found.standing_gaps?.bars ?? []);
   }
-  if (topic === 'time') charts.push({ name: t`Targets on ${water(found)}`, about: <Days images={found.images} on={water(found)} /> });
+  if (topic === 'time') charts.push({ name: t`Targets on ${ground(found)}`, about: <Days images={found.images} on={ground(found)} /> });
   if (topic === 'targets') {
     bars(t`Length`, found.lengths);
-    bars(found.ais.length ? 'AIS' : t`Type, a guess`, found.ais.length ? found.ais.map((b) => ({ ...b, name: AIS[b.name as keyof typeof AIS] ?? b.name })) : found.types.slice(0, 7).map((b) => ({ ...b, name: TYPE[b.name] ?? word(b.name) })));
+    bars(found.ais.length ? 'AIS' : t`Type, a guess`, found.ais.length ? found.ais.map((b) => ({ ...b, name: AIS[b.name as keyof typeof AIS] ?? b.name })) : found.types.slice(0, 7).map((b) => ({ ...b, name: kindOf(app.algorithm, b.name) })));
   }
   if (!charts.length) return null;
   const now = charts[second && charts.length > 1 ? 1 : 0]!;
@@ -348,7 +349,7 @@ function Chart({ name, bars }: { name: string; bars: Bars }) {
   return <div className="bars" role="img" aria-label={`${name}: ${bars.map((b) => `${b.name} ${b.value}`).join(', ')}`}>{bars.map((b) => <div key={b.name}><span className="cut">{b.name}</span><i style={{ width: `${(b.value / most) * 100}%` }} /><b>{b.value}</b></div>)}</div>;
 }
 
-/** One column for each image, in the order of time. A hollow column stands for too little water seen. */
+/** One column for each image, in the order of time. A hollow column stands for too little ground seen. */
 function Days({ images, on }: { on: string; images: Insights['images'] }) {
   const most = Math.max(...images.map((i) => i.density ?? 0)) || 1;
   return (
@@ -356,7 +357,7 @@ function Days({ images, on }: { on: string; images: Insights['images'] }) {
       <div className="days">
         {images.map((i) => (
           <i key={i.id} className={i.satellite === 'S1' ? 'radar' : undefined} style={{ height: `${Math.max(2, ((i.density ?? 0) / most) * 100)}%` }}
-            title={t`${SATELLITE[i.satellite]}, ${i.time_utc.slice(0, 10)}, ${i.clock} by the sun: ${i.targets} targets, ${i.density === null ? t`too little water seen` : t`${i.density} on ${on}`}, ${percent(i.seen_share)} of the water seen`} />
+            title={t`${SATELLITE[i.satellite]}, ${i.time_utc.slice(0, 10)}, ${i.clock} by the sun: ${i.targets} targets, ${i.density === null ? t`too little of the area seen` : t`${i.density} on ${on}`}, ${percent(i.seen_share)} of the area seen`} />
         ))}
       </div>
       <div className="row soft"><span>{images[0]!.time_utc.slice(0, 10)}</span><span className="push">{images.at(-1)!.time_utc.slice(0, 10)}</span></div>

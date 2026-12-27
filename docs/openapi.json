@@ -447,18 +447,18 @@
         }
       }
     },
-    "/api/detectors": {
+    "/api/algorithms": {
       "get": {
-        "summary": "Own Training",
-        "description": "What the detectors can learn from, and the versions that they learned (DET-9).",
-        "operationId": "own_training_api_detectors_get",
+        "summary": "Algorithms",
+        "description": "The plug-ins that came with the app, and which one this library uses.",
+        "operationId": "algorithms_api_algorithms_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnTraining"
+                  "$ref": "#/components/schemas/Algorithms"
                 }
               }
             }
@@ -499,144 +499,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/detectors/training": {
-      "post": {
-        "summary": "Train",
-        "description": "Trains on the reviewed targets. Images wait in the queue until it ends.",
-        "operationId": "train_api_detectors_training_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TrainRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
           }
         }
       },
-      "delete": {
-        "summary": "Stop Training",
-        "operationId": "stop_training_api_detectors_training_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/detectors/in-use": {
       "put": {
-        "summary": "Use Version",
-        "description": "Counts for images that are processed from now on.",
-        "operationId": "use_version_api_detectors_in_use_put",
+        "summary": "Choose Algorithm",
+        "operationId": "choose_algorithm_api_algorithms_put",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VersionChoice"
+                "$ref": "#/components/schemas/AlgorithmChoice"
               }
             }
           },
@@ -826,7 +702,7 @@
     "/api/extra-shapefiles": {
       "put": {
         "summary": "Switch Extra Shapefiles",
-        "description": "Files with the outlines and the wakes, beside each shapefile (OUT-8).",
+        "description": "Files with the outlines, beside each shapefile (OUT-8).",
         "operationId": "switch_extra_shapefiles_api_extra_shapefiles_put",
         "requestBody": {
           "content": {
@@ -4485,62 +4361,6 @@
         }
       }
     },
-    "/api/wakes": {
-      "get": {
-        "summary": "Wakes",
-        "operationId": "wakes_api_wakes_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/fixed-objects": {
       "get": {
         "summary": "Fixed Objects",
@@ -5884,6 +5704,161 @@
         ],
         "title": "AisLook"
       },
+      "Algorithm": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "satellites": {
+            "items": {
+              "$ref": "#/components/schemas/Satellite"
+            },
+            "type": "array",
+            "title": "Satellites"
+          },
+          "where": {
+            "type": "string",
+            "enum": [
+              "sea",
+              "land",
+              "anywhere"
+            ],
+            "title": "Where"
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "box",
+              "area"
+            ],
+            "title": "Shape"
+          },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array",
+            "title": "Classes"
+          },
+          "features": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "motion",
+                "ais"
+              ]
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "compares": {
+            "type": "boolean",
+            "title": "Compares",
+            "description": "Whether it looks at an earlier radar image too"
+          },
+          "kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "python",
+                "model",
+                "command"
+              ]
+            },
+            "type": "array",
+            "title": "Kinds",
+            "description": "How it runs. The app cannot check what python and command do"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "version",
+          "satellites",
+          "where",
+          "shape",
+          "classes",
+          "features",
+          "compares",
+          "kinds"
+        ],
+        "title": "Algorithm",
+        "description": "What an installed plug-in looks for, as far as the page needs to know it."
+      },
+      "AlgorithmChoice": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AlgorithmChoice"
+      },
+      "Algorithms": {
+        "properties": {
+          "now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Whether the one in use is installed"
+          },
+          "may_change": {
+            "type": "boolean",
+            "title": "May Change",
+            "description": "Only while the library has no results"
+          },
+          "installed": {
+            "items": {
+              "$ref": "#/components/schemas/Algorithm"
+            },
+            "type": "array",
+            "title": "Installed"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Plug-ins that cannot be used, and why"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "now",
+          "ready",
+          "may_change",
+          "installed",
+          "problems"
+        ],
+        "title": "Algorithms"
+      },
       "AreaImages": {
         "properties": {
           "within": {
@@ -5941,7 +5916,7 @@
           "optical"
         ],
         "title": "AreaImages",
-        "description": "Searched images that show the same water."
+        "description": "Searched images that show the same place."
       },
       "AreaRequest": {
         "properties": {
@@ -6134,26 +6109,6 @@
         ],
         "title": "ChatQuestion"
       },
-      "ChatTarget": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "image_id": {
-            "type": "string",
-            "title": "Image Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "image_id"
-        ],
-        "title": "ChatTarget",
-        "description": "A target in an answer, to show it on the map."
-      },
       "ChatStep": {
         "properties": {
           "step": {
@@ -6261,6 +6216,26 @@
         "title": "ChatTable",
         "description": "Numbers behind an answer, straight from the app's records."
       },
+      "ChatTarget": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "image_id": {
+            "type": "string",
+            "title": "Image Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "image_id"
+        ],
+        "title": "ChatTarget",
+        "description": "A target in an answer, to show it on the map."
+      },
       "ChatTurn": {
         "properties": {
           "by": {
@@ -6286,26 +6261,6 @@
         ],
         "title": "ChatTurn",
         "description": "One question or answer that was already on the page."
-      },
-      "CheckedTargets": {
-        "properties": {
-          "found": {
-            "type": "integer",
-            "title": "Found"
-          },
-          "false": {
-            "type": "integer",
-            "title": "False"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "found",
-          "false"
-        ],
-        "title": "CheckedTargets",
-        "description": "How a detector did on images that were kept apart, at its cut-off."
       },
       "Choice": {
         "properties": {
@@ -6348,7 +6303,7 @@
             },
             "type": "array",
             "title": "Models",
-            "description": "Satellites whose detector is installed"
+            "description": "Satellites that the algorithm in use can read"
           }
         },
         "additionalProperties": false,
@@ -7014,6 +6969,11 @@
             "title": "Basis",
             "description": "Where it looks: seen by radar and optical images, by two images, or by one"
           },
+          "motion": {
+            "type": "boolean",
+            "title": "Motion",
+            "description": "Whether targets can move; if not, all count as standing"
+          },
           "limited": {
             "type": "boolean",
             "title": "Limited",
@@ -7022,7 +6982,7 @@
           "coast_known": {
             "type": "boolean",
             "title": "Coast Known",
-            "description": "If not, land was counted as water"
+            "description": "If not, land and water could not be told apart"
           },
           "left_out": {
             "items": {
@@ -7050,7 +7010,7 @@
           "per_km2": {
             "type": "integer",
             "title": "Per Km2",
-            "description": "The water that densities are for: 1 in a port, else 1000"
+            "description": "The ground that densities are for: 1 in a small area, else 1000"
           },
           "near_m": {
             "type": "number",
@@ -7059,7 +7019,7 @@
           },
           "area_km2": {
             "type": "number",
-            "title": "Water Km2"
+            "title": "Area Km2"
           },
           "images": {
             "items": {
@@ -7201,6 +7161,7 @@
         "type": "object",
         "required": [
           "basis",
+          "motion",
           "limited",
           "coast_known",
           "left_out",
@@ -7356,7 +7317,7 @@
           "seen"
         ],
         "title": "InsightsGrid",
-        "description": "Values on the map's grid, row by row from the north-west. Empty: no water, or not seen."
+        "description": "Values on the map's grid, row by row from the north-west. Empty: outside, or not seen."
       },
       "InsightsImage": {
         "properties": {
@@ -7380,12 +7341,12 @@
           "seen_km2": {
             "type": "number",
             "title": "Seen Km2",
-            "description": "Water that it shows inside the area"
+            "description": "Ground that it shows inside the area"
           },
           "seen_share": {
             "type": "number",
             "title": "Seen Share",
-            "description": "Of all water in the area, from 0 to 1"
+            "description": "Of all ground in the area, from 0 to 1"
           },
           "targets": {
             "type": "integer",
@@ -7409,7 +7370,7 @@
               }
             ],
             "title": "Density",
-            "description": "Targets on `per_km2` of water; empty if it shows too little water"
+            "description": "Targets on `per_km2`; empty if it shows too little"
           }
         },
         "additionalProperties": false,
@@ -7970,7 +7931,7 @@
             "type": "array",
             "maxItems": 2,
             "minItems": 2,
-            "title": "Stern"
+            "title": "Start"
           },
           "end": {
             "prefixItems": [
@@ -7988,7 +7949,7 @@
             "type": "array",
             "maxItems": 2,
             "minItems": 2,
-            "title": "Bow"
+            "title": "End"
           }
         },
         "additionalProperties": false,
@@ -8039,10 +8000,7 @@
       "MotionBasis": {
         "type": "string",
         "enum": [
-          "wake",
-          "no_wake",
           "no_search",
-          "bands",
           "model",
           "ais",
           "operator"
@@ -8111,7 +8069,27 @@
           "motion"
         ],
         "title": "Motions",
-        "description": "Whether several targets sail, as the operator sees it."
+        "description": "Whether several targets move, as the operator sees it."
+      },
+      "Named": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "Named",
+        "description": "Something that a plug-in names itself, in the operator's language."
       },
       "NewTarget": {
         "properties": {
@@ -8120,14 +8098,63 @@
             "title": "Image Id"
           },
           "line": {
-            "$ref": "#/components/schemas/Line"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Line"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "maximum": 180.0,
+                      "minimum": -180.0
+                    },
+                    {
+                      "type": "number",
+                      "maximum": 90.0,
+                      "minimum": -90.0
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "minItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline",
+            "description": "In place of the line, for areas"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "image_id",
-          "line"
+          "image_id"
         ],
         "title": "NewTarget",
         "description": "A target that the detector missed (REV-7)."
@@ -8156,16 +8183,6 @@
             },
             "type": "array",
             "title": "Downloads"
-          },
-          "training": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TrainingProgress"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "locked_shapefiles": {
             "items": {
@@ -8275,157 +8292,6 @@
           "path"
         ],
         "title": "OrthophotoRequest"
-      },
-      "OwnDetector": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite",
-            "description": "L8 stands for both Landsat satellites"
-          },
-          "targets": {
-            "type": "integer",
-            "title": "Targets"
-          },
-          "others": {
-            "type": "integer",
-            "title": "Others"
-          },
-          "images": {
-            "type": "integer",
-            "title": "Images"
-          },
-          "missing": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Missing",
-            "description": "Why a training cannot begin yet"
-          },
-          "versions": {
-            "items": {
-              "$ref": "#/components/schemas/OwnVersion"
-            },
-            "type": "array",
-            "title": "Versions"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite",
-          "targets",
-          "others",
-          "images",
-          "missing",
-          "versions"
-        ],
-        "title": "OwnDetector"
-      },
-      "OwnTraining": {
-        "properties": {
-          "detectors": {
-            "items": {
-              "$ref": "#/components/schemas/OwnDetector"
-            },
-            "type": "array",
-            "title": "Detectors"
-          },
-          "problem": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Problem",
-            "description": "Why the last training failed"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "detectors",
-          "problem"
-        ],
-        "title": "OwnTraining"
-      },
-      "OwnVersion": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "number": {
-            "type": "integer",
-            "title": "Number"
-          },
-          "made_utc": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Made Utc"
-          },
-          "targets": {
-            "type": "integer",
-            "title": "Targets",
-            "description": "Targets that it learned from"
-          },
-          "others": {
-            "type": "integer",
-            "title": "Others",
-            "description": "Declined detections that it learned from"
-          },
-          "lost_images": {
-            "type": "integer",
-            "title": "Lost Images",
-            "description": "Reviewed images that could not be read"
-          },
-          "cutoff": {
-            "type": "number",
-            "title": "Cutoff",
-            "description": "Its own score cut-off, with which it finds as many targets"
-          },
-          "checked": {
-            "type": "integer",
-            "title": "Checked",
-            "description": "Reviewed targets that were kept apart for the comparison"
-          },
-          "before": {
-            "$ref": "#/components/schemas/CheckedTargets",
-            "description": "The published detector on those"
-          },
-          "after": {
-            "$ref": "#/components/schemas/CheckedTargets",
-            "description": "This version on those"
-          },
-          "in_use": {
-            "type": "boolean",
-            "title": "In Use"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "number",
-          "made_utc",
-          "targets",
-          "others",
-          "lost_images",
-          "cutoff",
-          "checked",
-          "before",
-          "after",
-          "in_use"
-        ],
-        "title": "OwnVersion",
-        "description": "A detector that learned from the operator's own reviewed targets (DET-9)."
       },
       "PdfRequest": {
         "properties": {
@@ -8623,6 +8489,139 @@
         "title": "SelfCheck",
         "description": "A number that was worked out twice, in two ways."
       },
+      "Status": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "air_gapped": {
+            "type": "boolean",
+            "title": "Air Gapped"
+          },
+          "can_go_online": {
+            "type": "boolean",
+            "title": "Can Go Online",
+            "description": "Whether the operator may switch the internet on"
+          },
+          "free_disk_gb": {
+            "type": "number",
+            "title": "Free Disk Gb"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "processor": {
+            "type": "string",
+            "enum": [
+              "all",
+              "half",
+              "quarter"
+            ],
+            "title": "Processor"
+          },
+          "graphics_card": {
+            "type": "string",
+            "title": "Graphics Card",
+            "description": "What the self-test found, or empty before it ran"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he"
+            ],
+            "title": "Language",
+            "description": "Of the page, its messages and the report (UI-10)"
+          },
+          "extra_shapefiles": {
+            "type": "boolean",
+            "title": "Extra Shapefiles",
+            "description": "Whether outlines get files too"
+          },
+          "self_test": {
+            "type": "string",
+            "enum": [
+              "none",
+              "running",
+              "passed",
+              "failed"
+            ],
+            "title": "Self Test"
+          },
+          "packages": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "algorithm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one in use"
+          },
+          "chat": {
+            "type": "string",
+            "enum": [
+              "none",
+              "no_card",
+              "ready"
+            ],
+            "title": "Chat",
+            "description": "Whether questions can be asked (NVIDIA version only)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "air_gapped",
+          "can_go_online",
+          "free_disk_gb",
+          "folder",
+          "processor",
+          "graphics_card",
+          "language",
+          "extra_shapefiles",
+          "self_test",
+          "packages",
+          "algorithm",
+          "chat"
+        ],
+        "title": "Status"
+      },
+      "SupportRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SupportRequest"
+      },
+      "Switch": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "title": "Switch"
+      },
       "Target": {
         "properties": {
           "id": {
@@ -8692,6 +8691,17 @@
               }
             ],
             "title": "Width M"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
           },
           "heading_deg": {
             "anyOf": [
@@ -8825,6 +8835,7 @@
           "confidence",
           "length_m",
           "width_m",
+          "area_m2",
           "heading_deg",
           "speed_kn",
           "target_type",
@@ -8853,6 +8864,36 @@
                 "type": "null"
               }
             ]
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "maximum": 180.0,
+                      "minimum": -180.0
+                    },
+                    {
+                      "type": "number",
+                      "maximum": 90.0,
+                      "minimum": -90.0
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "minItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline"
           },
           "note": {
             "anyOf": [
@@ -8906,7 +8947,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 600.0,
+                "maximum": 100000.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -8919,7 +8960,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 100.0,
+                "maximum": 100000.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -8969,140 +9010,6 @@
         "title": "TargetChange",
         "description": "What an operator can change. Empty fields stay as they are."
       },
-      "Status": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version"
-          },
-          "air_gapped": {
-            "type": "boolean",
-            "title": "Air Gapped"
-          },
-          "can_go_online": {
-            "type": "boolean",
-            "title": "Can Go Online",
-            "description": "Whether the operator may switch the internet on"
-          },
-          "free_disk_gb": {
-            "type": "number",
-            "title": "Free Disk Gb"
-          },
-          "folder": {
-            "type": "string",
-            "title": "Folder"
-          },
-          "processor": {
-            "type": "string",
-            "enum": [
-              "all",
-              "half",
-              "quarter"
-            ],
-            "title": "Processor"
-          },
-          "graphics_card": {
-            "type": "string",
-            "title": "Graphics Card",
-            "description": "What the self-test found, or empty before it ran"
-          },
-          "language": {
-            "type": "string",
-            "enum": [
-              "en",
-              "he"
-            ],
-            "title": "Language",
-            "description": "Of the page, its messages and the report (UI-10)"
-          },
-          "extra_shapefiles": {
-            "type": "boolean",
-            "title": "Extra Shapefiles",
-            "description": "Whether outlines and wakes get files too"
-          },
-          "self_test": {
-            "type": "string",
-            "enum": [
-              "none",
-              "running",
-              "passed",
-              "failed"
-            ],
-            "title": "Self Test"
-          },
-          "packages": {
-            "$ref": "#/components/schemas/Coverage"
-          },
-          "chat": {
-            "type": "string",
-            "enum": [
-              "none",
-              "no_card",
-              "ready"
-            ],
-            "title": "Chat",
-            "description": "Whether questions can be asked (NVIDIA version only)"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "version",
-          "air_gapped",
-          "can_go_online",
-          "free_disk_gb",
-          "folder",
-          "processor",
-          "graphics_card",
-          "language",
-          "extra_shapefiles",
-          "self_test",
-          "packages",
-          "chat"
-        ],
-        "title": "Status"
-      },
-      "SupportRequest": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ],
-        "title": "SupportRequest"
-      },
-      "Switch": {
-        "properties": {
-          "on": {
-            "type": "boolean",
-            "title": "On"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "on"
-        ],
-        "title": "Switch"
-      },
-      "TrainRequest": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite"
-        ],
-        "title": "TrainRequest"
-      },
       "TrainingExport": {
         "properties": {
           "folder": {
@@ -9127,35 +9034,6 @@
           "left_out"
         ],
         "title": "TrainingExport"
-      },
-      "TrainingProgress": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite"
-          },
-          "stage": {
-            "type": "string",
-            "title": "Stage"
-          },
-          "progress": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Progress"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite",
-          "stage"
-        ],
-        "title": "TrainingProgress"
       },
       "TrainingRequest": {
         "properties": {
@@ -9211,32 +9089,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "VersionChoice": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id",
-            "description": "Nothing goes back to the published detector"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite",
-          "id"
-        ],
-        "title": "VersionChoice"
       }
     }
   }

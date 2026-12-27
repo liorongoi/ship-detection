@@ -13,7 +13,7 @@ from visint_worker.clouds import _raster, read_clouds
 from visint_worker.products import recognise
 from visint_worker.scenes import open_scene
 
-from .fake_worker import BrightSpots
+from .conftest import PLUGINS
 
 GML = """<eop:Mask xmlns:eop="http://www.opengis.net/eop/2.0" xmlns:gml="http://www.opengis.net/gml/3.2">
 <eop:maskMembers><eop:MaskFeature><eop:maskType>{kind}</eop:maskType><eop:extentOf><gml:Polygon>
@@ -62,8 +62,8 @@ def test_targets_under_clouds_are_marked(large_image, tmp_path, kind):
         assert max(lats) - min(lats) == pytest.approx(0.065, abs=0.006)
 
     folder = tmp_path / "job"
-    job.Order(product=str(large_image), models="").write(folder)
-    assert job.main(folder, load=BrightSpots) == 0
+    job.Order(product=str(large_image), plugin=str(PLUGINS / "bright-test")).write(folder)
+    assert job.main(folder) == 0
     result = json.loads((folder / "result.json").read_text())
     assert result["hidden"]["share"] == pytest.approx(0.09, abs=0.002)
     # The tile at the corner is all cloud, so the target there was not even looked for.

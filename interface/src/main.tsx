@@ -80,7 +80,7 @@ function Whole() {
     }
   };
   const app: App = {
-    ...live, folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
+    ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
     go, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,

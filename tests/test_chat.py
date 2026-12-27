@@ -160,7 +160,9 @@ def test_groups_add_up(facts):
     assert types["groups"][0]["percent_of_targets"] == 50
     # More targets in more images is not a busier hour. An image without targets counts too.
     hours, _ = facts.look_up("count_targets", {"group_by": "hour_utc", "motion": "moving"})
-    assert [(g["targets"], g["images_searched"], g["targets_per_image"]) for g in hours["groups"]] == [
+    assert [
+        (g["targets"], g["images_searched"], g["targets_per_image"]) for g in hours["groups"]
+    ] == [
         (1, 2, 0.5),
         (2, 1, 2),
     ]
@@ -185,7 +187,7 @@ def test_lists_are_in_order_and_say_what_is_unknown(facts):
     assert first["targets_that_fit"] == 6 and first["shown"][0]["km_away"] == 30
     code = longest["shown"][0]["target"]
     one, _ = facts.look_up("target_details", {"target": code})
-    assert one["length_m"] == 332 and one["motion_known_by"] == "estimated from the picture"
+    assert one["length_m"] == 332 and one["motion_known_by"] == "estimated by the algorithm"
     assert facts.whole([code]) == [("00000006-0000", "b" * 32)]
 
 
@@ -288,7 +290,9 @@ def ask(assistant, text="How many?", **more):
 
 
 def test_an_answer_rests_on_a_lookup(facts, tmp_path):
-    assistant = Scripted(facts, tmp_path, look("list_targets", motion="moving"), "**3** targets move.")
+    assistant = Scripted(
+        facts, tmp_path, look("list_targets", motion="moving"), "**3** targets move."
+    )
     answer = ask(assistant)
     assert (answer.text, answer.basis) == ("3 targets move.", "data")
     assert answer.lookups[0].choices == {"motion": "moving"} and answer.lookups[0].found == 3
@@ -307,7 +311,9 @@ def test_an_invented_number_is_corrected_or_not_shown(facts, tmp_path):
 
 
 def test_a_wrong_or_endless_lookup_ends(facts, tmp_path):
-    wrong = Scripted(facts, tmp_path, look("count_targets", colour="red"), look("count_targets"), "6")
+    wrong = Scripted(
+        facts, tmp_path, look("count_targets", colour="red"), look("count_targets"), "6"
+    )
     assert ask(wrong).basis == "data"
     endless = Scripted(facts, tmp_path, *[look("overview")] * 8, "I found 3 images.")
     assert ask(endless).text == "I found 3 images."
@@ -359,7 +365,9 @@ def test_words_in_a_name_prove_no_number(facts, tmp_path):
     assert ask(assistant).text == said[-1]
     assert "quotation marks" in assistant.heard[-1][1][-1]["content"]
     # Neither does what the model itself says.
-    own = Scripted(facts, tmp_path, look("not_in_data", missing="4711 targets"), *["4711 targets."] * 3)
+    own = Scripted(
+        facts, tmp_path, look("not_in_data", missing="4711 targets"), *["4711 targets."] * 3
+    )
     assert ask(own).basis == "withheld"
     names = []
     found = {"to_review": {"A 7": 3}, "last_changes": [{"old_value": "61", "new_value": "a 9"}],
@@ -389,7 +397,12 @@ def test_the_app_does_the_sums(facts, tmp_path):
 
 def test_a_second_reading_can_refuse_an_answer(facts, tmp_path):
     fault = {"verdict": "wrong", "why": "It counts all targets, not the moving ones."}
-    said = [look("count_targets"), "There are 6.", look("count_targets", motion="moving"), "3 move."]
+    said = [
+        look("count_targets"),
+        "There are 6.",
+        look("count_targets", motion="moving"),
+        "3 move.",
+    ]
     assistant = Scripted(facts, tmp_path, *said, finds=[fault])
     assert ask(assistant, "How many move?").text == "3 move."
     assert "not the moving ones" in assistant.heard[2][1][-1]["content"]
@@ -485,9 +498,7 @@ def test_a_wrong_model_file_is_refused(facts, tmp_path):
 def test_the_page_gets_each_step(tmp_path):
     service = Service(tmp_path / "library", tmp_path, tmp_path)
     app = create_app(service, "secret", 8123)
-    page = TestClient(
-        app, base_url="http://127.0.0.1:8123", headers={"x-visint-session": "secret"}
-    )
+    page = TestClient(app, base_url="http://127.0.0.1:8123", headers={"x-visint-session": "secret"})
     assert page.get("/api/status").json()["chat"] == "none"
     [refused] = page.post("/api/chat", json={"text": "Hello"}).text.splitlines()
     assert json.loads(refused)["step"] == "failed"
@@ -568,5 +579,7 @@ def test_a_table_is_of_the_lookup_that_the_answer_rests_on(facts, tmp_path):
         look("count_targets", group_by="satellite"), "Two satellites.", finds=[wrong],
     )  # fmt: skip
     assert [table.columns[0] for table in ask(assistant).tables] == ["Satellite"]
-    refused = Scripted(facts, tmp_path, look("count_targets", group_by="day"), *["There are 99."] * 3)
+    refused = Scripted(
+        facts, tmp_path, look("count_targets", group_by="day"), *["There are 99."] * 3
+    )
     assert ask(refused).tables == []

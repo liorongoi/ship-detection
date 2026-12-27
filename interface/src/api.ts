@@ -25,8 +25,10 @@ export type Line = Schemas['Line'];
 export type ChatStep = Schemas['ChatStep'];
 export type ChatAnswer = Schemas['ChatAnswer'];
 export type ChatTable = Schemas['ChatTable'];
-export type OwnDetector = Schemas['OwnDetector'];
-export type OwnTraining = Schemas['OwnTraining'];
+export type Algorithm = Schemas['Algorithm'];
+export type Algorithms = Schemas['Algorithms'];
+/** Longitudes and latitudes of the corners, without the first one again. */
+export type Ring = [number, number][];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 
 /** A refusal or failure, in words the operator can use. */
@@ -91,10 +93,8 @@ export const api = {
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
   exportTraining: (folder: string) => call<Schemas['TrainingExport']>('POST', 'training', { folder }),
-  detectors: () => call<OwnTraining>('GET', 'detectors'),
-  train: (satellite: OwnDetector['satellite']) => call<void>('POST', 'detectors/training', { satellite }),
-  stopTraining: () => call<void>('DELETE', 'detectors/training'),
-  useVersion: (satellite: OwnDetector['satellite'], id: string | null) => call<void>('PUT', 'detectors/in-use', { satellite, id }),
+  algorithms: () => call<Algorithms>('GET', 'algorithms'),
+  chooseAlgorithm: (name: string) => call<void>('PUT', 'algorithms', { name }),
   selfTest: () => call<void>('POST', 'self-test'),
   saveLog: (path: string) => call<void>('POST', 'support', { path }),
   setLanguage: (language: 'en' | 'he') => call<void>('PUT', 'language', { language }),
@@ -124,11 +124,11 @@ export const api = {
   targets: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'targets'),
   target: (id: string) => call<Target>('GET', `targets/${id}`),
   setFixed: (id: string, fixed: boolean) => call<Target>('POST', `targets/${id}/fixed`, { fixed }),
-  changeTarget: (id: string, change: { line?: Line; note?: string; motion?: Target['motion'] }) => call<Target>('PATCH', `targets/${id}`, change),
+  changeTarget: (id: string, change: { line?: Line; outline?: Ring; note?: string; target_type?: string }) => call<Target>('PATCH', `targets/${id}`, change),
   /** Both save all or nothing. The first answers with what the second needs to undo it. */
   setMotion: (ids: string[], motion: Target['motion']) => call<Schemas['MotionBefore'][]>('PUT', 'targets/motion', { ids, motion }),
   takeMotionBack: (before: Schemas['MotionBefore'][]) => call<void>('PUT', 'targets/motion/before', before),
-  drawTarget: (image_id: string, line: Line) => call<Target>('POST', 'targets', { image_id, line }),
+  drawTarget: (image_id: string, drawn: { line: Line } | { outline: Ring }, target_type?: string) => call<Target>('POST', 'targets', { image_id, target_type, ...drawn }),
   decide: (ids: string[], review: Target['review']) => call<void>('PATCH', 'targets', { ids, review }),
   insightAreas: () => call<AreaImages[]>('GET', 'insights'),
   insights: (image_ids: string[], area: Polygon | null) => call<Insights>('POST', 'insights', { image_ids, area }),

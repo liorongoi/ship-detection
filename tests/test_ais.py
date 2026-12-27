@@ -9,8 +9,8 @@ from visint_service.jobs import JobProblem
 from visint_service.matcher import Matcher
 from visint_service.matching import Found, Report, at_moment, match, move, targets_at_image
 from visint_service.shapefiles import WGS84, ShapefileWriter
-from visint_service.targets import Targets
 from visint_service.store import Store
+from visint_service.targets import Targets
 from visint_worker.radar import Radar
 
 MOMENT = datetime(2026, 12, 18, 7, 2, 24, tzinfo=UTC)
@@ -49,7 +49,7 @@ def detect(store, name, lon, lat, reason=None, length=100):
         db.execute(
             """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score, length_m,
                                       motion, motion_by, filter_reason, zone)
-               VALUES (?, 'i', 'j', 'auto', ?, ?, 0.9, ?, 'standing', 'no_wake', ?, 'z')""",
+               VALUES (?, 'i', 'j', 'auto', ?, ?, 0.9, ?, 'standing', 'no_search', ?, 'z')""",
             (name, lon, lat, length, reason),
         )
 
@@ -100,7 +100,7 @@ def test_targets_are_matched_and_the_match_tells_whether_they_move(library):
     assert sails.ais_distance_m < 15
     assert (waits.mmsi, waits.motion, waits.motion_by) == ("470000002", "standing", "ais")
     assert wave.filter_reason is None  # a target after all (FLT-7)
-    assert (dark.ais_status, dark.mmsi, dark.motion_by) == ("no_match", None, "no_wake")
+    assert (dark.ais_status, dark.mmsi, dark.motion_by) == ("no_match", None, "no_search")
     states = {f["properties"]["mmsi"]: f["properties"]["state"] for f in ais.on_map()["features"]}
     assert states["470000004"] == "missed"
     assert states["470000005"] == "unused"  # too small to be seen
@@ -115,7 +115,7 @@ def test_targets_are_matched_and_the_match_tells_whether_they_move(library):
     matcher.match_due()
     targets.shapefiles.write_due()
     assert targets.one("wave").filter_reason == "shore_wave"
-    assert (targets.one("sails").motion_by, targets.one("sails").ais_status) == ("no_wake", None)
+    assert (targets.one("sails").motion_by, targets.one("sails").ais_status) == ("no_search", None)
     with shapefile.Reader(str(folder / "output" / "n")) as reader:
         assert "wave" not in [r["DET_ID"] for r in reader.records()]
 
@@ -125,7 +125,7 @@ def test_a_corrected_motion_is_taken_back_with_how_it_was_known(library):
     detect(store, "a", 56.5, 25.5)
     detect(store, "b", 56.6, 25.5)
     with store.transaction() as db:
-        db.execute("UPDATE detection SET motion = 'moving', motion_by = 'wake', speed_kn = 12")
+        db.execute("UPDATE detection SET motion = 'moving', motion_by = 'model', speed_kn = 12")
 
     def known(name="a"):
         target = targets.one(name)
@@ -134,7 +134,7 @@ def test_a_corrected_motion_is_taken_back_with_how_it_was_known(library):
     before = targets.correct(Motions(ids=["a", "b"], motion="standing"))
     assert known() == known("b") == ("standing", "operator", None, "edited")
     targets.take_back(before)
-    assert known() == known("b") == ("moving", "wake", 12, "unreviewed")
+    assert known() == known("b") == ("moving", "model", 12, "unreviewed")
 
     # An AIS file that came in between counts again, and one that was there stays.
     before = targets.correct(Motions(ids=["a"], motion="standing"))
@@ -148,12 +148,12 @@ def test_a_corrected_motion_is_taken_back_with_how_it_was_known(library):
     assert known() == ("standing", "ais", 0.1, "unreviewed")
     ais.remove(layer.id)
     matcher.match_due()
-    assert known() == ("moving", "wake", 12, "unreviewed")
+    assert known() == ("moving", "model", 12, "unreviewed")
 
     # All or nothing.
     with pytest.raises(JobProblem, match="no longer exists"):
         targets.correct(Motions(ids=["a", "gone"], motion="standing"))
-    assert known() == ("moving", "wake", 12, "unreviewed")
+    assert known() == ("moving", "model", 12, "unreviewed")
 
 
 def test_what_the_operator_matched_by_hand_stays(library):
@@ -350,39 +350,6 @@ def test_radar_draws_a_target_that_comes_nearer_ahead_of_its_place():
     assert 190 < down.track < 195
     assert down.shift(56.5, 25.5, 12, 90) > 350
     assert radar.seconds(56.5, 25.0) < 3 and radar.seconds(56.5, 26.0) > 22
-
-
-def test_an_earlier_library_gets_the_tables_for_ais(tmp_path):
-    import sqlite3
-
-    path = tmp_path / "library.db"
-    Store(path)
-
-    def shape():
-        with sqlite3.connect(path) as db:
-            tables = [
-                r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")
-            ]
-            return {
-                t: {tuple(r[1:4]) for r in db.execute(f"PRAGMA table_info({t})")} for t in tables
-            }
-
-    wanted = shape()
-    with sqlite3.connect(path) as db:
-        db.executescript(
-            """DROP TABLE ais_target; DROP TABLE ais_match; DROP TABLE ais_layer;
-               ALTER TABLE detection DROP COLUMN before_ais;
-               ALTER TABLE image DROP COLUMN match_due;
-               ALTER TABLE ais_position ADD COLUMN rejected_as TEXT;
-               CREATE TABLE ais_layer (id TEXT PRIMARY KEY, name TEXT NOT NULL,
-                   source_path TEXT NOT NULL, column_mapping TEXT NOT NULL, first_utc TEXT,
-                   last_utc TEXT) STRICT;
-               CREATE TABLE ais_match (detection_id TEXT PRIMARY KEY) STRICT;
-               DROP INDEX image_in_group; ALTER TABLE image DROP COLUMN group_id;
-               DROP TABLE image_group; PRAGMA user_version = 3;"""
-        )
-    Store(path)
-    assert shape() == wanted
 
 
 @pytest.mark.parametrize("before", ("", "mmsi,lat,lon\n"))

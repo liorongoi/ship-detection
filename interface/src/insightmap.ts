@@ -8,8 +8,7 @@ export type Surface = 'all' | 'moving' | 'standing' | 'occupied' | 'seen';
 export interface Shown { lanes: boolean; places: boolean; targets: boolean; gaps: boolean }
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-/** From pale to deep, as in the written report. */
-/** From few targets to many. What is many stands out most from the map: dark on the light one, bright on the dark one. */
+/** From few targets to many, as in the written report. What is many stands out most from the map: dark on the light one, bright on the dark one. */
 export const RAMP = {
   light: [[253, 231, 200], [250, 190, 130], [236, 130, 92], [196, 68, 86], [125, 28, 86], [58, 12, 62]],
   dark: [[118, 34, 92], [170, 48, 92], [224, 78, 78], [255, 122, 60], [255, 178, 56], [255, 243, 200]],
@@ -24,7 +23,7 @@ export class InsightMap extends Chart {
   private canvas = document.createElement('canvas');
 
   constructor(host: HTMLElement, private readonly theme: 'light' | 'dark', moved: (at: maplibregl.LngLat, metres: number) => void) {
-    super(host, theme, { target: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing, moved });
+    super(host, theme, { target: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing, outline: nothing, moved });
     this.map.addImage('insight-target', arrow(), { pixelRatio: 2 });
     this.when(() => {
       this.map.addSource('insights', { type: 'geojson', data: EMPTY });

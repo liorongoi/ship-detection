@@ -172,7 +172,8 @@ class JobManager:
             with self.store.transaction() as db:
                 rows = db.execute(
                     """SELECT job.*, (SELECT count(*) FROM detection d
-                                       WHERE d.job_id = job.id AND d.filter_reason IS NULL) AS targets
+                                       WHERE d.job_id = job.id
+                                         AND d.filter_reason IS NULL) AS targets
                          FROM job ORDER BY position"""
                 ).fetchall()
             return [self._record(row) for row in rows]

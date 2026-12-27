@@ -9,8 +9,18 @@ import pytest
 import rasterio
 from rasterio.control import GroundControlPoint
 from rasterio.transform import from_origin
+from visint_contracts.plugin import read_plugin
 
 PLUGINS = Path(__file__).with_name("plugins")
+
+
+class Uses:
+    """Stands in for `Plugins` where only the algorithm in use matters."""
+
+    def __init__(self, name: str = "bright-test") -> None:
+        self.now = read_plugin(PLUGINS / name)
+
+
 S2 = "S2B_MSIL1C_20241221T070219_N0511_R063_T39PVS_20241221T092226"
 S1 = "S1A_IW_GRDH_1SDV_20241220T145100_20241220T145125_057000_070000_ABCD"
 L9 = "LC09_L1TP_164050_20241218_20241218_02_T1"

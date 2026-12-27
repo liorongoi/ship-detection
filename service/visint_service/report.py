@@ -336,14 +336,10 @@ def _extra(found: Insights, topic: str, area: Path) -> str:
             "   nnnnn",
         )  # fmt: skip
     if topic == "targets":
-        types = [
-            Bar(name=b.name if b.name != "sar" else "search and rescue", value=b.value)
-            for b in found.types
-        ]
         ais = [Bar(name=AIS.get(b.name, b.name), value=b.value) for b in found.ais]
         charts = [
             _bars("Length", found.lengths),
-            _bars("Class", types),
+            _bars("Class", found.types),
             _bars("Compared with AIS", ais),
         ]
         return f"<div class='two'>{''.join(charts)}</div>"

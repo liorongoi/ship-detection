@@ -237,6 +237,7 @@ class Service:
             shape=plugin.shape,
             classes=[Named(name=n, title=getattr(w, language)) for n, w in plugin.classes.items()],
             features=list(plugin.features),
+            compares=any(d.earlier_image for d in plugin.detectors),
             kinds=sorted({d.run.kind for d in plugin.detectors}),
         )
 

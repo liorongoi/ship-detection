@@ -5,7 +5,7 @@ import { boxAround } from './boxes';
 import { Closer } from './closer';
 import { imageName } from './jobs';
 import { useApp, useKept, type Targets } from './state';
-import { AIS, FLAG, metres, percent, REVIEW, SATELLITE } from './text';
+import { AIS, FLAG, kindOf, percent, REVIEW, SATELLITE, sizeOf } from './text';
 import { many, rtl, t, word } from './language';
 
 type Feature = Targets['features'][number];
@@ -56,13 +56,14 @@ export function Gallery({ dark }: { dark: boolean }) {
   const [view, setView] = useState(last);
   const [ticked, setTicked] = useState(left?.ticked ?? new Set<string>());
   const change = (part: Partial<typeof last>) => { last = { ...view, ...part }; setView(last); setTicked(new Set()); };
+  const kinds = app.algorithm?.classes ?? [];
   const images = useMemo(() => new Map(app.images.map((i) => [i.id, i])), [app.images]);
   const items = useMemo(() => app.targets.features
     .filter((f) => {
       const p = f.properties!;
       return (view.show === 'all' || state(f) === view.show)
         && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where || images.get(p.image)?.group_id === view.where)
-        && (!view.flag || p.flags.split(';').includes(view.flag) || p.motion === view.flag || `ais ${p.ais}` === view.flag);
+        && (!view.flag || p.flags.split(';').includes(view.flag) || p.motion === view.flag || `ais ${p.ais}` === view.flag || `kind ${p.kind}` === view.flag);
     })
     .sort(ORDER[view.sort]), [app.targets, view, images]);
   const flags = useMemo(() => [...new Set(app.targets.features.flatMap((f) => (f.properties!.flags as string).split(';')))].filter(Boolean), [app.targets]);
@@ -135,7 +136,7 @@ export function Gallery({ dark }: { dark: boolean }) {
     [rtl ? 'ArrowLeft' : 'ArrowRight']: () => choose(at + 1), [rtl ? 'ArrowRight' : 'ArrowLeft']: () => choose(at - 1),
     ArrowDown: () => choose(at + fit.columns), ArrowUp: () => choose(at - fit.columns),
     PageDown: () => choose((page + 1) * size), PageUp: () => choose((page - 1) * size),
-    a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, s: () => void correct(),
+    a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, ...(app.moves && { s: () => void correct() }),
     Enter: () => here && setLooking(true),
     ' ': () => here && !looking && tick(here.properties!.id), m: (event) => here && !event.repeat && map(here.properties!.id),
     // Every target in the list, on all its pages. The closer look is for one target, and Escape closes it.
@@ -162,8 +163,8 @@ export function Gallery({ dark }: { dark: boolean }) {
         </select>
         <select className="short" aria-label={t`Notes`} value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
           <option value="">{t`Any note`}</option>
-          <option value="moving">{t`moving`}</option>
-          <option value="standing">{t`standing`}</option>
+          {app.moves && <><option value="moving">{t`moving`}</option><option value="standing">{t`standing`}</option></>}
+          {kinds.length > 1 && kinds.map((k) => <option key={k.name} value={`kind ${k.name}`}>{t`Type: ${k.title}`}</option>)}
           {flags.map((f) => <option key={f} value={f}>{FLAG[f] ?? f}</option>)}
           {app.aisLayers.length > 0 && Object.entries(AIS).map(([id, name]) => <option key={id} value={`ais ${id}`}>{t`AIS: ${name}`}</option>)}
         </select>
@@ -186,11 +187,11 @@ export function Gallery({ dark }: { dark: boolean }) {
             <div className="crop" key={p.id} aria-selected={p.id === here?.properties!.id}>
               <button aria-label={t`Choose this target`} title={t`Look closer`} onClick={() => { app.setTarget(p.id); setLooking(true); }}>
                 <Crop id={p.id} at={f.geometry.coordinates} />
-                {p.motion === 'moving' && <Sails heading={p.heading} />}
-                {app.boxes && <Box target={f} />}
+                {app.moves && p.motion === 'moving' && <Goes heading={p.heading} />}
+                {(app.boxes || (p.outline && app.marks)) && <Box target={f} />}
               </button>
               <input type="checkbox" aria-label={t`Tick this target`} checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
-              <div className="row" title={`${name ?? ''}, ${now}`}><b>{p.score === null ? t`drawn` : percent(p.confidence ?? p.score)}</b><span className="soft cut">{p.length ? metres(p.length) : ''}</span>{pictures === 'large' && <span className="push cut">{now}</span>}</div>
+              <div className="row" title={`${name ?? ''}, ${now}`}><b>{p.score === null ? t`drawn` : percent(p.confidence ?? p.score)}</b><span className="soft cut">{kinds.length > 1 && pictures !== 'small' ? `${kindOf(app.algorithm, p.kind)} ` : ''}{sizeOf(p)}</span>{pictures === 'large' && <span className="push cut">{now}</span>}</div>
               {lines > 1 && <span className="soft cut" title={image?.name}>{pictures === 'large' || view.show === 'waiting' ? name : now}</span>}
             </div>
           );
@@ -199,7 +200,7 @@ export function Gallery({ dark }: { dark: boolean }) {
       <div className="row wrap">
         <button className="main" disabled={!here} onClick={() => decide('accepted')}>{t`Accept`}{ticked.size ? ` ${ticked.size}` : ''}</button>
         <button disabled={!here} onClick={() => decide('declined')}>{t`Decline`}{ticked.size ? ` ${ticked.size}` : ''}</button>
-        <button disabled={!here} title={t`Corrects the motion, and accepts the target`} onClick={() => void correct()}>{t`Mark as ${word(other)}`}{ticked.size ? ` (${ticked.size})` : ''}</button>
+        {app.moves && <button disabled={!here} title={t`Corrects the motion, and accepts the target`} onClick={() => void correct()}>{t`Mark as ${word(other)}`}{ticked.size ? ` (${ticked.size})` : ''}</button>}
         <button disabled={!app.canUndo} onClick={app.undo}>{t`Undo`}</button>
         <button disabled={!here} onClick={() => map(here!.properties!.id)}>{t`Show on the map`}</button>
         <span className="push" />
@@ -208,7 +209,7 @@ export function Gallery({ dark }: { dark: boolean }) {
           <span>{t`Page ${page + 1} of ${pages}`}</span>
           <button disabled={page === pages - 1} onClick={() => choose((page + 1) * size)}>{t`Next ›`}</button>
         </div>}
-        <span className="soft wide">{KEYS.map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
+        <span className="soft wide">{KEYS.filter(([key]) => key !== 'S' || app.moves).map(([key, name]) => <span key={key}><kbd>{key}</kbd> {name} </span>)}</span>
       </div>
       {looking && here && <Closer target={here} image={images.get(here.properties!.image)} dark={dark} close={() => setLooking(false)}
         step={(by) => choose(at + by)} decide={decide} other={other} correct={() => void correct()} map={() => map(here.properties!.id)} />}
@@ -216,10 +217,10 @@ export function Gallery({ dark }: { dark: boolean }) {
   );
 }
 
-/** The mark of a target that moves. It points where the target sails, if that is known. */
-function Sails({ heading }: { heading: number | null }) {
+/** The mark of a target that moves. It points where the target goes, if that is known. */
+function Goes({ heading }: { heading: number | null }) {
   return (
-    <svg className="sails" viewBox="-12 -12 24 24" role="img" aria-label={heading === null ? t`Moving` : t`Moving, heading ${Math.round(heading)}°`}>
+    <svg className="goes" viewBox="-12 -12 24 24" role="img" aria-label={heading === null ? t`Moving` : t`Moving, heading ${Math.round(heading)}°`}>
       {heading === null ? <circle r="6" /> : <path d="M0 -10L6 7L0 3L-6 7Z" transform={`rotate(${heading})`} />}
     </svg>
   );
@@ -227,7 +228,7 @@ function Sails({ heading }: { heading: number | null }) {
 
 /** The rotated box of the target in its small picture. Its neighbours have their own pictures. */
 function Box({ target }: { target: Feature }) {
-  const { corners, sure } = boxAround(target.properties);
+  const { corners, sure } = boxAround(target);
   const points = corners.map(([east, north]) => `${east},${-north}`).join(' ');
   return (
     <svg className="boxes" viewBox={`${-CROP_M / 2} ${-CROP_M / 2} ${CROP_M} ${CROP_M}`} aria-hidden="true">

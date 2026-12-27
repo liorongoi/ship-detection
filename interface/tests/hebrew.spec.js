@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
   data.language = 'he';
   // What the service writes itself, it writes in Hebrew.
   for (const job of data.jobs) Object.assign(job, { stage: 'מאתר מטרות', error: job.error && 'הערוץ VH פגום או לא שלם. העתיקו את המוצר שוב.', details: null });
-  data.detectors[2].missing = 'נדרשות 100 מטרות שנבדקו ב-4 הדמאות או יותר. יש 12 ב-2.';
+  data.algorithm = { ...data.algorithm, title: 'מכלים ומשאיות', classes: [{ name: 'tank', title: 'מכל' }, { name: 'truck', title: 'משאית' }] };
   service = await serve(data);
   errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -30,7 +30,7 @@ test.afterEach(async () => {
 
 /** Texts and labels in English words. Names of files, satellites, formats and keys stay as they are. */
 function english() {
-  const names = /VISINT Baseline|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|skylight\S*|Level|\b(zip|tar)\b|EOX.*/g;
+  const names = /VISINT Baseline|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
   const found = new Set();
   const look = (text) => { if (/[a-z]{3,}/.test((text ?? '').replace(names, ''))) found.add(text); };
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -113,12 +113,9 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('dialog .columns')).toBeVisible();
     await fits('add AIS');
     await page.keyboard.press('Escape');
-    for (const detector of service.data.detectors) detector.versions = service.data.detectors[1].versions;
-    service.data.training = { satellite: 'S1', stage: 'בודק את הגלאי המקורי', progress: 0.37 };
-    service.change();
-    await page.click(`button:text-is("${he('Training…')}")`);
-    await expect(page.locator('dialog .versions')).toHaveCount(3);
-    await fits('training');
+    await page.click(`button:text-is("${he('Choose')}")`);
+    await expect(page.locator('dialog .item')).toHaveCount(3);
+    await fits('algorithms');
     await page.keyboard.press('Escape');
     await go('Home');
     await page.locator('.cycle button').first().click();

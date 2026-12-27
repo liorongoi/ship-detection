@@ -6,7 +6,7 @@ import { Dialog } from './dialog';
 import { useKeys } from './gallery';
 import { imageName } from './jobs';
 import { useApp, useKept } from './state';
-import { distance, metres, percent, REVIEW, VIEW } from './text';
+import { distance, kindOf, percent, REVIEW, sizeOf, VIEW } from './text';
 import { t, word } from './language';
 
 interface Props {
@@ -37,7 +37,7 @@ export function Closer({ target, image, dark, close, step, decide, other, correc
   useEffect(() => {
     const nothing = () => undefined;
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
-      target: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing,
+      target: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing, outline: nothing,
       moved: (_, metres) => setWide(metres),
     }, at);
     setChart(made);
@@ -49,15 +49,13 @@ export function Closer({ target, image, dark, close, step, decide, other, correc
   // Only this target is marked. Its neighbours have their turn.
   const alone = useMemo(() => ({ ...app.targets, features: [target] }), [app.targets, target]);
   useEffect(() => chart?.setTargets(alone, p.id), [chart, alone, p.id]);
-  useEffect(() => chart?.loadWakes(), [chart, app.targets]);
-  useEffect(() => chart?.onlyWakesOf(p.id, 'target'), [chart, p.id]);
   useEffect(() => chart?.showBoxes(app.boxes), [chart, app.boxes]);
   useEffect(() => chart?.showMarks(app.marks), [chart, app.marks]);
   useKeys({ BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), h: () => app.setMarks(!app.marks) });
 
   const scale = [5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5].find((m) => m / wide > 60) ?? 1e6;
   const about = [
-    p.score === null ? t`drawn by hand` : percent(p.confidence ?? p.score), p.length && metres(p.length), word(p.motion),
+    p.score === null ? t`drawn by hand` : percent(p.confidence ?? p.score), kindOf(app.algorithm, p.kind), sizeOf(p), app.moves && word(p.motion),
     p.removed && p.review === 'unreviewed' ? t`removed` : REVIEW[p.review as Target['review']],
   ].filter(Boolean).join(', ');
   return (
@@ -83,7 +81,7 @@ export function Closer({ target, image, dark, close, step, decide, other, correc
         <div className="row wrap">
           <button className="main" onClick={() => decide('accepted')}>{t`Accept`}</button>
           <button onClick={() => decide('declined')}>{t`Decline`}</button>
-          <button title={t`Corrects the motion, and accepts the target`} onClick={correct}>{t`Mark as ${word(other)}`}</button>
+          {app.moves && <button title={t`Corrects the motion, and accepts the target`} onClick={correct}>{t`Mark as ${word(other)}`}</button>}
           <button onClick={map}>{t`Show on the map`}</button>
           <span className="soft wide"><kbd>Ctrl</kbd> {t`boxes`} <kbd>H</kbd> {t`marks`}</span>
           <span className="push" />

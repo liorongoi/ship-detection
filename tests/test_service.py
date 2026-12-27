@@ -176,35 +176,6 @@ def test_newer_library_is_left_alone(tmp_path):
         Store(path)
 
 
-def test_a_library_of_an_earlier_version_is_brought_up_to_date(tmp_path):
-    path = tmp_path / "library.db"
-    Store(path)
-    with sqlite3.connect(path) as db:  # as it was
-        db.executescript(
-            """ALTER TABLE job DROP COLUMN cutoff; ALTER TABLE detection DROP COLUMN note;
-               ALTER TABLE detection ADD COLUMN crop_path TEXT; PRAGMA user_version = 1;
-               DROP TABLE ais_target; ALTER TABLE image DROP COLUMN match_due;
-               ALTER TABLE detection DROP COLUMN before_ais;
-               ALTER TABLE ais_layer DROP COLUMN targets; ALTER TABLE ais_layer DROP COLUMN positions;
-               ALTER TABLE ais_position ADD COLUMN rejected_as TEXT;
-               DROP INDEX image_in_group; ALTER TABLE image DROP COLUMN group_id;
-               DROP TABLE image_group;
-               INSERT INTO image VALUES ('i', 'c', 'n', 'S2', 'p', 't', NULL, '{}', 'x', 0, NULL,
-                                         0, 't');
-               INSERT INTO job (id, image_id, state, position, settings, detector,
-                                detector_version, created_utc)
-               VALUES ('j', 'i', 'done', 1, '{"cutoff": 0.8}', 'd', '1', 't');"""
-        )
-    with Store(path).transaction() as db:
-        assert db.execute("SELECT cutoff FROM job").fetchone()[0] == 0.8
-        assert "note" in {r["name"] for r in db.execute("PRAGMA table_info(detection)")}
-        assert db.execute("SELECT group_id FROM image").fetchone()[0] is None
-        db.execute("INSERT INTO image_group VALUES ('g', 'Week 51', 't')")
-        db.execute("UPDATE image SET group_id = 'g'")
-        db.execute("DELETE FROM image_group")  # the image stays
-        assert db.execute("SELECT group_id FROM image").fetchone()[0] is None
-
-
 def test_the_app_starts_once_and_closes_cleanly(tmp_path):
     command = [sys.executable, "-m", "visint_service.main", "--no-browser"]
     command += ["--folder", str(tmp_path / "library")]

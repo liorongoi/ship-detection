@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -111,7 +112,7 @@ def test_pause_resume_and_the_result(bench, large_image):
     row = rows[0]
     assert Path(bench.image().shapefile).stem == row["IMG_NAME"]
     assert row["SATELLITE"] == "S2" and row["TIME_UTC"] == "2024-12-21T07:02:19Z"
-    assert (row["REVIEW"], row["MOTION"], row["WAKE"]) == ("unreviewed", "standing", "n/a")
+    assert (row["REVIEW"], row["MOTION"]) == ("unreviewed", "standing")
     assert 0 < row["CONFID"] < row["SCORE"] and 0.9 < row["SCORE"] < 1
     assert row["MODEL"] == "bright-test 1" and row["FLAGS"] == "no_coastline"
     assert abs(row["LAT"] - 15.37) < 0.3 and abs(row["LON"] - 50.07) < 0.3
@@ -403,7 +404,11 @@ def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_p
     try:
         service.start()
         [record] = service.library.images()
-        assert (record.id, record.targets, record.in_library) == (image, len(found) - 1, with_images)
+        assert (record.id, record.targets, record.in_library) == (
+            image,
+            len(found) - 1,
+            with_images,
+        )
         path = service.library.path(image)
         assert path.exists() and path.is_relative_to(other) == with_images
         wait(

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { api } from './api';
 import { AisDialog } from './ais';
 import { useApp, type Theme } from './state';
-import { TrainingDialog } from './training';
+import { AlgorithmDialog } from './algorithm';
 import { SATELLITE, time } from './text';
 import { language, many, t, type Language } from './language';
 
@@ -13,7 +13,7 @@ export function Settings() {
   const [photo, setPhoto] = useState('');
   const [ais, setAis] = useState('');
   const [aisFile, setAisFile] = useState('');
-  const [training, setTraining] = useState(false);
+  const [algorithms, setAlgorithms] = useState(false);
   const status = app.status;
   if (!status) return null;
   const { packages } = status;
@@ -83,11 +83,15 @@ export function Settings() {
             <option value="en">English</option><option value="he">עברית</option>
           </select>
         </Line>
+        <Line name={t`Algorithm`} about={status.algorithm ? (packages.models.length ? t`Reads ${packages.models.map((s) => SATELLITE[s]).join(', ')}` : t`It is not installed here, so its results are only shown`) : t`No algorithm is installed`}>
+          {status.algorithm && <b>{status.algorithm.title}</b>}
+          <button onClick={() => setAlgorithms(true)}>{t`Choose`}</button>
+        </Line>
         <Line name={t`Copy chosen images into the library`} about={t`Otherwise they stay in their own folder. Originals are never changed`}>
           <input type="checkbox" aria-label={t`Copy chosen images`} checked={app.copy} onChange={(e) => app.setCopy(e.target.checked)} />
         </Line>
-        <Line name={t`Outlines and wakes as shapefiles`} about={t`Two more files for each image, beside the one with the targets`}>
-          <input type="checkbox" aria-label={t`Outlines and wakes`} checked={status.extra_shapefiles} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
+        <Line name={t`Outlines as shapefiles`} about={status.algorithm?.shape === 'area' ? t`Always on, because this algorithm finds areas` : t`One more file for each image, beside the one with the targets`}>
+          <input type="checkbox" aria-label={t`Outlines as shapefiles`} checked={status.extra_shapefiles} disabled={status.algorithm?.shape === 'area'} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
         </Line>
         <Line name={t`Orthophotos`} about={t`Your own GeoTIFF or MBTiles pictures, under the images on the map`}>
           {chosen && <>
@@ -103,7 +107,7 @@ export function Settings() {
           </>}
           <button disabled={!!busy} onClick={addPhotos}>{busy === 'photo' ? t`Preparing…` : t`Add`}</button>
         </Line>
-        <Line name={t`AIS`} about={layer ? `${layer.name}: ${many(layer.targets, 'target')}, ${layer.first_utc ? t`${time(layer.first_utc)} to ${time(layer.last_utc!)} UTC` : t`without times, so it is only shown`}` : t`Target positions from a file, to compare with the targets in the images`}>
+        {(status.algorithm?.features.includes('ais') || layer) && <Line name={t`AIS`} about={layer ? `${layer.name}: ${many(layer.targets, 'target')}, ${layer.first_utc ? t`${time(layer.first_utc)} to ${time(layer.last_utc!)} UTC` : t`without times, so it is only shown`}` : t`Target positions from a file, to compare with the targets in the images`}>
           {layer && <>
             <select className="short" aria-label={t`AIS file`} value={layer.id} onChange={(e) => setAis(e.target.value)}>
               {app.aisLayers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -116,14 +120,13 @@ export function Settings() {
             })}>{t`Remove`}</button>
           </>}
           <button onClick={() => app.attempt(async () => setAisFile((await api.choose('ais'))[0] ?? ''))}>{t`Add`}</button>
-        </Line>
+        </Line>}
         <Line name={t`Backup`} about={t`The whole library in one file. It is in ${status.folder}, with ${status.free_disk_gb.toLocaleString('en')} GB free`}>
           <label className="soft"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />{t`With image files`}</label>
           <button disabled={!!busy} onClick={save}>{busy === 'save' ? t`Saving…` : t`Save`}</button>
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? t`Reading…` : t`Restore`}</button>
         </Line>
-        <Line name={t`Training data`} about={app.now.training ? t`A detector is being trained. Images wait until it ends` : t`The targets you reviewed. They improve the detectors here, or go with their pixels to a folder you choose`}>
-          <button onClick={() => setTraining(true)}>{app.now.training ? t`Training…` : t`Train`}</button>
+        <Line name={t`Training data`} about={t`The targets you reviewed, with their pixels, in a folder you choose. They can improve an algorithm`}>
           <button disabled={!!busy} onClick={exportTraining}>{busy === 'training' ? t`Saving…` : t`Export`}</button>
         </Line>
         <Line name={t`Processor`} about={status.graphics_card || t`Less for target finding leaves more for your other programs`}>
@@ -131,7 +134,7 @@ export function Settings() {
             <option value="all">{t`Use all of it`}</option><option value="half">{t`Use half`}</option><option value="quarter">{t`Use a quarter`}</option>
           </select>
         </Line>
-        <Line name={t`Self-test`} about={t`Finds the targets in test images and compares. The log for support holds no images`}>
+        <Line name={t`Self-test`} about={t`Runs each algorithm on its test images and compares. The log for support holds no images`}>
           <b>{TEST[status.self_test]}</b>
           <button disabled={status.self_test === 'running'} onClick={() => app.attempt(api.selfTest)}>{t`Run`}</button>
           <button onClick={() => app.attempt(async () => {
@@ -146,7 +149,7 @@ export function Settings() {
               <option value="off">{t`Air-gapped`}</option><option value="on">{t`Online`}</option>
             </select>
           : <b>{t`Not in this installation`}</b>}</Line>
-        <Line name={t`Version`} about={`${packages.models.length ? t`Finds targets in ${packages.models.map((s) => SATELLITE[s]).join(', ')} images` : t`No detector is installed`}. ${packages.coastline ? t`With coastline` : t`The coastline is missing, so detections on land stay`}`}><b>{status.version}</b></Line>
+        <Line name={t`Version`} about={packages.coastline ? t`With coastline` : t`The coastline is missing, so land and water are not told apart`}><b>{status.version}</b></Line>
         <Line name={t`Close the app`} about={t`Closing only the browser window lets a run go on`}>
           <button onClick={() => app.confirm({
             title: t`Close the app?`,
@@ -156,7 +159,7 @@ export function Settings() {
           })}>{t`Close`}</button>
         </Line>
       </section>
-      {training && <TrainingDialog close={() => setTraining(false)} />}
+      {algorithms && <AlgorithmDialog close={() => setAlgorithms(false)} />}
       {aisFile && <AisDialog path={aisFile} close={() => setAisFile('')} />}
     </div>
   );

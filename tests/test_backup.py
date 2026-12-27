@@ -16,7 +16,7 @@ from visint_service.backup import _only_tables, own_disk
 from visint_service.jobs import JobProblem
 from visint_service.store import Store
 
-from .conftest import save
+from .conftest import PLUGINS, save
 
 RING = [[50, 15], [51, 15], [51, 16], [50, 16], [50, 15]]
 DISK = "D:/images/x" if os.name == "nt" else "/images/x"
@@ -52,7 +52,7 @@ def restore(tmp_path):
         library = tmp_path / "library"
         service = Service(library, tmp_path, tmp_path, pictures=False)
         backup.prepare(library, path, service.library.worker, service.try_out)
-        return Service(library, tmp_path, tmp_path, pictures=False)
+        return Service(library, PLUGINS, tmp_path, pictures=False)
 
     return restore
 
@@ -134,7 +134,7 @@ def test_settings_that_cannot_be_read(restore, settings):
 
 
 def test_settings_cannot_lead_the_worker_elsewhere(restore, tmp_path):
-    away = {key: "//else.example/s" for key in ("product", "models", "land", "earlier")}
+    away = {key: "//else.example/s" for key in ("product", "plugin", "land", "earlier")}
     settings = json.dumps(json.loads(SETTINGS) | away)
     service = restore((IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, settings)))
     row = {"settings": settings, "path": "/images/x", "earlier_path": None}
@@ -181,10 +181,10 @@ def test_orthophotos_are_written_again(restore, tmp_path):
 
 
 def test_two_images_with_one_shapefile(restore):
-    renamed = IMAGE.replace("'c', 'n'", "'d', 'N_wake'")
+    renamed = IMAGE.replace("'c', 'n'", "'d', 'N_outline'")
     service = restore((IMAGE, (A, SHAPE, "x")), (renamed, (B, SHAPE, "y")))
     assert sorted(image.name for image in service.library.images()) == sorted(
-        ["n", f"N_wake {B[:8]}"]
+        ["n", f"N_outline {B[:8]}"]
     )
 
 

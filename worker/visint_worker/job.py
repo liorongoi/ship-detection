@@ -240,7 +240,7 @@ def run_job(folder: Path, say: Callable[[dict], None], paused: threading.Event) 
     if order.threads:
         torch.set_num_threads(order.threads)
     choice = choose_device(allow_gpu=order.allow_gpu)
-    say({"stage": "Loading the detector"})
+    say({"stage": "Loading the algorithm"})
     runner = load(
         Path(order.plugin),
         product.satellite,

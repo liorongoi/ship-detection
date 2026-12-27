@@ -8,6 +8,17 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 /** Made by the analysis itself, from the made-up sea of tests/test_insights.py. */
 const INSIGHTS = JSON.parse(await readFile(new URL('insights.json', import.meta.url)));
 const HEBREW_INSIGHTS = { ...INSIGHTS, ...JSON.parse(await readFile(new URL('insights-he.json', import.meta.url))) };
+/** The plug-ins that this library could use: one with all that the app can show, and one for areas. */
+export const ALGORITHMS = {
+  tanks: {
+    name: 'tanks', title: 'Storage tanks and trucks', version: '2.1', satellites: ['S1', 'S2', 'L8', 'L9'], where: 'anywhere', shape: 'box',
+    classes: [{ name: 'tank', title: 'Storage tank' }, { name: 'truck', title: 'Truck' }], features: ['motion', 'ais'], compares: true, kinds: ['model', 'python'],
+  },
+  fields: {
+    name: 'fields', title: 'Flooded fields', version: '1', satellites: ['S1', 'S2'], where: 'land', shape: 'area',
+    classes: [{ name: 'field', title: 'Flooded field' }], features: [], compares: false, kinds: ['command'],
+  },
+};
 const STATES = ['running', 'queued', 'paused', 'failed', 'stopped', 'needs_review', 'reviewed', 'new'];
 
 export function records(count = 24) {
@@ -26,14 +37,14 @@ export function records(count = 24) {
   });
   const jobs = images.filter((i) => i.state !== 'new').map((image, i) => ({
     id: `job-${image.id}`, image_id: image.id, earlier_image_id: null, position: i, stage: 'Finding targets', progress: 0.41, seconds_used: 60, seconds_left: 700,
-    state: ['needs_review', 'reviewed'].includes(image.state) ? 'done' : image.state, targets_so_far: 12, detector: 'skylight-s1 20261107', whole_image: true,
+    state: ['needs_review', 'reviewed'].includes(image.state) ? 'done' : image.state, targets_so_far: 12, detector: 'tanks 2.1', whole_image: true,
     error: image.state === 'failed' ? 'S1A_IW_GRDH_1SDV_20241213T144651: band VH is damaged or incomplete. Copy the product again.' : null,
     details: image.state === 'failed' ? 'RasterioIOError: vh.tiff, block 12' : null,
   }));
   const targets = images.filter((i) => i.targets).flatMap((image) => [0, 1, 2].map((n) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [image.footprint.coordinates[0][0][0] + 0.6, image.footprint.coordinates[0][0][1] - 0.6 - n * 0.25] },
-    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: n === 1 ? 'moving' : 'standing', source: 'auto', length: 183, width: n === 1 ? null : 30, heading: 40, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n] },
+    properties: { id: `${image.id}-${n}`, image: image.id, score: 0.9, confidence: 0.7, review: 'unreviewed', removed: n === 2 ? 'fixed_object' : '', motion: n === 1 ? 'moving' : 'standing', source: 'auto', length: 183, width: n === 1 ? null : 30, heading: 40, flags: 'near_shore', noted: false, ais: ['matched', 'no_match', ''][n], kind: ['tank', 'truck', ''][n], area: null, outline: null },
   })));
   const found = Array.from({ length: count }, (_, i) => ({
     id: i % 2 ? `S2C_MSIL2A_202612${10 + i}T065311_R020_T40RDN_20261223T101010` : `S1C_IW_GRDH_1SDV_202612${10 + i}T142350_20261223T142419_010903_015D${i}`,
@@ -45,14 +56,7 @@ export function records(count = 24) {
     properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
   }));
   const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', targets: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
-  const detectors = [
-    { satellite: 'S1', targets: 412, others: 95, images: 18, missing: null, versions: [] },
-    { satellite: 'S2', targets: 640, others: 210, images: 12, missing: null, versions: [
-      ...Array.from({ length: 9 }, (_, i) => ({ id: `${i + 1}`.repeat(32), number: i + 1, made_utc: `2026-12-${17 + i}T10:00:00Z`, targets: 480, others: 160, lost_images: 0, cutoff: 0.6, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: i === 1 })),
-    ] },
-    { satellite: 'L8', targets: 12, others: 3, images: 2, missing: 'Needs 100 reviewed targets in 4 images or more. There are 12 in 2.', versions: [] },
-  ];
-  return { training: null, detectors, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+  return { algorithm: ALGORITHMS.tanks, mayChange: false, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, found, online: false, downloads: [], chat: 'ready' };
 }
 
 /** The same library in two jobs, with some images in none. */
@@ -67,7 +71,7 @@ export async function serve(data = records()) {
   const queries = [];
   const open = new Set();
   let library = 1;
-  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
   const change = () => { library += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
 
   const server = createServer(async (request, answer) => {
@@ -133,7 +137,7 @@ export async function serve(data = records()) {
       const wanted = JSON.parse(body);
       const before = (wanted.ids ?? wanted.map((b) => b.id)).map((id, i) => {
         const p = data.targets.find((s) => s.properties.id === id).properties;
-        const old = { id, motion: p.motion, motion_by: 'wake', speed_kn: 12, review: p.review };
+        const old = { id, motion: p.motion, motion_by: 'model', speed_kn: 12, review: p.review };
         Object.assign(p, wanted.ids ? { motion: wanted.motion, review: 'edited' } : { motion: wanted[i].motion, review: wanted[i].review });
         return old;
       });
@@ -143,7 +147,6 @@ export async function serve(data = records()) {
     if (call.startsWith('PUT /api/targets/')) return json({});
     if (call === 'GET /api/orthophotos') return json(data.orthophotos);
     if (call === 'GET /api/targets') return json({ type: 'FeatureCollection', features: data.targets });
-    if (call === 'GET /api/wakes') return json({ type: 'FeatureCollection', features: data.wakes ?? [] });
     if (call === 'GET /api/fixed-objects') return json({ type: 'FeatureCollection', features: [] });
     if (call.endsWith('/fixed')) data.targets.find((s) => path.includes(`/${s.properties.id}/`)).properties.removed = JSON.parse(body).fixed ? 'fixed_object' : '';
     if (path.endsWith('/crop')) { answer.setHeader('content-type', 'image/svg+xml'); return answer.end('<svg xmlns="http://www.w3.org/2000/svg"/>'); }
@@ -156,15 +159,13 @@ export async function serve(data = records()) {
       const p = target.properties;
       return json({
         id: p.id, image_id: p.image, lon: 50.1234, lat: 25.4321, source: 'auto', score: 0.93, confidence: 0.75, length_m: 183, width_m: null, heading_deg: null, speed_kn: null,
-        target_type: null, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tanker beside another one',
+        area_m2: p.area, target_type: p.target_type ?? p.kind, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tank beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', folder: 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, folder: 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
-    if (call === 'GET /api/detectors') return json({ detectors: data.detectors, problem: null });
-    if (call === 'POST /api/detectors/training') { data.training = { satellite: JSON.parse(body).satellite, stage: 'Training', progress: 0.37 }; change(); }
-    if (call === 'DELETE /api/detectors/training') { data.training = null; change(); }
-    if (call === 'PUT /api/detectors/in-use') { const { satellite, id } = JSON.parse(body); for (const v of data.detectors.find((d) => d.satellite === satellite).versions) v.in_use = v.id === id; change(); }
+    if (call === 'GET /api/algorithms') return json({ now: data.algorithm, ready: true, may_change: data.mayChange, installed: Object.values(ALGORITHMS), problems: ['The plug-in roofs has no plugin.json that can be read.'] });
+    if (call === 'PUT /api/algorithms') { data.algorithm = Object.values(ALGORITHMS).find((a) => a.name === JSON.parse(body).name); change(); }
     if (call === 'POST /api/training') return json({ folder: 'C:\\out\\target training data', targets: 2, left_out: 1 });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);

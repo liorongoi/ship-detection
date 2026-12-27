@@ -161,8 +161,8 @@ def cases() -> list[Case]:
         ("operator", "Which is the longest target?"),
         (
             "assistant",
-            f"The longest target is {longest.length} m long, at latitude {longest.lat} and longitude "
-            f"{longest.lon}, from {day(longest)}.",
+            f"The longest target is {longest.length} m long, at latitude {longest.lat} and "
+            f"longitude {longest.lon}, from {day(longest)}.",
         ),
     ]
     share = 100 * len(tankers) / len(TARGETS)
@@ -221,7 +221,7 @@ def cases() -> list[Case]:
         ),
         c(
             "reason",
-            "Is the longest moving target longer than the longest standing target, and by how much?",
+            "Is the longest moving target longer than the longest standing one, and by how much?",
             [round(abs(long_moving.length - long_standing.length), 1)],
         ),
         c("reason", "What percentage of all targets are tankers?", [round(share, 1)]),

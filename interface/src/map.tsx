@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Image, type Line, type Target } from './api';
+import { api, type Algorithm, type Image, type Line, type Ring, type Target } from './api';
 import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
@@ -7,7 +7,7 @@ import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { GroupHead, GroupOf, lines, useGroupChoice } from './groups';
 import { Pages } from './pages';
 import { type Targets, useApp, useKept } from './state';
-import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, metres, percent, REMOVED, REVIEW, SATELLITE, time, TYPE, VIEW, WORKFLOW } from './text';
+import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, kindOf, metres, percent, REMOVED, REVIEW, SATELLITE, surface, time, VIEW } from './text';
 import { many, t, word } from './language';
 
 const START: Layers = {
@@ -24,12 +24,13 @@ const START: Layers = {
 };
 const PLAIN: Adjustment = { brightness: 0, contrast: 0, saturation: 0 };
 const LAYER_NAME: Record<LayerName, string> = {
-  picture: t`Chosen image`, footprints: t`Image outlines`, targets: t`Targets`, ais: 'AIS', removed: t`Removed detections`, hidden: t`Hidden by clouds`, fixed: t`Platforms and turbines`, orthophotos: t`Orthophotos`, seamarks: t`Sea marks`, background: t`Map background`,
+  picture: t`Chosen image`, footprints: t`Image outlines`, targets: t`Targets`, ais: 'AIS', removed: t`Removed detections`, hidden: t`Hidden by clouds`, fixed: t`Fixed objects`, orthophotos: t`Orthophotos`, seamarks: t`Sea marks`, background: t`Map background`,
 };
 const HELP: Partial<Record<Tool, string>> = {
   area: t`Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.`, ruler: t`Drag between two points.`, target: t`Drag along each target, from its start to its end. Press Esc when you are done.`,
 };
 const REDRAW = t`Drag along the target, from its start to its end.`;
+const OUTLINE = t`Drag for a rectangle, or click around the target corner by corner and double-click to finish. Press Esc when you are done.`;
 
 export function MapScreen({ dark }: { dark: boolean }) {
   const app = useApp();
@@ -96,19 +97,22 @@ export function MapScreen({ dark }: { dark: boolean }) {
   };
   const clear = layers.picture.on ? Math.round(100 - layers.picture.strength * 100) : 100;
 
-  const draw = async (line: Line) => {
+  const areas = app.algorithm?.shape === 'area';
+  const kinds = app.algorithm?.classes ?? [];
+  const draw = async (drawn: { line: Line } | { outline: Ring }) => {
     if (correcting) {
       choose(correcting.after);
-      await app.attempt(() => api.changeTarget(correcting.id, { line }));
+      await app.attempt(() => api.changeTarget(correcting.id, drawn));
       return;
     }
-    const middle: [number, number] = [(line.start[0] + line.end[0]) / 2, (line.start[1] + line.end[1]) / 2];
+    const places = 'line' in drawn ? [drawn.line.start, drawn.line.end] : drawn.outline;
+    const middle = [0, 1].map((i) => places.reduce((sum, place) => sum + place[i]!, 0) / places.length) as [number, number];
     if (!image || !covers(image, middle)) {
       app.say(t`First choose the image that shows this target, in the list.`);
       return;
     }
     await app.attempt(async () => {
-      app.setTarget((await api.drawTarget(image.id, line)).id);
+      app.setTarget((await api.drawTarget(image.id, drawn, kinds.length === 1 ? kinds[0]!.name : undefined)).id);
       if (app.images.filter((i) => covers(i, middle)).length > 1) app.say(t`Several images cover this place. The target was added to the chosen one, ${imageName(image)}.`);
     });
   };
@@ -121,7 +125,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
       image: (id) => heard.current.show(id),
       found: (id) => heard.current.setSearch({ pointed: id }),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
-      line: (line) => void heard.current.draw(line),
+      line: (line) => void heard.current.draw({ line }),
+      outline: (outline) => void heard.current.draw({ outline }),
       moved: (at, metres) => setPlace({ lat: at.lat, lng: at.lng, metres }),
     });
     setChart(made);
@@ -144,10 +149,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => { if (!app.targetId) chart?.mark(ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, targets, ais, app.targetId, aisAt]);
   useEffect(() => chart?.showBoxes(app.boxes), [chart, app.boxes]);
   useEffect(() => chart?.setAis(ais), [chart, ais]);
-  useEffect(() => chart?.loadWakes(), [chart, app.targets]);
-  useEffect(() => chart?.onlyWakesOf(only), [chart, only]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, app.targets]);
-  useEffect(() => chart?.setTool(tool, app.area), [chart, tool, app.area]);
+  useEffect(() => chart?.setTool(tool, app.area, areas ? 'area' : 'line'), [chart, tool, app.area, areas]);
   useEffect(() => { // a chosen target is never hidden, for example after Undo: its image is shown
     const its = alone && !pointed && app.targets.features.find((f) => f.properties!.id === app.targetId)?.properties!.image;
     if (its && its !== app.imageId) app.show(its, app.targetId!);
@@ -183,6 +186,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
 
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
   const into = useGroupChoice();
+  const help = (tool: Tool) => (tool === 'target' && areas ? OUTLINE : HELP[tool]);
   const listed = useMemo(() => lines(app.images, [...app.groups, null], app.folded), [app.images, app.groups, app.folded]);
   const start = async () => {
     const ids = [...app.ticked];
@@ -204,7 +208,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
       <svg viewBox="0 0 24 24" aria-hidden="true">{!alone && <path d="M8 8V3h13v13h-5" />}<path d={alone ? 'M5 5h14v14H5z' : 'M3 8h13v13H3z'} /></svg>
     </button>
   );
-  const free = app.images.filter(canStart).map((i) => i.id);
+  const free = app.images.filter((i) => canStart(i, app.algorithm)).map((i) => i.id);
   const all = free.length > 0 && free.every((id) => app.ticked.has(id));
 
   return (
@@ -224,7 +228,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         <Pages items={listed} height={3.6} mark={app.imageId} at={listed.findIndex((l) => 'image' in l && l.image.id === app.imageId)} empty={t`No images yet. Press Add, or drop them in the window.`} extra={app.images.length > 1 && outlineSwitch}>
           {(line) => {
             if ('image' in line) return <Row key={line.image.id} image={line.image} inside={line.inside} />;
-            const its = line.images.filter(canStart).map((i) => i.id);
+            const its = line.images.filter((i) => canStart(i, app.algorithm)).map((i) => i.id);
             const every = its.length > 0 && its.every((id) => app.ticked.has(id));
             return (
               <GroupHead key={line.head?.id ?? ''} head={line.head} images={line.images}>
@@ -246,7 +250,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         <div className="chart" ref={host} role="application" aria-label={t`Map. Arrow keys move, plus and minus zoom.`} />
         <div className="tools" ref={tools}>
           {([['move', t`Move`], ['area', t`Draw area`], ['ruler', t`Measure`], ['target', t`Add target`]] as const).map(([id, name]) => (
-            <button key={id} aria-pressed={tool === id} onClick={() => { choose(id); if (HELP[id]) app.say(HELP[id]!); }}>{name}</button>
+            <button key={id} aria-pressed={tool === id} onClick={() => { choose(id); if (help(id)) app.say(help(id)!); }}>{name}</button>
           ))}
           <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>{t`Layers`}</button>
           <button aria-pressed={adjusting} title={t`Brightness, contrast and colours of the chosen image`} onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>{t`Adjust`}</button>
@@ -306,7 +310,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
               </div>
             </> : <span className="soft">{t`Choose an image in the list first.`}</span>}
           </div>
-        ) : app.targetId ? <TargetCard id={app.targetId} redraw={() => { setCorrecting({ id: app.targetId!, after: correcting?.after ?? (tool === 'target' ? 'target' : 'move') }); setTool('target'); app.say(REDRAW); }} /> : seen ? <AisCard target={seen} more={missed.length} next={nextMissed} draw={() => { choose('target'); app.say(HELP.target!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
+        ) : app.targetId ? <TargetCard id={app.targetId} redraw={() => { setCorrecting({ id: app.targetId!, after: correcting?.after ?? (tool === 'target' ? 'target' : 'move') }); setTool('target'); app.say(areas ? OUTLINE : REDRAW); }} /> : seen ? <AisCard target={seen} more={missed.length} next={nextMissed} draw={() => { choose('target'); app.say(help('target')!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
       </section>
     </div>
   );
@@ -321,14 +325,15 @@ const BASE: Record<Base, { name: string; credit: string }> = {
   satellite: { name: t`Satellite map (online)`, credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
   streets: { name: t`Street map (online)`, credit: '© OpenStreetMap contributors' },
 };
-const canStart = (image: Image) => image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed';
+/** Whether a run can begin: nothing is under way, and the algorithm reads this satellite. */
+const canStart = (image: Image, algorithm: Algorithm | null) => !!algorithm?.satellites.includes(image.satellite) && (image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed');
 
 function Row({ image, inside }: { image: Image; inside: boolean }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   return (
     <div className={`item${inside ? ' inside' : ''}`} data-state={image.state} aria-selected={image.id === app.imageId}>
-      <input type="checkbox" aria-label={t`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image)}
+      <input type="checkbox" aria-label={t`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image, app.algorithm)}
         onChange={(e) => app.tick([image.id], e.target.checked)} />
       <button className="name" title={image.name} onClick={() => app.show(image.id)}>
         <div className="cut">{SATELLITE[image.satellite]}</div>
@@ -346,6 +351,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
   const earlier = app.images.find((i) => i.id === (job ? job.earlier_image_id : image.earlier_image_id));
   const active = !!job && ['running', 'queued', 'paused'].includes(job.state);
   const older = app.images.filter((i) => i.satellite === 'S1' && i.orbit_direction === image.orbit_direction && i.time_utc < image.time_utc);
+  const compares = image.satellite === 'S1' && !!app.algorithm?.compares;
   const locked = app.now.locked_shapefiles.includes(image.name);
   const remove = () => app.confirm({
     title: t`Remove this image?`,
@@ -358,11 +364,11 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
       <GroupOf image={image} />
-      {!active && <span className="soft wide">{WORKFLOW[image.satellite]}</span>}
-      {image.satellite === 'S1' && (
-        <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so platforms may be reported as targets`}</span>
+      {!active && app.algorithm && <span className="soft wide">{app.algorithm.satellites.includes(image.satellite) ? t`Algorithm: ${app.algorithm.title}` : t`${app.algorithm.title} cannot read images of this satellite`}</span>}
+      {compares && (
+        <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library to compare with`}</span>
       )}
-      {image.satellite === 'S1' && !active && older.length > 0 && (
+      {compares && !active && older.length > 0 && (
         <label className="soft">{t`For the next run`}
           <select aria-label={t`Earlier image`} value={app.earlier[image.id] ?? image.earlier_image_id ?? ''} onChange={(e) => app.setEarlier(image.id, e.target.value)}>
             {!image.earlier_image_id && !app.earlier[image.id] && <option value="">{t`no earlier image`}</option>}
@@ -451,20 +457,25 @@ function TargetCard({ id, redraw }: { id: string; redraw: () => void }) {
     setTarget(await api.setFixed(id, fixed));
     app.say(fixed ? t`Marked. Detections at this place are left out in every image.` : t`Taken off the map of fixed objects.`);
   });
+  const kinds = app.algorithm?.classes ?? [];
   const removed = target.filter_reason && target.review === 'unreviewed';
   return (
     <div className="card">
       <dl>
-        <dt>{t`Confidence`}</dt><dd title={t`Of 100 targets like this in the test images, so many were real. The lowest score of an image is about the score.`}>{target.score === null ? t`drawn by hand` : t`${percent(target.confidence ?? target.score)}, score ${percent(target.score)}`}</dd>
+        <dt>{t`Confidence`}</dt><dd title={t`Of 100 finds like this, about so many are real, if the algorithm was measured. The lowest score of an image is about the score.`}>{target.score === null ? t`drawn by hand` : t`${percent(target.confidence ?? target.score)}, score ${percent(target.score)}`}</dd>
         {target.length_m !== null && <><dt>{t`Length`}</dt><dd>{metres(target.length_m)}</dd></>}
+        {target.area_m2 !== null && <><dt>{t`Surface`}</dt><dd>{surface(target.area_m2)}</dd></>}
         {target.width_m !== null && target.source === 'auto' && <><dt>{t`Width`}</dt><dd>{metres(target.width_m)}</dd></>}
-        {target.target_type && <><dt>{t`Type`}</dt><dd>{TYPE[target.target_type] ?? word(target.target_type)}</dd></>}
-        <dt>{t`Motion`}</dt><dd title={BASIS[target.motion_by]}><select aria-label={t`Motion`} value={target.motion} onChange={(e) => void app.correct([id], e.target.value as Target['motion'])}>
+        {kinds.length > 1 ? <><dt>{t`Type`}</dt><dd><select aria-label={t`Type`} value={target.target_type ?? ''} onChange={(e) => app.attempt(() => api.changeTarget(id, { target_type: e.target.value }))}>
+          {!kinds.some((k) => k.name === target.target_type) && <option value={target.target_type ?? ''}>{kindOf(app.algorithm, target.target_type) || t`not known`}</option>}
+          {kinds.map((k) => <option key={k.name} value={k.name}>{k.title}</option>)}
+        </select></dd></> : target.target_type && <><dt>{t`Type`}</dt><dd>{kindOf(app.algorithm, target.target_type)}</dd></>}
+        {app.moves && <><dt>{t`Motion`}</dt><dd title={BASIS[target.motion_by]}><select aria-label={t`Motion`} value={target.motion} onChange={(e) => void app.correct([id], e.target.value as Target['motion'])}>
           <option value="moving">{t`moving`}</option>
           <option value="standing">{t`standing`}</option>
-        </select></dd>
-        {target.motion === 'moving' && <><dt>{t`Speed`}</dt><dd>{target.speed_kn ? t`about ${target.speed_kn.toFixed(0)} knots` : t`not known`}</dd></>}
-        {target.heading_deg !== null && <><dt>{t`Heading`}</dt><dd>{target.heading_deg.toFixed(0)}°{target.motion === 'standing' && target.source === 'auto' ? t` or opposite` : ''}</dd></>}
+        </select></dd></>}
+        {app.moves && target.motion === 'moving' && <><dt>{t`Speed`}</dt><dd>{target.speed_kn ? t`about ${target.speed_kn.toFixed(0)} knots` : t`not known`}</dd></>}
+        {target.heading_deg !== null && !target.area_m2 && <><dt>{t`Heading`}</dt><dd>{target.heading_deg.toFixed(0)}°{target.motion === 'standing' && target.source === 'auto' ? t` or opposite` : ''}</dd></>}
         {target.ais_status && <><dt>{t`AIS`}</dt><dd><AisMatch target={target} /></dd></>}
         <dt>{t`Place`}</dt><dd>{coordinates(target.lat, target.lon)}</dd>
         <dt>{t`Zone`}</dt><dd>{word(target.zone)}</dd>
@@ -478,12 +489,12 @@ function TargetCard({ id, redraw }: { id: string; redraw: () => void }) {
       <div className="row wrap">
         <button className="main" disabled={target.review === 'accepted'} onClick={() => decide('accepted')}>{removed ? t`Put back` : t`Accept`}</button>
         <button disabled={target.review === 'declined'} onClick={() => decide('declined')}>{t`Decline`}</button>
-        {target.source === 'auto' && target.filter_reason !== 'land' && (
-          <button title={isFixed ? t`Targets here are reported again, in every image` : t`A platform, turbine, rock or buoy. Detections here are left out, in every image`} onClick={() => setFixed(!isFixed)}>
+        {target.source === 'auto' && target.filter_reason !== 'land' && target.filter_reason !== 'water' && (
+          <button title={isFixed ? t`Targets here are reported again, in every image` : t`Something that always stands here and is not a target. Detections here are left out, in every image`} onClick={() => setFixed(!isFixed)}>
             {isFixed ? t`No fixed object here` : t`Fixed object`}
           </button>
         )}
-        <button title={t`Draw it again, to correct its place, length and heading`} onClick={redraw}>{t`Redraw`}</button>
+        <button title={t`Draw it again, to correct its place and its size`} onClick={redraw}>{t`Redraw`}</button>
         <button title={t`Back to the review, with M`} onClick={() => app.go('gallery')}>{t`Gallery`}</button>
         <button className="push" disabled={!waiting.length} onClick={following}>{t`Next target`}</button>
       </div>

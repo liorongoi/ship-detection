@@ -1,26 +1,16 @@
-Ship detection
+VISINT baseline
 
-The network layouts in worker/shipdet_worker/nets.py, the pixel recipes in
-worker/shipdet_worker/detectors.py and scenes.py, and the duplicate rule in
-worker/shipdet_worker/tiling.py follow these projects of the Allen Institute for
-AI (Ai2), released under the Apache License, Version 2.0:
+An app for image interpretation without a detector of its own. It was made from a ship detection
+app. The plug-ins in the folder `plugins` are examples written for this repository, with test images
+that are made up. Whoever adds a plug-in adds its licence here.
 
-  rslearn            https://github.com/allenai/rslearn
-  rslearn_projects   https://github.com/allenai/rslearn_projects
-
-They were rewritten here without the training framework. The model weights come
-from the same projects and are not stored in this repository. A copy of the
-licence is at https://www.apache.org/licenses/LICENSE-2.0
+The rule for duplicates in worker/visint_worker/tiling.py follows rslearn_projects of the Allen
+Institute for AI (Ai2), https://github.com/allenai/rslearn_projects, Apache License, Version 2.0. It
+was rewritten here. A copy of the licence is at https://www.apache.org/licenses/LICENSE-2.0
 
 The NVIDIA installer can install a chat assistant. It holds llama.cpp, MIT License, whose text is in
 installer/llama-licence.txt, and uses the language model Qwen4-35B-A3B by Alibaba Cloud, Apache
 License, Version 2.0, https://huggingface.co/Qwen/Qwen4-35B-A3B, made smaller by Unsloth. The model is not stored in this repository.
-
-interface/mockup shows Copernicus Sentinel data 2020-2024, changed in size and
-contrast, and ship positions published by Ai2.
-
-tools/test_kit/samples holds small pieces of Copernicus Sentinel data 2020-2024 and of a
-Landsat 8 image of 2021, courtesy of the U.S. Geological Survey.
 
 The area package that tools/make_area.py makes holds data from:
 
@@ -31,11 +21,6 @@ The area package that tools/make_area.py makes holds data from:
 
 interface/public/fonts holds Noto Sans, SIL Open Font License 1.1, as packed by
 https://github.com/protomaps/basemaps-assets.
-
-interface/public/logo.png, interface/public/icon.png and installer/app.ico show the trireme
-Olympias in a photograph by Elpidoforos Papanikolopoulos, CC BY 2.0,
-https://www.flickr.com/photos/elpidoforos/3817601280. It was cropped, its colours were changed, and
-its sky was cleaned and extended. The licence is at https://creativecommons.org/licenses/by/2.0/
 
 interface/public/fonts/unbounded.woff2 (Copyright 2022 The Unbounded Project Authors) and
 bricolage-grotesque.woff2 (Copyright 2022 The Bricolage Grotesque Project Authors) are under the SIL

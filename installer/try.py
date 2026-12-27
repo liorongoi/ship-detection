@@ -19,17 +19,17 @@ from tests.conftest import large_sentinel2
 
 app = Path(sys.argv[1])
 python = app / "python" / ("python.exe" if sys.platform == "win32" else "bin/python3")
-models = app / "models"
+plugins = app / "plugins"
 
 subprocess.run(
-    [python, "-I", "-m", "visint_worker.cli", "selftest", "--models", models, "--cpu"], check=True
+    [python, "-I", "-m", "visint_worker.cli", "selftest", "--plugins", plugins, "--cpu"], check=True
 )
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
     folder = Path(temporary) / "מטרות ü"
     image = large_sentinel2(Path(temporary) / "my images")
     chat = app / "chat"
-    options = ["--folder", folder, "--models", models, "--area", app / "area", "--no-browser"]
+    options = ["--folder", folder, "--plugins", plugins, "--area", app / "area", "--no-browser"]
     if chat.is_dir():
         options += ["--chat", chat, "--chat-on-processor"]
     service = subprocess.Popen(
@@ -62,7 +62,12 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         assert b'<div id="root">' in call("GET", "")
         packages = call("GET", "api/status")["packages"]
         assert packages["coastline"] and packages["background"], packages
-        assert len(packages["models"]) == 4, packages
+        algorithms = call("GET", "api/algorithms")
+        assert not algorithms["problems"] and algorithms["ready"], algorithms
+        choice = next((a for a in algorithms["installed"] if "S2" in a["satellites"]), None)
+        if choice is None:
+            raise SystemExit("No plug-in reads Sentinel-2, so no image was tried")
+        call("PUT", "api/algorithms", {"name": choice["name"]})
         assert len(call("GET", "api/land/light/5/20/13")) > 500
         [added] = call("POST", "api/images", {"paths": [str(image)]})
         assert added["problem"] is None, added

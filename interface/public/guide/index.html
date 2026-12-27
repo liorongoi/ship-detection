@@ -10,6 +10,7 @@
 <nav aria-label="Topics">
 <b>Operator guide</b>
 <a href="#start">In short</a>
+<a href="#algorithm">Choose the algorithm</a>
 <a href="#add">Add images</a>
 <a href="#find">Find targets</a>
 <a href="#jobs">Group runs in jobs</a>
@@ -41,6 +42,16 @@
 <p>Your own image files are never changed.</p>
 <p>Choose the language, English or Hebrew, in Settings.</p>
 </section>
+<section id="algorithm">
+<h1>Choose the algorithm</h1>
+<p>What the app looks for depends on its algorithm. Settings, Algorithm shows the ones that are installed, which satellites each can read, and the one in use.</p>
+<ul>
+<li>Each library uses one algorithm. You can change it until the first run. For another one, start another library.</li>
+<li>Some algorithms find single targets, and others find areas with an outline. The screens follow: motion, speed and AIS appear only if the algorithm knows them.</li>
+<li>Algorithms whose title begins with Example show how to connect one. Their finds are not to be relied on.</li>
+<li>An algorithm that is a program or Python code can do whatever a program can. Your administrator installs only those from people you trust.</li>
+</ul>
+</section>
 <section id="add">
 <h1>Add images</h1>
 <table>
@@ -53,7 +64,7 @@
 <li>Choose a folder that holds several products to add them all.</li>
 <li>Chosen images stay where they are, unless you tick Copy chosen images into the library. Dropped images are always copied.</li>
 <li>If you moved an image, add it again from its new place. Its targets are kept.</li>
-<li><b>Sentinel-1 is better with an earlier image.</b> Add one of the same place and the same orbit direction, taken some weeks before. The app then tells platforms from targets. It finds the right one in the library by itself, and you can choose another on the card of the image.</li>
+<li><b>Sentinel-1 is better with an earlier image.</b> Add one of the same place and the same orbit direction, taken some weeks before. Some algorithms compare the two, to leave out what always stands there. The app finds the right one in the library by itself, and you can choose another on the card of the image.</li>
 </ul>
 </section>
 <section id="find">
@@ -82,17 +93,17 @@
 </section>
 <section id="map">
 <h1>Read the map</h1>
-<p>The small button with the two squares, below the list of images, chooses what the map shows: the outlines, targets and wakes of all images, or only those of the image you choose in the list. It works for the outlines of an online search too.</p>
+<p>The small button with the two squares, below the list of images, chooses what the map shows: the outlines and targets of all images, or only those of the image you choose in the list. It works for the outlines of an online search too.</p>
 <table>
 <tr><td>White square</td><td>A target that waits for your decision</td></tr>
 <tr><td>Green circle</td><td>A target that you accepted or changed</td></tr>
 <tr><td>Arrow around a target</td><td>A target that moves. It points along the heading, and is white or green like the other marks</td></tr>
 <tr><td>Green diamond</td><td>A target that you drew</td></tr>
 <tr><td>Red cross</td><td>A removed detection, for example on land. Switch these on under Layers</td></tr>
-<tr><td>Yellow triangle</td><td>A platform, turbine or other fixed object. Also under Layers</td></tr>
-<tr><td>Green dashes</td><td>The wake of a moving target</td></tr>
+<tr><td>Yellow triangle</td><td>A fixed object, such as a platform or a turbine. Also under Layers</td></tr>
+<tr><td>An outline</td><td>An area, if the algorithm finds areas. The marks have the same colours</td></tr>
 <tr><td>Blue, yellow or red arrow or dot</td><td>An AIS target: matched or not expected, not detected, or a false position</td></tr>
-<tr><td>White stripes</td><td>Clouds hide the sea here</td></tr>
+<tr><td>White stripes</td><td>Clouds hide the ground here</td></tr>
 </table>
 <p><b>Auto</b> fits the picture to the part that you see, and again after each zoom or move, until you press it again. <b>Adjust</b> holds the colours, brightness and contrast to set by hand, also on top of Auto. Both change only what you see, never the detection.</p>
 <p>Layers also sets how solid each layer is, and shows your own orthophotos, which you add in Settings. Measure gives the distance between two points.</p>
@@ -124,20 +135,19 @@
 <section id="target">
 <h1>What is known of a target</h1>
 <table>
-<tr><td>Confidence</td><td>Of 100 targets with this number in the test images, about so many were real. Above 60% it is right to within about 10 points. Below that, read it as doubtful.</td></tr>
-<tr><td>Length, width, type</td><td>Estimates. Landsat gives a length only for standing targets, and no width or type.</td></tr>
-<tr><td>Motion</td><td>Moving or standing. A wake proves that a target moves. Without a visible wake, the app uses the movement between the colours of a Sentinel-2 image, or an estimate from the picture. If nothing shows movement, the target counts as standing. Rest the pointer on the word to see the reason. The speed is an estimate. In Sentinel-2 images it is left out if no second sign confirms it, and in Sentinel-1 images if the distance between the target and its wake shows another speed.</td></tr>
+<tr><td>Confidence</td><td>Of 100 finds with this number, about so many are real, if somebody measured this for the algorithm. If not, it is the algorithm’s own score, which says only which finds are surer than others.</td></tr>
+<tr><td>Length, width, area, type</td><td>Estimates. What the algorithm does not measure itself follows from its box or outline. Correct the type on the card of the target.</td></tr>
+<tr><td>Motion</td><td>Moving or standing, only with an algorithm that looks for this. Rest the pointer on the word to see how it is known. The speed is an estimate.</td></tr>
 <tr><td>Heading</td><td>For a standing target the end may be at the other end.</td></tr>
-<tr><td>Note</td><td>Warnings, such as near shore, in sun glint, or smaller than the targets in the tests. You can type your own words below.</td></tr>
+<tr><td>Note</td><td>Warnings, such as near shore, or smaller than the algorithm is meant for. You can type your own words below.</td></tr>
 </table>
-<p>Many moving targets show no wake, so standing is less certain than moving.</p>
 </section>
 <section id="correct">
 <h1>Correct and draw</h1>
 <ul>
-<li><b>A target was missed.</b> Click its image in the list, press Add target, and drag along the target from its start to its end. It is in the shapefile a moment later. Go on with the next target, and press <kbd>Esc</kbd> when you are done. The mouse wheel and the arrow keys still zoom and move the map. If several images cover the place, the target is added to the one that you chose in the list.</li>
+<li><b>A target was missed.</b> Click its image in the list, press Add target, and drag along the target from its start to its end. If the algorithm finds areas, draw the outline: drag a rectangle, or click corner by corner and double-click. It is in the shapefile a moment later. Go on with the next target, and press <kbd>Esc</kbd> when you are done. The mouse wheel and the arrow keys still zoom and move the map. If several images cover the place, the target is added to the one that you chose in the list.</li>
 <li><b>The place, length or heading is wrong.</b> Click the target, press Redraw, and drag along it.</li>
-<li><b>It is a platform, turbine, rock or buoy.</b> Click it and press Fixed object. From then on, detections there are left out in every image. No fixed object here takes it back.</li>
+<li><b>It always stands there and is not what you look for.</b> Click it and press Fixed object. From then on, detections there are left out in every image. No fixed object here takes it back.</li>
 <li><b>A filter removed a real target.</b> Show Removed detections under Layers, or choose Removed by a filter on the Review screen. Click the target and press Put back.</li>
 <li><b>The AIS match is wrong.</b> Click the target and choose another AIS target, or none.</li>
 </ul>
@@ -152,7 +162,7 @@
 <li>If the file is open in another program, such as QGIS or ArcGIS, the app says so and writes it when you close it there.</li>
 <li>Your own changes in the file are lost with the next decision. Work on a copy.</li>
 </ul>
-<p>Settings, Outlines and wakes as shapefiles, adds two files for each image: <code>_outline</code> with the targets as rectangles, and <code>_wake</code> with the wakes as lines from the target backwards.</p>
+<p>Settings, Outlines as shapefiles, adds a file for each image, <code>_outline</code>, with the targets as areas or rectangles. It is always on if the algorithm finds areas.</p>
 </section>
 <section id="columns">
 <h1>The columns of the shapefile</h1>
@@ -162,28 +172,29 @@
 <div><b>SATELLITE</b> S1, S2, L8 or L9</div>
 <div><b>TIME_UTC</b> when the image was taken</div>
 <div><b>LAT, LON</b> degrees</div>
-<div><b>SCORE</b> of the detector, 0 to 1</div>
+<div><b>SCORE</b> of the algorithm, 0 to 1</div>
 <div><b>CONFID</b> confidence, 0 to 1</div>
 <div><b>LENGTH_M, WIDTH_M</b> metres</div>
 <div><b>HEADING</b> degrees from north, clockwise</div>
 <div><b>SPEED_KN</b> knots</div>
-<div><b>TARGET_TYPE</b> for example cargo or tanker</div>
+<div><b>AREA_M2</b> square metres</div>
+<div><b>CLASS</b> type, as the algorithm names it</div>
 <div><b>MOTION</b> moving or standing</div>
-<div><b>MOTION_BY</b> how that is known: wake, no_wake, no_search, bands, model, ais, operator</div>
-<div><b>WAKE</b> yes, no, or n/a</div>
+<div><b>MOTION_BY</b> how that is known: model, ais or operator</div>
 <div><b>SOURCE</b> auto, or manual if drawn</div>
 <div><b>REVIEW</b> unreviewed, accepted or edited</div>
 <div><b>AIS_STAT</b> matched, ambiguous, no_match, unreliable or no_coverage</div>
 <div><b>MMSI</b> number of the matched AIS target</div>
 <div><b>AIS_DIST_M</b> metres to its AIS position</div>
 <div><b>FLAGS</b> warnings, such as near_shore</div>
-<div><b>ZONE</b> name of the sea area</div>
-<div><b>MODEL</b> detector and version</div>
+<div><b>ZONE</b> name of the area, if known</div>
+<div><b>MODEL</b> algorithm and version</div>
 </div>
 <p class="soft">Numbers that are not known are −9999. Words that are not known are empty.</p>
 </section>
 <section id="ais">
 <h1>Compare with AIS</h1>
+<p>Only with an algorithm whose targets can carry AIS.</p>
 <ol>
 <li>Settings, AIS, Add. Choose a CSV, shapefile, GeoPackage or GeoJSON of any supplier.</li>
 <li>The app suggests what each column means and shows the first target. Check it, above all the time zone and the order of day and month.</li>
@@ -198,7 +209,7 @@
 </section>
 <section id="insights">
 <h1>Learn about an area</h1>
-<p>The Insights screen puts all reviewed images of the same water together. Review their targets first: it counts only targets that you kept.</p>
+<p>The Insights screen puts all reviewed images of the same place together. Review their targets first: it counts only targets that you kept.</p>
 <table>
 <tr><td>Crowding</td><td>Where targets are, on a coloured map. Choose above the map what the colours show. For a port, press Draw area on the Map screen and draw around it: below 20 km the map is finer and counts targets on 1 km² instead of 1,000 km²</td></tr>
 <tr><td>Lanes</td><td>Streams of moving targets, with width and speed, and targets a day where the lane is clear. A dashed lane is only possible</td></tr>
@@ -208,7 +219,7 @@
 <tr><td>Accuracy</td><td>How far radar and optical images lie apart. Radar targets are moved to fit</td></tr>
 <tr><td>Checks</td><td>The main numbers are worked out twice. What differs is left out</td></tr>
 </table>
-<p>It looks only at water that radar and optical images both show, and only inside the area you drew. With one kind of image, it uses water that at least two images show.</p>
+<p>It looks only at places that radar and optical images both show, and only inside the area you drew. With one kind of image, it uses places that at least two images show.</p>
 <p><b>Write the report</b> makes a page to read, print or send, with map layers beside it, in a folder of its own. It is in the language of the app. <b>Save as PDF</b> then makes one file of the page, where you choose. It needs Edge, which comes with Windows, or Chrome, but no internet.</p>
 <p>Images show single moments, always at the same hours. More images make the picture surer: lanes need targets in at least two images.</p>
 </section>
@@ -242,14 +253,12 @@
 <section id="limits">
 <h1>What can go unseen</h1>
 <ul>
-<li><b>Small boats.</b> Many are missed, above all in radar and Landsat images. Targets shorter than those in the tests carry a note.</li>
+<li><b>Small things.</b> A pixel of these satellites is 10 to 30 m wide. What is not several pixels large is mostly missed.</li>
 <li><b>Clouds</b> hide targets in Sentinel-2 and Landsat images. The hidden part is striped on the map. Radar sees through clouds.</li>
-<li><b>Targets side by side</b> or at a quay may be counted as one, or not at all.</li>
-<li><b>Close to the coast</b>, breaking waves are removed. A small boat among them can be removed too. Look under Removed by a filter.</li>
-<li><b>Where another target lay before</b>, a radar image can take a target for a platform, because the earlier image also shows something there.</li>
-<li><b>New platforms</b> that are not on the map of fixed objects are reported as targets.</li>
+<li><b>Targets side by side</b> may be counted as one, or not at all.</li>
+<li><b>Places the algorithm leaves out.</b> One for the sea does not look at land, and one for land not at the sea.</li>
 </ul>
-<p>No target in the file does not prove that there was none. In marked test images the detectors found 78% (Landsat) to 95% (Sentinel-2) of the targets.</p>
+<p>No target in the file does not prove that there was none. Ask whoever made the algorithm how much it finds, and where that was tried.</p>
 </section>
 <section id="trouble">
 <h1>When something is wrong</h1>

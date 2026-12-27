@@ -152,9 +152,7 @@ def test_the_choice_reaches_the_page_and_the_problems(tmp_path):
     folder.mkdir()
     (folder / "index.html").write_text('<!doctype html>\n<html lang="en">', "utf-8")
     app = create_app(Service(tmp_path / "a", tmp_path, tmp_path), "secret", 8123, folder)
-    page = TestClient(
-        app, base_url="http://127.0.0.1:8123", headers={"x-visint-session": "secret"}
-    )
+    page = TestClient(app, base_url="http://127.0.0.1:8123", headers={"x-visint-session": "secret"})
     ask = {"paths": [str(tmp_path / "gone.zip")]}
     assert '<html lang="en">' in page.get("/").text
     assert len(english(page.post("/api/images", json=ask).json()[0]["problem"])) > 3

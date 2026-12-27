@@ -27,7 +27,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          fetch-depth: 0 # the speed is compared with the last release
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -37,18 +36,14 @@ jobs:
         with:
           node-version: 22
       - run: pip install -e .[dev] uv
-      - name: Keep the models and the area package between runs
+      - name: Keep the area package between runs
         id: data
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: data
-          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_area.py', 'worker/visint_worker/descriptions.py', 'worker/visint_worker/convert.py') }}
+          key: data-${{ hashFiles('tools/make_area.py') }}
       - if: steps.data.outputs.cache-hit != 'true'
-        run: |
-          python tools/get_models.py data/models
-          if ($LASTEXITCODE) { exit 1 }
-          python tools/make_area.py data/area
-          if ($LASTEXITCODE) { exit 1 }
+        run: python tools/make_area.py data/area
       # Kept at once, so that a failure below does not mean fetching all of it again.
       - if: steps.data.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -70,14 +65,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           (Get-Content installer/requirements-nvidia.txt) -match "==" -replace "[+]cu128.*", "" | Set-Content nvidia.txt
           pip-audit -r nvidia.txt --no-deps --disable-pip --ignore-vuln CVE-2026-4538 --ignore-vuln CVE-2025-3000 --ignore-vuln CVE-2025-3001 --ignore-vuln CVE-2026-24747
-      - name: Compare the speed with the last release
-        if: matrix.kind == 'standard'
-        run: python tools/compare_speed.py data/models
       - name: Build
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.3 -y --no-progress }
-          .\installer\build.ps1 -Models data\models -Area data\area -Output $env:WORK -Gpu:$${{ matrix.kind == 'nvidia' }}
+          .\installer\build.ps1 -Area data\area -Output $env:WORK -Gpu:$${{ matrix.kind == 'nvidia' }}
       - name: Get the language model, which lies beside the NVIDIA installer
         if: matrix.kind == 'nvidia'
         run: python installer/get_chat_model.py $env:WORK

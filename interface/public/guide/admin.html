@@ -16,7 +16,7 @@
 <a href="#internet">Internet</a>
 <a href="#library">The library folder</a>
 <a href="#backup">Backup and moving</a>
-<a href="#train">Train the detectors</a>
+<a href="#algorithms">Algorithms</a>
 <a href="#update">Update and remove</a>
 <a href="#check">Self-test and logs</a>
 <a href="#security">Security</a>
@@ -31,7 +31,7 @@
 <li>If the computer must never use the internet, tick that choice. An update keeps it.</li>
 <li>The app opens in the browser. The first time it tests itself for a few minutes. Settings, Self-test then says Passed.</li>
 </ol>
-<p>Everything is inside: the models, the coastline, the map of fixed objects and all libraries. Nothing is downloaded. The installer is in English. The language of the app is chosen in its Settings.</p>
+<p>Everything is inside: the algorithms, the coastline, the map of fixed objects and all libraries. Nothing is downloaded. The installer is in English. The language of the app is chosen in its Settings.</p>
 <table>
 <tr><td>Windows</td><td>10 or 11, 64 bit, with Edge or Chrome</td></tr>
 <tr><td>Memory</td><td>16 GB</td></tr>
@@ -45,22 +45,19 @@
 <p><code>Get-FileHash .\visint-baseline-* | Format-List Path, Hash</code></p>
 <p>Each value must be the same as in <code>checksums.txt</code>. Capital and small letters do not matter. If one differs, copy that file again.</p>
 <p><code>components.txt</code> in the program folder lists every library inside, with its version and licence. Your security office may ask for it.</p>
-<p>The program folder is <code>%LOCALAPPDATA%\Programs\VISINT Baseline</code>, or <code>Target Finder</code> there if an earlier version was installed first.</p>
-<p class="soft">The target in the logo is <a href="https://www.flickr.com/photos/elpidoforos/3817601280">the trireme Olympias</a>, photographed by Elpidoforos Papanikolopoulos, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>. The photo was cropped, its colours were changed, and its sky was cleaned and extended.</p>
+<p>The program folder is <code>%LOCALAPPDATA%\Programs\VISINT Baseline</code>.</p>
 </section>
 <section id="cards">
 <h1>Graphics cards</h1>
 <table>
 <tr><th>Computer</th><th>Version to install</th><th>Works on</th></tr>
-<tr><td>NVIDIA RTX, for example A4000 or 6000</td><td><code>nvidia</code></td><td>The card</td></tr>
+<tr><td>NVIDIA RTX, for example A4000 or 6000</td><td><code>nvidia</code></td><td>The card, if the algorithm supports it</td></tr>
 <tr><td>Intel graphics</td><td><code>standard</code></td><td>The Intel graphics, after a comparison with the processor at every start</td></tr>
 <tr><td>Any other</td><td><code>standard</code></td><td>The processor</td></tr>
 </table>
 <p>Settings, Processor tells whether the card is used, and why not. There you can also leave a part of the processor to other programs.</p>
 <p>The <code>nvidia</code> version also works without a card. It needs an NVIDIA driver of version 528.33 or newer, but no CUDA installation. If the driver is too old, the app uses the processor.</p>
-<p>A whole Sentinel-2 image took 12 minutes on the Intel graphics of a laptop with a Core i7-1255U, and 25 minutes on its processor.</p>
-<p>On an NVIDIA RTX 4000 Ada the self-test passed. By its estimate, the detection in a whole image takes 2.2 minutes for Sentinel-1, 0.4 for Sentinel-2 and 0.7 for Landsat. Opening and reading the image comes on top. The card needs less than 2 GB of its memory.</p>
-<p class="soft">Other cards have not been tried yet. Run the self-test there first.</p>
+<p>An NVIDIA card is used only by algorithms in Python that support one. A model file runs on Intel graphics or on the processor. How long an image takes depends on the algorithm: the self-test measures it on this computer.</p>
 </section>
 <section id="assistant">
 <h1>Chat assistant</h1>
@@ -70,7 +67,7 @@
 <li>Put both in the folder of the installer. Their checksums are in <code>checksums.txt</code>.</li>
 <li>Open the installer and tick “Install the chat assistant”. It then needs 26 GB more on the disk.</li>
 </ol>
-<p>An update keeps the model, so the files are not needed again. Version 0.7.0 had another model: after it, the new files are needed once, and the installer removes the old one. To remove the assistant, open the installer and take the tick away.</p>
+<p>An update keeps the model, so the files are not needed again. To remove the assistant, open the installer and take the tick away.</p>
 <p>The app runs it with llama.cpp in a process of its own, which listens only on this computer. The model files are checked before the first question after each start of the app, which takes up to a few minutes on a slow disk. The first file goes into the card's memory and needs somewhat more than its 14 GB there. The second stays on the disk and is read as needed, so an SSD is best. The app leaves 4.5 GB free for a running job. If the card has too little room for both, a part runs on the processor, which is slower.</p>
 <p>If it does not start, <code>chat.log</code> in the library folder says why. Questions and answers are not kept in any file.</p>
 </section>
@@ -88,7 +85,6 @@
 <tr><td><code>output</code></td><td>The shapefiles</td></tr>
 <tr><td><code>images</code></td><td>Images that were copied in or downloaded</td></tr>
 <tr><td><code>cache</code></td><td>Pictures for the map. They are made again if they are missing at the start</td></tr>
-<tr><td><code>trained</code></td><td>Your own trained versions of the detectors</td></tr>
 <tr><td><code>jobs</code></td><td>Progress of unfinished runs</td></tr>
 <tr><td><code>app.log</code></td><td>Errors, at most 8 MB in four files</td></tr>
 </table>
@@ -105,22 +101,20 @@
 <li>The app closes. Open it again, and the library is there.</li>
 </ol>
 <p>A restore never deletes the library that was there. It is kept in a folder named <code>before restore</code> with the date. Delete that folder when you no longer need it.</p>
-<p>Trained versions of the detectors are not in a backup. They stay in the library folder on this computer.</p>
-<p>Settings, Training data, Export saves every reviewed target as a small image with a table, for whoever improves the detectors. Nothing is sent anywhere.</p>
+<p>The algorithm itself is not in a backup, only its name. Install the same one on the other computer to run more images there.</p>
+<p>Settings, Training data, Export saves every reviewed target as a small image with a table, for whoever improves the algorithm. Nothing is sent anywhere.</p>
 <p>Progress of unfinished runs is not in a backup. Start those images again. Everything in a backup is checked before it takes the place of the library, so restoring takes some minutes when it holds orthophotos.</p>
 </section>
-<section id="train">
-<h1>Train the detectors</h1>
-<p>A detector can learn from the targets you reviewed, on your own computer. It needs the NVIDIA version of the app and an NVIDIA graphics card, and 18 GB of free disk space while it runs. Nothing is sent anywhere.</p>
-<ol>
-<li>Review at least 100 targets of one satellite, in 4 images or more. Accept the targets, decline what is not a target, and draw the targets that were missed. More targets and more places give a better result.</li>
-<li>Choose Settings, Training data, Train, and press Train beside the satellite. Images wait in the queue until it ends. You can stop it at any time.</li>
-<li>Compare the new version with the original. The app keeps about a fifth of your targets apart for this, in images that the detector did not learn from.</li>
-<li>If it finds about as many targets with fewer false ones, choose it in the list beside Train. It counts for images that you process from then on. Process an image again to see the difference.</li>
-</ol>
-<p>Review every detection in an image, also the wrong ones. What you did not review is left out of the training. A target that was missed and not drawn teaches the detector that there is no target.</p>
-<p>The original always stays. Choose Use the original to go back. Each training begins again from the original, with all the targets reviewed so far.</p>
-<p>The comparison is a little too kind to the original, because you mostly reviewed what the original had found. The confidence shown with each target was measured for the original, so take it as a rough guide with a trained version.</p>
+<section id="algorithms">
+<h1>Algorithms</h1>
+<p>Each algorithm is a folder in <code>plugins</code> in the program folder. It holds <code>plugin.json</code>, which says what it looks for, and one of these:</p>
+<table>
+<tr><td>A model file</td><td>An ONNX file, which the app runs itself. No code is needed</td></tr>
+<tr><td>A program</td><td>A command that reads a GeoTIFF and writes GeoJSON</td></tr>
+<tr><td>Python code</td><td>For everything else</td></tr>
+</table>
+<p>To add one, close the app, copy the folder there, and open the app again. Settings, Algorithm lists it, or says what is wrong with it. Then run the self-test.</p>
+<p>An update replaces the algorithms that came with the app, and leaves alone those that you added. <code>docs/plugins.md</code> of the source code tells how to make one.</p>
 </section>
 <section id="update">
 <h1>Update and remove</h1>
@@ -129,7 +123,7 @@
 </section>
 <section id="check">
 <h1>Self-test and logs</h1>
-<p>Settings, Self-test, Run finds the targets in test images of all three satellites and compares them with the right answer. It takes a few minutes. Run it after a new driver, a new graphics card, or an update. The report is <code>selftest.txt</code> in the library folder.</p>
+<p>Settings, Self-test, Run runs each algorithm on the test images that came with it, and compares what it finds with what it found before. It takes a few minutes. Run it after a new driver, a new graphics card, or an update. The report is <code>selftest.txt</code> in the library folder.</p>
 <p>Save log writes a file with the errors, the self-test and how each run ended. It holds no images, and names of images are taken out. Folder names can remain in the error log.</p>
 <table>
 <tr><th>The report says</th><th>Do this</th></tr>
@@ -144,7 +138,7 @@
 <li>Each start makes a new secret, which the icon hands to the browser. Other web pages cannot use the app.</li>
 <li>There are no passwords. Whoever can sign in to the Windows account can use the library. Encrypt the disk if the images need it.</li>
 <li>Images and other files are read by a separate process. It opens only the formats that the satellites and orthophotos use, never follows a link in a file, and refuses archives with unsafe names.</li>
-<li>Model files are loaded only if their checksum is the approved one.</li>
+<li>Algorithms come only from <code>plugins</code> in the program folder, never from a library or a backup. A model file is loaded only if it is the one that its settings name. Python code and programs can do whatever a program can, so install only those you trust.</li>
 </ul>
 <p>What has been checked, the known weaknesses in libraries and what is left to do are in <code>docs/security.md</code> of the source code. It also tells what an audit by a reviewer who did not write the app found.</p>
 </section>

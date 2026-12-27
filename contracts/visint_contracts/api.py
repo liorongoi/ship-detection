@@ -85,6 +85,7 @@ class Algorithm(Record):
     shape: Literal["box", "area"]
     classes: list[Named]
     features: list[Literal["motion", "ais"]]
+    compares: bool = Field(description="Whether it looks at an earlier radar image too")
     kinds: list[Literal["python", "model", "command"]] = Field(
         description="How it runs. The app cannot check what python and command do"
     )

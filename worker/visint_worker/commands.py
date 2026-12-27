@@ -128,7 +128,7 @@ def _places(piece: Piece):
     to_pixels = ~piece.transform
 
     def place(lon: float, lat: float) -> tuple[float, float]:
-        return to_pixels * to_metres.transform(lon, lat)
+        return to_pixels @ to_metres.transform(lon, lat)
 
     return place
 

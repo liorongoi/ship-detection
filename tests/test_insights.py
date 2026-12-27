@@ -20,6 +20,8 @@ from visint_worker import align
 from visint_worker.area import inside
 from visint_worker.radar import Radar
 
+from .conftest import Uses
+
 BOX = (56.0, 24.5, 57.0, 25.5)  # west, south, east, north
 KM_EAST = 1 / (111.32 * math.cos(math.radians(25)))  # degrees
 KM_NORTH = 1 / 110.77
@@ -35,7 +37,9 @@ class Sea:
     def __init__(self, folder):
         self.folder = folder
         self.store = Store(folder / "project.db")
-        self.maker = InsightsMaker(self.store, folder / "insights", folder / "area", ("missing",))
+        self.maker = InsightsMaker(
+            self.store, folder / "insights", folder / "area", ("missing",), Uses()
+        )
         self.dice = np.random.default_rng(7)
         self.compared = {}
         self.maker.compared = lambda pairs, middle: {
@@ -165,7 +169,9 @@ def test_counts_only_where_both_kinds_looked_and_inside_the_area(sea):
     area = {"type": "Polygon", "coordinates": [ring(56.0, 24.8, 57.0, 25.5)]}
     found = sea.maker.make([radar, optical], area)
     shown = [
-        f["properties"]["id"] for f in found.shapes["features"] if f["properties"]["kind"] == "target"
+        f["properties"]["id"]
+        for f in found.shapes["features"]
+        if f["properties"]["kind"] == "target"
     ]
     assert sorted(shown) == sorted(kept) and found.targets == 2
     assert found.area_km2 == pytest.approx(0.3 / KM_EAST * 0.7 / KM_NORTH, rel=0.03)
@@ -240,7 +246,7 @@ def test_images_of_other_places_are_another_group(sea):
     near = [sea.image("S1", 1), sea.image("S2", 2)]
     far = sea.image("S2", 3, (34, 31, 35, 32))
     assert [set(g.image_ids) for g in sea.maker.areas()] == [set(near), {far}]
-    with pytest.raises(JobProblem, match="no water together"):
+    with pytest.raises(JobProblem, match="no place together"):
         sea.maker.make([near[0], far])
 
 
@@ -470,8 +476,8 @@ def test_pictures_that_come_later_are_used(sea):
 
 def test_images_of_one_place_are_not_all_compared(sea, monkeypatch):
     compared = []
-    real = insights._share_water
-    monkeypatch.setattr(insights, "_share_water", lambda a, b: compared.append(1) or real(a, b))
+    real = insights._share_ground
+    monkeypatch.setattr(insights, "_share_ground", lambda a, b: compared.append(1) or real(a, b))
     for n in range(40):
         sea.image("S1", n % 28 + 1)
     sea.image("S2", 1, box=(60, 24, 61, 25))

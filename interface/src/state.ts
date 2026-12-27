@@ -1,6 +1,6 @@
 // What all screens share: the library, the jobs and the targets, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type AisLayer, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status } from './api';
+import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status } from './api';
 import { many, t, word } from './language';
 
 export type Screen = 'home' | 'map' | 'gallery' | 'insights' | 'settings';
@@ -9,6 +9,10 @@ export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
 export interface App {
   status: Status | null;
+  /** The plug-in in use. */
+  algorithm: Algorithm | null;
+  /** Whether it tells what moves. Without that, nothing is said about motion. */
+  moves: boolean;
   now: Now;
   images: Image[];
   /** What the screens call jobs, the newest first. */
