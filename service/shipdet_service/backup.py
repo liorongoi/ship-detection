@@ -31,6 +31,7 @@ DATABASE = "project.db"
 READY, DRAFT = ".restore-ready", ".restore-draft"
 # In this order, so that every row finds the rows it points to.
 TABLES = (
+    "image_group",
     "image",
     "job",
     "detection",
@@ -44,7 +45,8 @@ TABLES = (
 )
 # What this app gives to the rows whose numbers it uses as names.
 HEX, UUID = r"[0-9a-f]{32}", r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-NUMBERS = {"image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID, "wake": UUID}
+NUMBERS = {"image_group": HEX, "image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID,
+           "wake": UUID}  # fmt: skip
 # Words reach the screen and the chat assistant, so they have an end. In bytes, up to 4 a letter:
 # a file name has at most 255 letters, and a note 1000.
 LONGEST, LONGEST_NOTE = 1300, 4000

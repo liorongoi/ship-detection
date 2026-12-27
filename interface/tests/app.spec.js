@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { records, serve } from './service.js';
+import { grouped, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Ships', 'Unusual', 'Accuracy', 'Checks'];
@@ -319,7 +319,7 @@ test('another earlier radar image is chosen for the next run', async ({ page }) 
   await page.selectOption('[aria-label="Earlier image"]', older.id);
   await page.locator('.item[aria-selected=true] input').check();
   await page.click('text=Find ships in 1 image');
-  await expect.poll(() => service.asked.at(-1)).toBe(`POST jobs {"image_ids":["${image.id}"],"area":null,"earlier_image_ids":{"${image.id}":"${older.id}"}}`);
+  await expect.poll(() => service.asked.at(-1)).toBe(`POST jobs {"image_ids":["${image.id}"],"area":null,"earlier_image_ids":{"${image.id}":"${older.id}"},"group":null}`);
 });
 
 test('a change in the service shows without a reload, and a lost service is said', async ({ page }) => {
@@ -842,4 +842,159 @@ test('the review shows many rows, as many as the size of the pictures allows', a
   await page.reload();
   await go(page, 'Review');
   await expect(page.locator('[aria-label="Size of the pictures"]')).toHaveValue('large');
+});
+
+for (const [width, height] of SIZES) {
+  test(`the jobs fit ${width} x ${height}`, async ({ page }) => {
+    test.setTimeout(240_000); // as above
+    grouped(service.data);
+    await page.setViewportSize({ width, height });
+    await page.goto(service.address);
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
+    await expect(page.locator('.item.group').first()).toBeVisible();
+    await fits('home');
+    await go(page, 'Map');
+    await fits('library');
+    await page.locator('.item.group input:enabled').first().check();
+    await page.selectOption('[aria-label="Job for the ticked images"]', 'new');
+    await fits('a new job for ticked images');
+    await page.locator('.side .item.inside .name').first().click();
+    await expect(page.locator('.card h3')).toBeVisible();
+    await fits('an image in a job');
+    await page.locator('.item.group .bad').first().click();
+    await expect(page.locator('dialog input[type=radio]')).toHaveCount(3);
+    await fits('deleting a job');
+    await page.keyboard.press('Escape');
+    await page.locator('.item.group .icon').first().click();
+    await fits('renaming a job');
+    await page.keyboard.press('Escape');
+    await go(page, 'Insights');
+    await expect(page.getByLabel('Area')).toBeVisible();
+    await fits('insights of a job');
+    for (const image of service.data.images) image.to_review = 0;
+    service.change();
+    await page.click('text=Write the report');
+    await expect(page.locator('text=Open the report')).toBeVisible();
+    await fits('report of a job');
+    const lines = page.locator('.known > .row');
+    expect(await lines.evaluateAll((all) => all.map((one) => one.scrollWidth - one.clientWidth))).toEqual([0, 0]);
+  });
+}
+
+test('the library and Home are grouped by job, and a job folds away', async ({ page }) => {
+  grouped(service.data);
+  await page.setViewportSize({ width: 1280, height: 2000 });
+  await page.goto(service.address);
+  const heads = page.locator('.item.group');
+  const inside = page.locator('.item.inside');
+  await expect(heads).not.toHaveCount(0);
+  await go(page, 'Map');
+  await expect(heads).toHaveText([/^Fujairah anchorage.*8 images, 3 to review/, /^Week 51/, /^Not in a job/]);
+  await expect(inside).toHaveCount(24);
+  await heads.nth(0).locator('.name').click();
+  await expect(inside).toHaveCount(16);
+  await page.reload();
+  await go(page, 'Map');
+  await expect(inside).toHaveCount(16); // it is remembered
+  // An image that is opened from elsewhere is shown in the list too.
+  await go(page, 'Review');
+  await page.selectOption('[aria-label=Images]', { label: 'Job: Fujairah anchorage and the lanes to the Strait of Hormuz' });
+  await page.selectOption('[aria-label=Show]', 'all');
+  await expect(page.locator('.crop')).toHaveCount(3);
+  await page.locator('.crop > button').first().click();
+  await page.keyboard.press('m');
+  await expect(page.locator('.side .item[aria-selected=true]')).toHaveCount(1);
+  await expect(inside).toHaveCount(24);
+});
+
+test('a run goes to a new job, to a known one or to none', async ({ page }) => {
+  grouped(service.data);
+  await page.setViewportSize({ width: 1280, height: 2000 });
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const tick = (id) => page.locator('.side .item', { has: page.locator(`[title="${service.data.images[id].name}"]`) }).locator('input').check();
+  const where = page.getByLabel('Job for the ticked images');
+  const run = page.locator('.side .begin .main');
+  const asked = async (count) => { await expect.poll(() => service.asked.length).toBe(count); return JSON.parse(service.asked.at(-1).replace(/^[A-Z]+ \S+ /, '')); };
+  await expect(where).toHaveCount(0);
+
+  await tick(7);
+  await expect(where).toHaveValue('none');
+  await run.click();
+  expect(await asked(1)).toMatchObject({ image_ids: ['image7'], group: null });
+
+  await tick(7);
+  await where.selectOption('new');
+  await expect(run).toBeDisabled();
+  await page.fill('.begin [aria-label="Name of the job"]', 'Khor Fakkan');
+  await run.click();
+  expect(await asked(2)).toMatchObject({ group: { name: 'Khor Fakkan' } });
+
+  await tick(15); // it is in a job already
+  await expect(where).toHaveValue('keep');
+  await run.click();
+  expect((await asked(3)).group).toBe(null);
+
+  await tick(15);
+  await where.selectOption({ label: 'Week 51' });
+  await page.click('text=Only move');
+  expect(await asked(4)).toEqual({ image_ids: ['image15'], group: { id: 'g2' } });
+  expect(service.asked.at(-1)).toMatch(/^PUT images\/group /);
+
+  // On the card of an image that runs, too.
+  await page.locator(`.item button[title="${service.data.images[0].name}"]`).click();
+  await page.getByLabel('Job', { exact: true }).selectOption('new');
+  await page.fill('dialog input', 'Night');
+  await page.keyboard.press('Enter');
+  expect(await asked(5)).toEqual({ image_ids: ['image0'], group: { name: 'Night' } });
+});
+
+test('a job is renamed and deleted, with as much as the operator says', async ({ page }) => {
+  grouped(service.data);
+  await page.goto(service.address);
+  await expect(page.locator('.item.group').first()).toContainText('8 images'); // one of them is new, and not in the list
+  await page.getByLabel('Rename Week 51').click();
+  await page.fill('dialog input', 'Week 52');
+  await page.click('dialog >> text=Save');
+  await expect.poll(() => service.asked.at(-1)).toBe('PUT groups/g2 {"name":"Week 52"}');
+  await page.getByLabel('Delete Week 51').click();
+  await page.click('dialog button:text-is("Delete")');
+  await expect.poll(() => service.queries.at(-1)).toBe('groups/g2?along=nothing');
+  await page.getByLabel('Delete Week 51').click();
+  await page.click('dialog >> text=/^Everything/');
+  await page.click('dialog button:text-is("Delete")');
+  await expect.poll(() => service.queries.at(-1)).toBe('groups/g2?along=images');
+});
+
+test('deleting a run can take its image out of the library too', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const card = async (id) => {
+    await page.locator(`.item button[title="${service.data.images[id].name}"]`).click();
+    await page.click('.card button:text-is("Delete")');
+  };
+  await card(0); // it runs, so its image is still needed
+  await expect(page.locator('dialog input')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await card(5);
+  await page.click('dialog button:text-is("Delete")');
+  await expect.poll(() => service.asked).toEqual(['DELETE jobs/job-image5']);
+  await card(5);
+  await page.locator('dialog input').check();
+  await page.click('dialog button:text-is("Delete")');
+  await expect.poll(() => service.asked.at(-1)).toBe('DELETE images/image5');
+});
+
+test('the insights are of one job, or of all together', async ({ page }) => {
+  grouped(service.data);
+  for (const image of service.data.images) image.to_review = 0;
+  await page.goto(service.address);
+  await go(page, 'Insights');
+  const area = page.getByLabel('Area');
+  await expect(area.locator('option')).toHaveText([/^Fujairah.*, 2 images$/, 'Week 51, 2 images', 'Not in a job, 2 images', 'All jobs, 6 images']);
+  const last = () => JSON.parse(service.asked.filter((a) => a.startsWith('POST insights')).at(-1).slice(14)).image_ids;
+  await expect.poll(() => service.asked.length).toBeGreaterThan(0);
+  expect(last()).toEqual(['image13', 'image14']);
+  await area.selectOption({ label: 'All jobs, 6 images' });
+  await expect.poll(() => last().length).toBe(6);
 });

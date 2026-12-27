@@ -11,7 +11,15 @@ import numpy as np
 import psutil
 import pytest
 import shapefile
-from shipdet_contracts.api import Decisions, JobAction, JobRequest, Line, NewShip, ShipChange
+from shipdet_contracts.api import (
+    Decisions,
+    GroupChoice,
+    JobAction,
+    JobRequest,
+    Line,
+    NewShip,
+    ShipChange,
+)
 from shipdet_service import backup
 from shipdet_service import jobs as jobs_module
 from shipdet_service.app import Service
@@ -449,3 +457,49 @@ def test_the_operator_corrects_the_motion(bench, large_image):
     assert found.review == "edited"
     found = ships.change(ship, ShipChange(motion="moving"))  # it was right after all
     assert (found.motion, found.motion_by, found.speed_kn) == ("moving", "operator", 17.5)
+
+
+def test_runs_are_grouped_in_jobs(bench, tmp_path):
+    first, second = bench.add(
+        large_sentinel2(tmp_path / "a", 21), large_sentinel2(tmp_path / "b", 22)
+    )
+    groups, jobs = bench.service.groups, bench.service.jobs
+
+    def within() -> dict:
+        return {i.id: i.group_id for i in bench.service.library.images()}
+
+    [run] = jobs.add(JobRequest(image_ids=[first], group=GroupChoice(name=" Week  51 ")))
+    [week] = groups.all()
+    assert week.name == "Week 51" and within() == {first: week.id, second: None}
+    with pytest.raises(JobProblem, match="Stop its run"):
+        groups.delete(week.id, "images")
+    bench.until(run.id, "done")
+    [again] = bench.begin(first)  # without a word about jobs it stays in its own
+    bench.until(again, "done")
+    [other] = jobs.add(JobRequest(image_ids=[second], group=GroupChoice(id=week.id)))
+    bench.until(other.id, "done")
+    assert set(within().values()) == {week.id}
+
+    with pytest.raises(JobProblem, match="already a job"):
+        groups.move([second], GroupChoice(name="week 51"))
+    with pytest.raises(JobProblem, match="Give the job a name"):
+        groups.rename(week.id, "  ")
+    for step in (
+        lambda: groups.move([second], GroupChoice(id="gone")),
+        lambda: groups.rename("gone", "New"),
+        lambda: jobs.add(JobRequest(image_ids=[second], group=GroupChoice(id="gone"))),
+    ):
+        with pytest.raises(JobProblem, match="no longer exists"):
+            step()
+    assert len(jobs.jobs()) == 2  # the refused one left no run behind
+
+    # Only the job goes, then the runs with their ships, and at last the images.
+    groups.delete(week.id, "nothing")
+    assert groups.all() == [] and [i.ships for i in bench.service.library.images()] == [6, 6]
+    groups.move([first, second], GroupChoice(name="Both"))
+    groups.delete(groups.all()[0].id, "runs")
+    assert jobs.jobs() == [] and [i.ships for i in bench.service.library.images()] == [0, 0]
+    groups.move([first], GroupChoice(name="One"))
+    groups.delete(groups.all()[0].id, "images")
+    assert [i.id for i in bench.service.library.images()] == [second]
+    assert (tmp_path / "a").is_dir()  # the operator's own files stay

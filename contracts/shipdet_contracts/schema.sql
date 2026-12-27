@@ -4,6 +4,13 @@
 
 PRAGMA foreign_keys = ON;
 
+-- What the operator calls a job: runs that belong together. A row of `job` below is one run.
+CREATE TABLE image_group (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    created_utc TEXT NOT NULL
+) STRICT;
+
 CREATE TABLE image (
     id              TEXT PRIMARY KEY,
     checksum        TEXT NOT NULL UNIQUE,            -- finds an image added twice (IMP-7)
@@ -20,8 +27,11 @@ CREATE TABLE image (
     -- the file must be removed (OUT-5).
     shapefile_due   INTEGER NOT NULL DEFAULT 0,
     match_due       INTEGER NOT NULL DEFAULT 0,      -- 1: to be compared with AIS again (AIS-11)
+    -- An image has one result, so its runs are all in the same group. Empty: in none.
+    group_id        TEXT REFERENCES image_group (id) ON DELETE SET NULL,
     added_utc       TEXT NOT NULL
 ) STRICT;
+CREATE INDEX image_in_group ON image (group_id);
 
 CREATE TABLE job (
     id               TEXT PRIMARY KEY,
@@ -184,4 +194,4 @@ CREATE TRIGGER decision_is_kept BEFORE DELETE ON decision BEGIN
     SELECT RAISE(ABORT, 'the decision log cannot be changed');
 END;
 
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;

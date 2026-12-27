@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import psutil
-from shipdet_contracts.api import Job, JobAction, JobRequest, JobState
+from shipdet_contracts.api import GroupChoice, Job, JobAction, JobRequest, JobState
 from shipdet_worker.area import inside
 from shipdet_worker.descriptions import describe
 from shipdet_worker.land import LandMap
@@ -228,7 +228,7 @@ class JobManager:
     def add(self, request: JobRequest) -> list[Job]:
         """Puts images in the queue. An image that already waits or runs is left alone."""
         ring = _ring(request.area) if request.area else None
-        made = []
+        made, placed = [], []
         with self._work:
             with self.store.transaction() as db:
                 for image_id in dict.fromkeys(request.image_ids):
@@ -244,6 +244,9 @@ class JobManager:
                     chosen = request.earlier_image_ids.get(image_id)
                     earlier = _earlier_image(db, image, chosen)
                     made.append(self._insert(db, image, earlier, ring))
+                    placed.append(image_id)
+                if request.group and placed:
+                    move_to_group(db, placed, request.group)
             self._work.notify_all()
         self._changed()
         return [job for job in self.jobs() if job.id in made]
@@ -302,7 +305,7 @@ class JobManager:
                 JobAction.RETRY: ("failed", "stopped"),
             }[action]
             if state not in allowed:
-                raise JobProblem(f"This job is {state}, so it cannot be changed that way.")
+                raise JobProblem(f"This run is {state}, so it cannot be changed that way.")
             if running:
                 self._ask(action.value)
             elif action == JobAction.PAUSE:
@@ -335,7 +338,7 @@ class JobManager:
             ).fetchall()
             order = [row["id"] for row in queue]
             if job_id not in order:
-                raise JobProblem("Only a waiting job can be moved.")
+                raise JobProblem("Only a waiting run can be moved.")
             order.remove(job_id)
             order.insert(max(0, place), job_id)
             for row, moved in zip(queue, order, strict=True):
@@ -348,7 +351,7 @@ class JobManager:
         with self.store.transaction() as db:
             row = db.execute("SELECT state FROM job WHERE id = ?", (job_id,)).fetchone()
         if row is None:
-            raise JobProblem("This job no longer exists.")
+            raise JobProblem("This run no longer exists.")
         return row["state"]
 
     def _set(
@@ -704,6 +707,35 @@ class JobManager:
             if job:  # if it was started again meanwhile, the folder is in use
                 shutil.rmtree(folder, ignore_errors=True)
         self._changed()
+
+
+def group_name(db: sqlite3.Connection, name: str, own_id: str | None = None) -> str:
+    """A name that no other group has, so that the operator can tell them apart."""
+    name = " ".join(name.split())
+    if not name:
+        raise JobProblem("Give the job a name.")
+    for row in db.execute("SELECT id, name FROM image_group"):
+        if row["id"] != own_id and row["name"].casefold() == name.casefold():
+            raise JobProblem("There is already a job with this name. Choose another name.")
+    return name
+
+
+def move_to_group(db: sqlite3.Connection, image_ids: Sequence[str], choice: GroupChoice) -> None:
+    group_id = choice.id
+    if choice.name is not None:
+        group_id = uuid.uuid4().hex
+        db.execute(
+            "INSERT INTO image_group (id, name, created_utc) VALUES (?, ?, ?)",
+            (group_id, group_name(db, choice.name), now()),
+        )
+    elif (
+        group_id
+        and not db.execute("SELECT 1 FROM image_group WHERE id = ?", (group_id,)).fetchone()
+    ):
+        raise JobProblem("This job no longer exists.")
+    db.executemany(
+        "UPDATE image SET group_id = ? WHERE id = ?", [(group_id, one) for one in image_ids]
+    )
 
 
 def _tell(process: subprocess.Popen, word: str) -> None:

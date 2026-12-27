@@ -14,7 +14,7 @@ export function records(count = 24) {
   const images = Array.from({ length: count }, (_, i) => {
     const [west, north] = [50 + (i % 6) * 1.5, 26 - Math.floor(i / 6) * 1.5];
     return {
-      id: `image${i}`, name: `S1A_IW_GRDH_1SDV_202412${10 + (i % 20)}T144651_20241223T144716_057121_${i}`,
+      id: `image${i}`, group_id: null, name: `S1A_IW_GRDH_1SDV_202412${10 + (i % 20)}T144651_20241223T144716_057121_${i}`,
       satellite: ['S1', 'S2', 'L8', 'L9'][i % 4], product_type: 'IW_GRDH', time_utc: `2024-12-${10 + (i % 20)}T14:46:51Z`,
       footprint: { type: 'Polygon', coordinates: [[[west, north], [west + 1.2, north], [west + 1.2, north - 1.2], [west, north - 1.2], [west, north]]] },
       state: STATES[i % 8], ships: i % 8 === 5 ? 3 : 0, to_review: i % 8 === 5 ? 3 : 0, removed: 1, in_library: i % 2 === 0, views: i % 8 === 5 ? ['true', 'nir'] : [], earlier_image_id: null,
@@ -52,11 +52,19 @@ export function records(count = 24) {
     ] },
     { satellite: 'L8', ships: 12, others: 3, images: 2, missing: 'Needs 100 reviewed ships in 4 images or more. There are 12 in 2.', versions: [] },
   ];
-  return { training: null, detectors, ais, aisLayers, images, jobs, ships, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+  return { training: null, detectors, ais, aisLayers, groups: [], images, jobs, ships, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+}
+
+/** The same library in two jobs, with some images in none. */
+export function grouped(data) {
+  data.groups = [{ id: 'g1', name: 'Fujairah anchorage and the lanes to the Strait of Hormuz' }, { id: 'g2', name: 'Week 51' }];
+  data.images.forEach((image, i) => { image.group_id = [null, 'g1', 'g2'][Math.floor(i / 8)]; });
+  return data;
 }
 
 export async function serve(data = records()) {
   const asked = [];
+  const queries = [];
   const open = new Set();
   let library = 1;
   const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
@@ -78,6 +86,7 @@ export async function serve(data = records()) {
     for await (const chunk of request) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
     if (request.method !== 'GET') asked.push(`${request.method} ${path.slice(5)}${body && body.length < 300 ? ` ${body}` : ''}`);
+    if (request.method === 'DELETE' && request.url.includes('?')) queries.push(request.url.slice(5));
     const call = `${request.method} ${path}`;
     if (call === 'PUT /api/language') { data.language = JSON.parse(body).language; return json({ language: data.language }); }
     if (call === 'GET /api/events') {
@@ -88,12 +97,19 @@ export async function serve(data = records()) {
     }
     if (call === 'GET /api/insights') {
       const image_ids = data.images.filter((i) => ['needs_review', 'reviewed'].includes(i.state)).map((i) => i.id);
-      return json(image_ids.length ? [{ image_ids, to_review: Object.fromEntries(data.images.filter((i) => i.to_review).map((i) => [i.id, i.to_review])) }] : []);
+      const waiting = (ids) => Object.fromEntries(data.images.filter((i) => i.to_review && ids.includes(i.id)).map((i) => [i.id, i.to_review]));
+      if (data.groups.length) {
+        const part = (within, group_id, ids) => ({ within, group_id, image_ids: ids, to_review: waiting(ids), radar: 0, optical: ids.length });
+        const of = (id) => image_ids.filter((one) => data.images.find((i) => i.id === one).group_id === id);
+        return json([...data.groups.map((g) => part('group', g.id, of(g.id))), part('none', null, of(null)), part('all', null, image_ids)].filter((a) => a.image_ids.length));
+      }
+      return json(image_ids.length ? [{ within: 'all', group_id: null, image_ids, to_review: waiting(image_ids) }] : []);
     }
     if (call === 'POST /api/insights') return json(data.language === 'he' ? HEBREW_INSIGHTS : INSIGHTS);
     if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\ShipDetection\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
+    if (call === 'GET /api/groups') return json(data.groups);
     if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
     if (call === 'POST /api/search') return json(data.found);
     if (call.endsWith('/size')) return json(812.4);
@@ -160,7 +176,7 @@ export async function serve(data = records()) {
   });
   await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
   return {
-    address: `http://127.0.0.1:${server.address().port}/#key=test`, asked, data, change,
+    address: `http://127.0.0.1:${server.address().port}/#key=test`, asked, queries, data, change,
     close: () => { for (const page of open) page.end(); server.closeAllConnections(); return new Promise((done) => server.close(done)); },
   };
 }

@@ -308,8 +308,8 @@ def _search(
     kind = {"detector": about.name, "version": about.version, "tiles": len(tiles)}
     if progress.about and {k: progress.about.get(k) for k in kind} != kind:
         raise JobError(
-            "The detector or the coastline has changed since this job began. "
-            "Stop the job and start it again."
+            "The detector or the coastline has changed since this run began. "
+            "Stop the run and start it again."
         )
     # Groups of the same tiles give the same numbers, so the group size is kept too.
     progress.start(kind | {"group": _batch_size(choice.device)})

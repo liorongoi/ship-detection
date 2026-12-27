@@ -379,7 +379,7 @@ class Assistant:
         log.error("the language model did not start: %s", words)
         raise JobProblem(
             "The assistant could not start. The graphics card may be full. Close other programs "
-            "that use it, or wait for the running job, and ask again."
+            "that use it, or wait for the running search, and ask again."
         )
 
     def _healthy(self) -> bool:

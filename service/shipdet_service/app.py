@@ -35,6 +35,9 @@ from shipdet_contracts.api import (
     DownloadRequest,
     FixedChange,
     FoundImage,
+    Group,
+    GroupMove,
+    GroupName,
     Image,
     ImportRequest,
     ImportResult,
@@ -79,6 +82,7 @@ from .checkup import Checkup
 from .choose import choose
 from .downloads import Downloads
 from .facts import Facts
+from .groups import Groups, With
 from .insights import InsightsMaker
 from .internet import Internet
 from .jobs import JobManager, JobProblem
@@ -132,6 +136,7 @@ class Service:
         self.jobs = JobManager(
             store, folder / "jobs", models, area, self.shapefiles, self.changed, worker
         )
+        self.groups = Groups(store, self.library, self.jobs, self.library_changed)
         self.trainer = Trainer(
             store,
             folder / "trained",
@@ -161,6 +166,7 @@ class Service:
         other = Service(folder, self.models, self.area, self.library.worker, False, False)
         other.library.check_all()
         other.jobs.jobs()
+        other.groups.all()
         other.orthophotos.all()
         other.ais.layers()
         other.ais.on_map()
@@ -585,6 +591,26 @@ def create_app(
     def delete_job(job_id: str) -> None:
         jobs.delete(job_id)
 
+    # ---- what the operator calls a job ----
+
+    @app.get("/api/groups", responses=problems)
+    def groups() -> list[Group]:
+        return service.groups.all()
+
+    @app.put("/api/images/group", status_code=204, responses=problems)
+    def move_images(request: GroupMove) -> None:
+        """Puts images in a group, in a new one, or in none. Their ships stay as they are."""
+        service.groups.move(request.image_ids, request.group)
+
+    @app.put("/api/groups/{group_id}", status_code=204, responses=problems)
+    def rename_group(group_id: str, request: GroupName) -> None:
+        service.groups.rename(group_id, request.name)
+
+    @app.delete("/api/groups/{group_id}", status_code=204, responses=problems)
+    def delete_group(group_id: str, along: Annotated[With, Query()] = "nothing") -> None:
+        """Deletes a group, and with it what `along` names."""
+        service.groups.delete(group_id, along)
+
     # ---- ships ----
 
     @app.get("/api/ships", responses=problems)
@@ -698,8 +724,8 @@ def create_app(
 
     @app.get("/api/insights", responses=problems)
     def insight_areas() -> list[AreaImages]:
-        """Which images can be looked at together."""
-        return service.insights.areas()
+        """Which images can be looked at together, group by group and then all."""
+        return service.insights.areas_by_group()
 
     @app.post("/api/insights", responses=problems)
     def make_insights(request: InsightsRequest) -> Insights:

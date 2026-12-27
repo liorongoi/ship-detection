@@ -14,14 +14,16 @@ export function JobButtons({ image }: { image: Image }) {
     if (state === 'failed' || state === 'stopped') return change('retry');
     return app.attempt(() => api.startJobs([image.id], null, app.earlier));
   };
+  const active = state === 'running' || state === 'queued' || state === 'paused';
   const remove = () =>
     app.confirm({
-      title: t`Delete this work?`,
-      about: job?.state === 'done'
-        ? t`This removes the job, ${many(image.ships + image.removed, 'detection')} with your review, and the shapefile. The image itself stays.`
-        : t`This removes the job and what it found so far. The image itself stays.`,
+      title: t`Delete this run?`,
+      about: (job?.state === 'done'
+        ? t`This removes the run, ${many(image.ships + image.removed, 'detection')} with your review, and the shapefile.`
+        : t`This removes the run and what it found so far.`) + (active ? ` ${t`The image itself stays.`}` : ''),
       yes: t`Delete`,
-      step: () => api.deleteJob(job!.id),
+      also: active ? undefined : t`Also remove the image from the library. Your original file stays`,
+      step: ({ also }) => (also ? api.removeImage(image.id) : api.deleteJob(job!.id)),
     });
   const ended = state === 'failed' || state === 'stopped';
   return (
@@ -30,7 +32,7 @@ export function JobButtons({ image }: { image: Image }) {
         {state === 'paused' ? t`Resume` : ended ? t`Try again` : t`Start`}
       </button>
       <button disabled={state !== 'running' && state !== 'queued'} onClick={() => change('pause')}>{t`Pause`}</button>
-      <button disabled={state !== 'running' && state !== 'queued' && state !== 'paused'} onClick={() => change('stop')}>{t`Stop`}</button>
+      <button disabled={!active} onClick={() => change('stop')}>{t`Stop`}</button>
       <button className="bad" disabled={!job} onClick={remove}>{t`Delete`}</button>
     </>
   );

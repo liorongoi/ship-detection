@@ -64,6 +64,14 @@ def test_an_honest_one_is_restored(restore):
     assert service.library.path(A).as_posix() == DISK
 
 
+def test_jobs_come_back_with_their_images(restore):
+    group = ("INSERT INTO image_group VALUES (?, 'Week 51', 't')", (B,))
+    inside = ("UPDATE image SET group_id = ?", (B,))
+    service = restore(group, (IMAGE, (A, SHAPE, DISK)), inside)
+    assert [(g.id, g.name) for g in service.groups.all()] == [(B, "Week 51")]
+    assert service.library.images()[0].group_id == B
+
+
 @pytest.mark.parametrize("number", ("/home/me/documents", "..\\..", "C:\\Users", "A" * 32, "a\n"))
 def test_numbers_that_are_paths(restore, number):
     good = (IMAGE, (A, SHAPE, "x"))

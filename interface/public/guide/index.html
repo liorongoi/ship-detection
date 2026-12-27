@@ -12,6 +12,7 @@
 <a href="#start">In short</a>
 <a href="#add">Add images</a>
 <a href="#find">Find ships</a>
+<a href="#jobs">Group runs in jobs</a>
 <a href="#map">Read the map</a>
 <a href="#review">Review the ships</a>
 <a href="#ship">What is known of a ship</a>
@@ -35,7 +36,7 @@
 <li><b>Review.</b> On the Review screen, press <kbd>A</kbd> to accept a ship and <kbd>D</kbd> to decline it.</li>
 <li><b>Take the shapefile.</b> It is made by itself, has the name of the image, and follows every decision within seconds. Click the image on the map to see where it is.</li>
 </ol>
-<p>You can close the browser window while a job runs. The work goes on, and the icon opens the window again. To end the app itself, use Settings, Close the app.</p>
+<p>You can close the browser window while images are searched. The work goes on, and the icon opens the window again. To end the app itself, use Settings, Close the app.</p>
 <p>Your own image files are never changed.</p>
 <p>Choose the language, English or Hebrew, in Settings.</p>
 </section>
@@ -60,11 +61,23 @@
 <table>
 <tr><th>Button</th><th>What it does</th></tr>
 <tr><td>Pause, Resume</td><td>Stops within a moment and goes on later from the same place, also after the computer was off.</td></tr>
-<tr><td>Stop</td><td>Ends the job. The ships found so far are shown and marked incomplete. No shapefile is made.</td></tr>
+<tr><td>Stop</td><td>Ends the run. The ships found so far are shown and marked incomplete. No shapefile is made.</td></tr>
 <tr><td>Try again</td><td>After Stop it begins anew. After a failure it goes on where it was.</td></tr>
-<tr><td>Delete</td><td>Removes the job, its ships and its shapefile. The image stays.</td></tr>
+<tr><td>Delete</td><td>Removes the run, its ships and its shapefile. The image stays in the library, unless you tick that it goes too.</td></tr>
 </table>
 <p>Running an image again keeps what you accepted, declined, changed or drew.</p>
+</section>
+<section id="jobs">
+<h1>Group runs in jobs</h1>
+<p>A job holds the runs that belong together, such as one port or one week. The library, Home and Insights are then grouped by job. Without jobs, everything stays in one list.</p>
+<ul>
+<li><b>Start a run in a job.</b> Tick images on the Map screen. Above the button, choose a job, New job or No job.</li>
+<li><b>Move images without a new run.</b> Tick them, choose the job and press Only move. For one image, choose the job on its card.</li>
+<li><b>Fold a job away.</b> Click its name in the list. The box before the name ticks all its images.</li>
+<li><b>Rename or delete it</b> with the two small buttons beside its name. You choose what is deleted: only the job, its runs and ships as well, or also its images in the library. Your original image files always stay.</li>
+<li><b>Look at one job.</b> Choose it at the top of Insights, or in the list of images on the Review screen. All jobs in Insights puts all images together.</li>
+</ul>
+<p>An image has one result, so it is in one job at a time. If you run it again in another job, it moves there with its ships and your review.</p>
 </section>
 <section id="map">
 <h1>Read the map</h1>
@@ -235,14 +248,14 @@
 <section id="trouble">
 <h1>When something is wrong</h1>
 <table>
-<tr><td>The page says that the app does not answer</td><td>Open the app again from its icon. Unfinished jobs are paused. Press Resume.</td></tr>
+<tr><td>The page says that the app does not answer</td><td>Open the app again from its icon. Unfinished runs are paused. Press Resume.</td></tr>
 <tr><td>An image is refused</td><td>The message says why. Most often it is the wrong product, such as Level-2A, or an incomplete copy.</td></tr>
-<tr><td>A job failed</td><td>Press Try again. If the message is about memory, close other programs first.</td></tr>
+<tr><td>A run failed</td><td>Press Try again. If the message is about memory, close other programs first.</td></tr>
 <tr><td>The disk is almost full</td><td>Remove images that you no longer need. Images that were copied into the library take the most space.</td></tr>
 <tr><td>The shapefile is not renewed</td><td>Close it in the other program.</td></tr>
 <tr><td>Results look strange</td><td>Settings, Self-test, Run. It finds the ships in test images again and compares.</td></tr>
 </table>
-<p>For help, press Save log in Settings and send the file. It holds no images and no names of images from the jobs, but look through it before you take it out of a closed network.</p>
+<p>For help, press Save log in Settings and send the file. It holds no images and no names of images from the runs, but look through it before you take it out of a closed network.</p>
 </section>
 </main>
 </body>

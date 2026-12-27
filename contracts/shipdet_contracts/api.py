@@ -97,8 +97,32 @@ class Hidden(Record):
     outline: dict[str, Any] = Field(description="GeoJSON polygons")
 
 
+class Group(Record):
+    """What the operator calls a job: images whose runs belong together."""
+
+    id: str
+    name: str
+
+
+class GroupChoice(Record):
+    """Where images go. With neither an id nor a name, they are in no group."""
+
+    id: str | None = None
+    name: str | None = Field(None, max_length=80, description="Makes a new group")
+
+
+class GroupMove(Record):
+    image_ids: list[str] = Field(min_length=1, max_length=1000)
+    group: GroupChoice
+
+
+class GroupName(Record):
+    name: str = Field(max_length=80)
+
+
 class Image(Record):
     id: str
+    group_id: str | None = Field(None, description="The operator's job that it belongs to")
     name: str
     satellite: Satellite
     product_type: str
@@ -145,9 +169,12 @@ class JobRequest(Record):
     earlier_image_ids: dict[str, str] = Field(
         default_factory=dict, description="Sentinel-1 image to its earlier image"
     )
+    group: GroupChoice | None = Field(None, description="Empty: each image stays where it is")
 
 
 class Job(Record):
+    """One run on one image. The operator's word job stands for a `Group`."""
+
     id: str
     image_id: str
     earlier_image_id: str | None
@@ -572,6 +599,10 @@ class InsightsRequest(Record):
 class AreaImages(Record):
     """Searched images that show the same water."""
 
+    within: Literal["all", "group", "none"] = Field(
+        "all", description="Of all images, of one group, or of those in no group"
+    )
+    group_id: str | None = None
     image_ids: list[str]
     to_review: dict[str, int] = Field(description="Images with ships that wait for a decision")
     radar: int

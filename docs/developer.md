@@ -17,6 +17,13 @@ and `docs/security.md` the protections.
 A crash of a worker costs one group of tiles. A crash of the service leaves a complete database,
 and the worker notices that its input closed, saves and ends.
 
+## Jobs, runs and groups
+
+What the screens call a **job** holds several runs, and is a **group** in the code (`groups.py`,
+`image_group`, `groups.tsx`). What the code calls a **job** (`jobs.py`, the table `job`) is one
+**run** on one image on the screens. An image keeps only its last result, so the group belongs to
+the image, and all runs of an image are in the same one.
+
 ## The way of an image
 
 1. `library.py` asks a worker to recognise it (`products.py`) and to make its map pictures.

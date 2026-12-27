@@ -112,26 +112,38 @@ class InsightsMaker:
 
     def areas(self) -> list[AreaImages]:
         """Finished images, those that show the same water together, the largest group first."""
+        return _areas(self._finished())
+
+    def areas_by_group(self) -> list[AreaImages]:
+        """The same for each of the operator's groups, the newest first, then for all together."""
+        rows = self._finished()
         with self.store.transaction() as db:
-            rows = db.execute(
+            groups = [
+                row["id"]
+                for row in db.execute(
+                    "SELECT id FROM image_group ORDER BY created_utc DESC, rowid DESC"
+                )
+            ]
+        parts = [(one, [r for r in rows if r["group_id"] == one]) for one in [*groups, None]]
+        parts = [(one, part) for one, part in parts if part]
+        if all(one is None for one, _ in parts):
+            return _areas(rows)
+        found = [
+            area.model_copy(update={"within": "group" if one else "none", "group_id": one})
+            for one, part in parts
+            for area in _areas(part)
+        ]
+        return found if len(parts) == 1 else [*found, *_areas(rows)]
+
+    def _finished(self) -> list[sqlite3.Row]:
+        with self.store.transaction() as db:
+            return db.execute(
                 """SELECT image.*, job.settings,
                           (SELECT count(*) FROM detection d WHERE d.image_id = image.id
                               AND d.review = 'unreviewed' AND d.filter_reason IS NULL) AS waiting
                      FROM image JOIN job ON job.image_id = image.id AND job.state = 'done'
                     ORDER BY time_utc"""
             ).fetchall()
-        looks = [_look(row) for row in rows]
-        found = []
-        for here in _together(looks):
-            found.append(
-                AreaImages(
-                    image_ids=[looks[i].id for i in here],
-                    to_review={looks[i].id: rows[i]["waiting"] for i in here if rows[i]["waiting"]},
-                    radar=sum(looks[i].radar for i in here),
-                    optical=sum(not looks[i].radar for i in here),
-                )
-            )
-        return sorted(found, key=lambda a: -len(a.image_ids))
 
     # ---- the work ----
 
@@ -276,6 +288,21 @@ class InsightsMaker:
             (a.id, b.id): known.get(f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}")
             for a, b in pairs
         }
+
+
+def _areas(rows: Sequence[sqlite3.Row]) -> list[AreaImages]:
+    looks = [_look(row) for row in rows]
+    found = []
+    for here in _together(looks):
+        found.append(
+            AreaImages(
+                image_ids=[looks[i].id for i in here],
+                to_review={looks[i].id: rows[i]["waiting"] for i in here if rows[i]["waiting"]},
+                radar=sum(looks[i].radar for i in here),
+                optical=sum(not looks[i].radar for i in here),
+            )
+        )
+    return sorted(found, key=lambda a: -len(a.image_ids))
 
 
 def _look(row: sqlite3.Row) -> Look:

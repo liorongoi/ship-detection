@@ -8,13 +8,15 @@ interface Props<T> {
   height: number;
   /** Turn to the page that holds this item. */
   at?: number;
+  /** What that item is. The page turns only when this changes, and not when items come or go. */
+  mark?: string | null;
   empty: ReactNode;
   /** A small button at the end of the line that turns the pages. */
   extra?: ReactNode;
   children: (item: T, index: number) => ReactNode;
 }
 
-export function Pages<T>({ items, height, at, empty, extra, children }: Props<T>) {
+export function Pages<T>({ items, height, at, mark, empty, extra, children }: Props<T>) {
   const host = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
   const [page, setPage] = useState(0);
@@ -34,7 +36,7 @@ export function Pages<T>({ items, height, at, empty, extra, children }: Props<T>
 
   useLayoutEffect(() => {
     if (at !== undefined && at >= 0) setPage(Math.floor(at / fit));
-  }, [at, fit]);
+  }, [mark === undefined ? at : mark, fit]);
 
   const total = Math.max(1, Math.ceil(items.length / fit));
   const shown = Math.min(page, total - 1);
