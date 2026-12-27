@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 export function Dialog({ close, look, children }: { close: () => void; look?: boolean; children: React.ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
@@ -10,21 +10,25 @@ export function Dialog({ close, look, children }: { close: () => void; look?: bo
   return <dialog ref={box} className={look ? 'look' : undefined} onCancel={(e) => { e.preventDefault(); close(); }}>{children}</dialog>;
 }
 
-/** Whether Ctrl is held down. It shows the boxes of the ships. */
-export function useCtrl(): boolean {
-  const [held, setHeld] = useState(false);
+/** Calls `press` when Ctrl is pressed and released alone, and not as a part of Ctrl+A or Ctrl and the mouse. */
+export function useCtrl(press: () => void) {
+  const now = useRef(press);
+  now.current = press;
   useEffect(() => {
-    const press = (event: KeyboardEvent) => { if (event.key === 'Control') setHeld(true); };
-    const release = (event: KeyboardEvent) => { if (event.key === 'Control') setHeld(false); };
-    const leave = () => setHeld(false); // the release is not heard in another window
-    addEventListener('keydown', press);
-    addEventListener('keyup', release);
-    addEventListener('blur', leave);
+    let alone = false;
+    const down = (event: KeyboardEvent) => { alone = event.key === 'Control' && (alone || !event.repeat) && !event.altKey && !event.shiftKey; };
+    const up = (event: KeyboardEvent) => {
+      if (event.key === 'Control' && alone) now.current();
+      alone = false;
+    };
+    const other = () => { alone = false; };
+    addEventListener('keydown', down);
+    addEventListener('keyup', up);
+    for (const event of ['pointerdown', 'wheel', 'blur']) addEventListener(event, other);
     return () => {
-      removeEventListener('keydown', press);
-      removeEventListener('keyup', release);
-      removeEventListener('blur', leave);
+      removeEventListener('keydown', down);
+      removeEventListener('keyup', up);
+      for (const event of ['pointerdown', 'wheel', 'blur']) removeEventListener(event, other);
     };
   }, []);
-  return held;
 }

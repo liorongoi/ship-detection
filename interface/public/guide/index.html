@@ -13,6 +13,7 @@
 <a href="#add">Add images</a>
 <a href="#find">Find ships</a>
 <a href="#map">Read the map</a>
+<a href="#compare">See a ship clearly</a>
 <a href="#review">Review the ships</a>
 <a href="#ship">What is known of a ship</a>
 <a href="#correct">Correct and draw</a>
@@ -83,13 +84,19 @@
 <p><b>Auto</b> fits the picture to the part that you see, and again after each zoom or move, until you press it again. <b>Adjust</b> holds the colours, brightness and contrast to set by hand, also on top of Auto. Both change only what you see, never the detection.</p>
 <p>Layers also sets how solid each layer is, and shows your own orthophotos, which you add in Settings. Measure gives the distance between two points.</p>
 </section>
+<section id="compare">
+<h1>See a ship clearly</h1>
+<p>Choose an image or a ship, and a second row of buttons appears. <b>Map</b> and <b>Orthophoto</b> change what lies under the satellite image, and <b>See through</b> sets how much of it shows through. If you have no orthophoto of the place, the online satellite map takes its part, if online maps are allowed. <b>Entire image</b> shows the image from edge to edge, and <b>Ship</b> goes back.</p>
+<p><b>Marks</b>, or the key <kbd>H</kbd>, hides the marks when they cover a ship, and shows them again. <kbd>[</kbd> zooms out and <kbd>]</kbd> zooms in. Both work in the closer look too.</p>
+<p><b>Boxes:</b> press <kbd>Ctrl</kbd> once, in the review or on the map, and each ship has a box turned to its heading, with its length and width and a little room. They stay until you press <kbd>Ctrl</kbd> again. A dashed box means that one of these is not known. A small picture and the closer look mark only their own ship.</p>
+</section>
 <section id="review">
 <h1>Review the ships</h1>
 <p>The Review screen shows every ship as a small picture, the most doubtful first. Choose above which ones: to review, accepted, declined, or removed by a filter; one image; moving or standing. The last menu makes the pictures larger, or smaller to see more rows.</p>
 <table>
 <tr><td><kbd>A</kbd></td><td>Accept</td><td><kbd>D</kbd></td><td>Decline. The ship leaves the shapefile</td></tr>
 <tr><td><kbd>U</kbd></td><td>Undo</td><td><kbd>M</kbd></td><td>Show on the map, and back</td></tr>
-<tr><td><kbd>Enter</kbd></td><td>Look closer</td><td><kbd>Ctrl</kbd></td><td>Hold it to see the boxes</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Look closer</td><td><kbd>Ctrl</kbd></td><td>Show the boxes, and hide them again</td></tr>
 <tr><td><kbd>S</kbd></td><td>Correct to standing, or to moving</td><td><kbd>Ctrl</kbd> + <kbd>A</kbd></td><td>Tick all ships in the list</td></tr>
 <tr><td><kbd>Space</kbd></td><td>Tick, to decide for several at once</td><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Move</td></tr>
 <tr><td><kbd>PgDn</kbd></td><td>Next page</td><td><kbd>PgUp</kbd></td><td>Page before</td></tr>
@@ -97,7 +104,6 @@
 <p><b>All at once:</b> <kbd>Ctrl</kbd> + <kbd>A</kbd> ticks every ship that the choices above leave in the list, on all its pages. The buttons show how many. <kbd>Esc</kbd> takes the ticks away.</p>
 <p><b>Look closer:</b> click a ship, and a window shows the image around it. The mouse wheel zooms and dragging moves. The keys above work there too.</p>
 <p><b>Moving or standing:</b> a yellow arrow on a small picture means that the ship moves, and points along its heading. If that is wrong, press Mark as standing. It also accepts the ship, and Undo takes both back.</p>
-<p><b>Boxes:</b> while you hold <kbd>Ctrl</kbd>, here or on the map, each ship has a box turned to its heading, with its length and width and a little room. A dashed box means that one of these is not known.</p>
 <p>On the map, <kbd>A</kbd>, <kbd>D</kbd> and <kbd>U</kbd> do the same, <kbd>N</kbd> goes to the next ship and <kbd>M</kbd> back to the review, where you left it.</p>
 <p>Ships that you have not reviewed yet are in the shapefile too, with <code>unreviewed</code> in the column REVIEW.</p>
 <p>Too many false ships, or too few ships? Click the image on the map and move Lowest score. No new run is needed.</p>
