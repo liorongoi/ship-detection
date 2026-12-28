@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -193,8 +194,9 @@ def test_writing_goes_on_after_an_unexpected_error(writer):
     add_target(writer)
     writer.start()
     for _ in range(100):
-        if count(writer.output) == 1:
-            break
+        with suppress(shapefile.ShapefileException):  # its files change one after the other
+            if count(writer.output) == 1:
+                break
         time.sleep(0.05)
     writer.close()
     assert count(writer.output) == 1 and len(calls) >= 2

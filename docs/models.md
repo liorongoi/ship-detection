@@ -3,6 +3,15 @@
 Measured with Navalytics up to 0.12.0, whose code for ships is now in `plugins/ships`. Files without a
 folder, such as `wakes.py`, are in `plugins/ships/shipfinder`.
 
+The plug-in was compared with Navalytics 0.12.0 on whole jobs on the processor, in December 2026. Every
+find was the same, with its place, score, size, course, movement, wake, reason and warnings:
+
+| Image | Part | Finds, before the lowest score |
+|---|---|---|
+| Sentinel-2, 13 December 2024, Gulf of Oman | all | 199 |
+| Landsat 8, 15 December 2021, Strait of Hormuz | all | 793 |
+| Sentinel-1, 15 December 2024, with one of 22 September | 90 by 90 km off Fujairah | 318 |
+
 All three detectors come from [rslearn_projects](https://github.com/allenai/rslearn_projects)
 (commit `dc6b524`, Apache-2.0). Each is a Swin V2 Base network with a feature pyramid and a
 Faster R-CNN head. The weights are converted once with `tools/convert_model.py`, and
