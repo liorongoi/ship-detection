@@ -10,6 +10,7 @@ import rasterio
 from rasterio.control import GroundControlPoint
 from rasterio.transform import from_origin
 from visint_contracts.plugin import read_plugin
+from visint_service import language
 
 PLUGINS = Path(__file__).with_name("plugins")
 
@@ -19,6 +20,13 @@ class Uses:
 
     def __init__(self, name: str = "bright-test") -> None:
         self.now = read_plugin(PLUGINS / name)
+
+
+@pytest.fixture(autouse=True)
+def usual_words():
+    """The noun of the algorithm in one test must not reach the next."""
+    yield
+    language.teach(None)
 
 
 S2 = "S2B_MSIL1C_20241221T070219_N0511_R063_T39PVS_20241221T092226"

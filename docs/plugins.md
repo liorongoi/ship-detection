@@ -226,7 +226,7 @@ def load(setup):
   gives pixels of any place.
 - `check(self, job, found)` sees the finds after the filters of the app, as dictionaries with `column`,
   `row`, `lon`, `lat`, `score` and what is known. It may add to them: `reason` hides one, `flags`
-  warns, and `length_m`, `width_m`, `heading_deg`, `speed_kn`, `motion`, `motion_by`, `kind` and `wake`
+  warns, and `length`, `width` (metres), `heading`, `speed` (knots), `motion`, `motion_by`, `kind` and `wake`
   measure it. `job.scene` gives pixels, `job.say({"stage": "…"})` tells the operator what is under way,
   and if `job.paused()` it returns `False`, to be called again later. Else it returns `True`.
   `plugins/ships/plugin.py` shows it.
