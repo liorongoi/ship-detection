@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VISINT Baseline: operator guide</title>
+<title>Navalytics Plus: operator guide</title>
 <link rel="stylesheet" href="guide.css">
 </head>
 <body>
@@ -11,13 +11,14 @@
 <b>Operator guide</b>
 <a href="#start">In short</a>
 <a href="#algorithm">Choose the algorithm</a>
+<a href="#ships">The algorithm for ships</a>
 <a href="#add">Add images</a>
 <a href="#find">Find targets</a>
 <a href="#jobs">Group runs in jobs</a>
 <a href="#map">Read the map</a>
 <a href="#compare">See a target clearly</a>
 <a href="#review">Review the targets</a>
-<a href="#target">What is known of a target</a>
+<a href="#known">What is known of a target</a>
 <a href="#correct">Correct and draw</a>
 <a href="#file">The shapefile</a>
 <a href="#columns">Its columns</a>
@@ -46,10 +47,27 @@
 <h1>Choose the algorithm</h1>
 <p>What the app looks for depends on its algorithm. Settings, Algorithm shows the ones that are installed, which satellites each can read, and the one in use.</p>
 <ul>
-<li>Each library uses one algorithm. You can change it until the first run. For another one, start another library.</li>
+<li>Each algorithm has a library of its own, with its own images and results. A change opens that library, and changing back brings everything back. Wait until no run is under way.</li>
 <li>Some algorithms find single targets, and others find areas with an outline. The screens follow: motion, speed and AIS appear only if the algorithm knows them.</li>
-<li>Algorithms whose title begins with Example show how to connect one. Their finds are not to be relied on.</li>
+<li>The app comes with one for ships. Your administrator can add others.</li>
 <li>An algorithm that is a program or Python code can do whatever a program can. Your administrator installs only those from people you trust.</li>
+</ul>
+</section>
+<section id="ships">
+<h1>The algorithm for ships</h1>
+<p>It finds ships in the images of all these satellites, with their length, type, motion and wake. Its results are those of Navalytics.</p>
+<table>
+<tr><td>Confidence</td><td>Measured on marked images. Above 60% it is right to within about 10 points. Below that, read it as doubtful.</td></tr>
+<tr><td>Motion</td><td>A wake proves that a ship moves. Without a visible wake, the app uses the movement between the colours of a Sentinel-2 image, or an estimate from the picture. A speed that no second sign confirms is left out.</td></tr>
+<tr><td>Wake</td><td>Green dashes on the map. Many moving ships show none, so standing is less certain than moving.</td></tr>
+<tr><td>Landsat</td><td>Gives a length only for standing ships, and no width or type.</td></tr>
+</table>
+<ul>
+<li><b>It misses many small boats</b>, above all in radar and Landsat images, and ships side by side or at a quay.</li>
+<li><b>Breaking waves are removed</b> close to the coast. A small boat among them can be removed too.</li>
+<li><b>Where another ship lay before</b>, a radar image can take a ship for a platform. New platforms are reported as ships.</li>
+<li><b>In marked test images</b> it found 78% (Landsat) to 95% (Sentinel-2) of the ships.</li>
+<li><b>Its shapefile</b> has the columns of Navalytics: SHIP_TYPE in place of CLASS, WAKE, and no AREA_M2. Settings, Outlines and wakes as shapefiles, also adds the wakes as lines.</li>
 </ul>
 </section>
 <section id="add">
@@ -132,7 +150,7 @@
 <p>Targets that you have not reviewed yet are in the shapefile too, with <code>unreviewed</code> in the column REVIEW.</p>
 <p>Too many false targets, or too few targets? Click the image on the map and move Lowest score. No new run is needed.</p>
 </section>
-<section id="target">
+<section id="known">
 <h1>What is known of a target</h1>
 <table>
 <tr><td>Confidence</td><td>Of 100 finds with this number, about so many are real, if somebody measured this for the algorithm. If not, it is the algorithm’s own score, which says only which finds are surer than others.</td></tr>
@@ -180,7 +198,7 @@
 <div><b>AREA_M2</b> square metres</div>
 <div><b>CLASS</b> type, as the algorithm names it</div>
 <div><b>MOTION</b> moving or standing. Empty if not known</div>
-<div><b>MOTION_BY</b> how that is known: model, ais or operator</div>
+<div><b>MOTION_BY</b> how that is known: model, ais or operator; for ships also wake, no_wake, bands, no_search</div>
 <div><b>SOURCE</b> auto, or manual if drawn</div>
 <div><b>REVIEW</b> unreviewed, accepted or edited</div>
 <div><b>AIS_STAT</b> matched, ambiguous, no_match, unreliable or no_coverage</div>

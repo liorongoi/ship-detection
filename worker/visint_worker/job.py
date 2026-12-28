@@ -35,7 +35,7 @@ from .clouds import Clouds, read_clouds
 from .detect import finish, in_order, join, search
 from .device import DeviceChoice, choose_device
 from .land import LandMap
-from .plugins import ModelError, Runner, load
+from .plugins import Check, Learned, ModelError, Runner, load
 from .priority import lower_priority
 from .products import Product, ProductError, recognise
 from .readers import DistantScene, how_many, more_readers
@@ -60,6 +60,7 @@ class Order:
     cutoff: float | None = None
     threads: int | None = None
     allow_gpu: bool = True
+    learned: dict | None = None  # the operator's own training of the detector
 
     @classmethod
     def read(cls, folder: Path) -> Order:
@@ -248,6 +249,8 @@ def run_job(folder: Path, say: Callable[[dict], None], paused: threading.Event) 
         order.threads,
         allow_graphics=order.allow_gpu,
         scratch=folder,
+        cutoff=order.cutoff,
+        learned=_learned(order),
     )
     about = runner.detector
     with open_scene(product, earlier, about.bands) as scene:
@@ -264,10 +267,19 @@ def run_job(folder: Path, say: Callable[[dict], None], paused: threading.Event) 
             found = finish(scene, runner, progress.found, _cutoff(runner, order), True)
             targets = _keep_inside(found, order)
             result = _result(scene, targets, clouds, progress, len(tiles), runner.ran_on)
+            land = Path(order.land) if order.land else None
+            if not runner.check(Check(scene, product, land, say, paused.is_set), result["targets"]):
+                return False
             write_whole(folder / RESULT, json.dumps(result))
             return True
         finally:
             progress.close()
+
+
+def _learned(order: Order) -> Learned | None:
+    if not order.learned:
+        return None
+    return Learned(**order.learned | {"folder": Path(order.learned["folder"])})
 
 
 def _helpers(product: Product, order: Order, choice: DeviceChoice) -> int:
@@ -298,7 +310,7 @@ def _search(
 ) -> bool:
     """Runs the detector over the tiles that are left. False if it was paused before the end."""
     about = runner.plugin
-    kind = {"detector": about.name, "version": about.version, "tiles": len(tiles)}
+    kind = {"detector": about.name, "version": runner.version, "tiles": len(tiles)}
     if progress.about and {k: progress.about.get(k) for k in kind} != kind:
         raise JobError(
             "The detector or the coastline has changed since this run began. "

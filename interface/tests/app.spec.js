@@ -85,6 +85,15 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('dialog .item')).toHaveCount(3);
     await fits('algorithms');
     await page.keyboard.press('Escape');
+    // The fullest it can be: versions of every detector, during a training.
+    for (const detector of service.data.detectors) detector.versions = service.data.detectors[1].versions;
+    service.data.training = { satellite: 'S1', stage: 'Checking the published detector', progress: 0.37 };
+    service.change();
+    await page.click('.set:has-text("Training data") button:text-is("Training…")');
+    await expect(page.locator('dialog .versions')).toHaveCount(3);
+    await expect(page.locator('dialog >> text=Stop training')).toBeVisible();
+    await fits('training');
+    await page.keyboard.press('Escape');
     await go(page, 'Home');
     await page.click('.cycle button:has-text("Load")');
     await fits('add');
@@ -123,7 +132,7 @@ for (const [width, height] of SIZES) {
 
 test('the version is on Home and beside every screen', async ({ page }) => {
   await page.goto(service.address);
-  await expect(page.locator('.brand')).toHaveText('VISINT BaselineVersion 0.1.0');
+  await expect(page.locator('.brand')).toHaveText('Navalytics PlusVersion 0.1.0');
   for (const screen of ['Map', 'Review', 'Insights', 'Settings']) {
     await go(page, screen);
     await expect(page.locator('nav .version')).toHaveText('v0.1.0');
@@ -341,7 +350,7 @@ test('a target is reviewed from the map', async ({ page }) => {
   await page.click('.card >> text=Accept');
   await expect.poll(() => service.asked).toEqual(['PATCH targets {"ids":["image5-0"],"review":"accepted"}']);
   await expect(page.locator('.card')).toContainText('accepted');
-  await page.click('.card >> text=Fixed object');
+  await page.click('.card button:text-is("Fixed object")');
   await expect.poll(() => service.asked.at(-1)).toBe('POST targets/image5-0/fixed {"fixed":true}');
   await page.click('.card >> text=No fixed object here');
   await expect(page.locator('.card button:text-is("Fixed object")')).toBeVisible();
@@ -728,24 +737,57 @@ test('reviewed targets are exported as training data', async ({ page }) => {
   await expect(page.locator('text=2 targets saved in')).toContainText('1 target left out');
 });
 
-test('the algorithm is chosen until there are results', async ({ page }) => {
+test('a detector is trained, stopped, and another version chosen', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Settings');
-  const open = () => page.locator('.set:has-text("Algorithm") button:text-is("Choose")').click();
-  const fields = page.locator('dialog label:has-text("Flooded fields") input');
-  await open();
-  await expect(fields).toBeDisabled();
-  await expect(page.locator('dialog')).toContainText('already has results');
-  await expect(page.locator('dialog')).toContainText('which the app cannot check');
-  await expect(page.locator('dialog')).toContainText('The plug-in roofs has no plugin.json');
-  await page.keyboard.press('Escape');
+  await page.locator('.set:has-text("Training data")').locator('button:text-is("Train")').click();
+  const radar = page.locator('dialog').getByRole('region', { name: 'Sentinel-1' });
+  const optical = page.locator('dialog').getByRole('region', { name: 'Sentinel-2' });
+  await expect(optical).toContainText('161 of 170');
+  await expect(page.locator('dialog').getByRole('region', { name: 'Landsat' }).locator('text=Train')).toBeDisabled();
+  await optical.getByLabel('Version for Sentinel-2').selectOption({ label: 'Use the original' });
+  await expect.poll(() => service.asked.at(-1)).toBe('PUT detectors/in-use {"satellite":"S2","id":null}');
+  await radar.locator('text=Train').click();
+  await expect(page.locator('dialog')).toContainText('Sentinel-1: Training, 37%');
+  await expect(radar.locator('text=Train')).toBeDisabled();
+  await page.click('dialog >> text=Stop training');
+  await expect.poll(() => service.asked.at(-1)).toBe('DELETE detectors/training');
+  await expect(radar.locator('text=Train')).toBeEnabled();
+});
 
-  service.data.mayChange = true;
-  await open();
-  await fields.click();
-  await expect.poll(() => service.asked.at(-1)).toBe('PUT algorithms {"name":"fields"}');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.set:has(button:text-is("Choose")) b')).toHaveText('Flooded fields');
+test('another algorithm opens its own library, and the page takes its words', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  await page.locator('.set:has-text("Algorithm") button:text-is("Choose")').click();
+  await expect(page.locator('dialog')).toContainText('a library of its own');
+  await expect(page.locator('dialog')).toContainText('which the app cannot check');
+  await page.click('dialog button:text-is("Next ›")');
+  await expect(page.locator('dialog')).toContainText('The plug-in roofs has no plugin.json');
+  await page.click('dialog button:text-is("‹ Back")');
+  await page.locator('dialog label:has-text("Ships") input').click();
+  await expect.poll(() => service.asked).toContain('PUT algorithms {"name":"ships"}');
+  await expect(page.locator('text=Review 9 ships')).toBeVisible(); // loaded again, at its first screen
+  await go(page, 'Settings');
+  await expect(page.locator('.set:has(button:text-is("Choose")) b')).toHaveText('Ships');
+  await expect(page.locator('.set:has-text("Outlines and wakes as shapefiles")')).toContainText('beside the one with the ships');
+  await go(page, 'Map');
+  await page.click('text=Add ship');
+  await expect(page.locator('#toast')).toContainText('from its stern to its bow');
+  expect(await page.evaluate(() => /target/i.test(document.body.innerText))).toBe(false);
+});
+
+test('a refused change of the algorithm says why, and a change elsewhere loads the page again', async ({ page }) => {
+  await page.route('**/api/algorithms', (route) => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 409, json: { message: 'Work is still under way in this library. Wait for its end, or pause it.' } }) : route.fallback());
+  await page.goto(service.address);
+  await go(page, 'Settings');
+  await page.locator('.set:has-text("Algorithm") button:text-is("Choose")').click();
+  await page.locator('dialog label:has-text("Ships") input').click();
+  await expect(page.locator('#toast')).toContainText('still under way');
+  await expect(page.locator('dialog label:has-text("Ships") input')).toBeEnabled();
+  service.data.algorithm = ALGORITHMS.ships;
+  service.change();
+  await expect(page.locator('text=Review 9 ships')).toBeVisible();
 });
 
 test('an algorithm for areas says nothing about motion, and its targets are drawn corner by corner', async ({ page }) => {
@@ -897,6 +939,37 @@ test('the map shows the outlines of all images, or only of the chosen one', asyn
   await page.reload();
   await go(page, 'Map');
   await expect(only).toHaveAttribute('aria-pressed', 'true'); // it is remembered
+});
+
+test('the map shows the ships and wakes of all images, or only of the chosen one', async ({ page }) => {
+  service.data.algorithm = ALGORITHMS.ships;
+  // Another image has an accepted ship with a wake in the middle of this one.
+  const green = [143, 240, 207];
+  const its = service.data.targets.find((s) => s.properties.image === 'image13');
+  its.geometry.coordinates = [58.265, 25.5]; // left of the card
+  its.properties.review = 'accepted';
+  service.data.wakes = [{ type: 'Feature', properties: { image: 'image13' }, geometry: { type: 'LineString', coordinates: [[58.05, 25.55], [58.25, 25.55]] } }];
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const only = page.getByLabel('Only the chosen image');
+  await page.locator('.side .item .name').nth(5).click();
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(0); // the map is ready, so the zoom is not lost
+  await page.click('[aria-label="Zoom in"]');
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(100); // more than the target alone
+  await only.click();
+  await expect.poll(() => dots(page, green)).toBe(0); // and the map stays at this zoom, where wakes are drawn
+  await page.locator('canvas').click(); // its own target is still there
+  await expect(page.locator('.card dt:text-is("Confidence")')).toBeVisible();
+  await only.click();
+  await expect.poll(() => dots(page, green)).toBeGreaterThan(100);
+
+  // A target that is chosen elsewhere brings its image along.
+  await only.click();
+  await page.locator('.side .item .name').nth(0).click();
+  await go(page, 'Review');
+  await page.locator('.crop > button').first().click();
+  await page.keyboard.press('m');
+  await expect(page.locator('.side .item').nth(5)).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the map shows the targets and outlines of all images, or only of the chosen one', async ({ page }) => {

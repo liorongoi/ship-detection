@@ -22,13 +22,14 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import shapefile
+from visint_contracts.plugin import Plugin
 
 from .store import RESERVED, Store
 
 log = logging.getLogger("visint")
 
 PARTS = (".shp", ".shx", ".dbf", ".prj", ".cpg")
-EXTRA = ("_outline",)  # the file beside the one with the points
+EXTRA = ("_outline", "_wake")  # the optional files beside the one with the points
 UNKNOWN = -9999
 WGS84 = (
     'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],'
@@ -52,6 +53,7 @@ FIELDS = (
     ("CLASS", "C", 24, 0),
     ("MOTION", "C", 10, 0),
     ("MOTION_BY", "C", 10, 0),
+    ("WAKE", "C", 3, 0),
     ("SOURCE", "C", 6, 0),
     ("REVIEW", "C", 10, 0),
     ("AIS_STAT", "C", 12, 0),
@@ -61,17 +63,24 @@ FIELDS = (
     ("ZONE", "C", 24, 0),
     ("MODEL", "C", 40, 0),
 )
+TARGET_FIELDS = tuple(f for f in FIELDS if f[0] != "WAKE")
+# Ships leave wakes. Their table has the columns of Navalytics, for maps that were made with it.
+SHIP_FIELDS = tuple(
+    ("SHIP_TYPE", *f[1:]) if f[0] == "CLASS" else f for f in FIELDS if f[0] != "AREA_M2"
+)
+WAKE_FIELDS = tuple(f for f in FIELDS if f[0] in ("DET_ID", "IMG_NAME", "TIME_UTC", "CONFID"))
 
 # Targets that belong in the file: not declined, and not removed by a filter unless the
 # operator accepted them after all (FLT-4, REV-5).
 TARGETS = """
     SELECT d.*, i.name AS image_name, i.satellite, i.time_utc, j.detector, j.detector_version,
-           m.distance_m, p.mmsi
+           m.distance_m, p.mmsi, w.line AS wake, w.confidence AS wake_confidence
       FROM detection d
       JOIN image i ON i.id = d.image_id
       LEFT JOIN job j ON j.id = d.job_id
       LEFT JOIN ais_match m ON m.detection_id = d.id
       LEFT JOIN ais_position p ON p.id = m.position_id
+      LEFT JOIN wake w ON w.detection_id = d.id AND d.motion = 'moving'
      WHERE d.image_id = ? AND d.review <> 'declined'
        AND (d.source = 'manual' OR j.state = 'done')
        AND (d.filter_reason IS NULL OR d.review IN ('accepted', 'edited'))
@@ -102,12 +111,13 @@ def free_name(image_name: str, number: str, others: Iterable[str]) -> str:
     raise ValueError("no name is free")
 
 
-def _values(row: sqlite3.Row) -> list:
+def _values(row: sqlite3.Row, fields: tuple) -> list:
     def number(value: float | None) -> float:
         return UNKNOWN if value is None else value
 
     model = f"{row['detector']} {row['detector_version']}" if row["detector"] else ""
-    return [
+    unsaid = row["motion_by"] == "no_search" and fields is not SHIP_FIELDS
+    values = [
         row["id"],
         row["image_name"],
         row["satellite"],
@@ -122,7 +132,8 @@ def _values(row: sqlite3.Row) -> list:
         number(row["speed_kn"]),
         number(row["area_m2"]),
         row["target_type"] or "",
-        *(("", "") if row["motion_by"] == "no_search" else (row["motion"], row["motion_by"])),
+        *(("", "") if unsaid else (row["motion"], row["motion_by"])),
+        "yes" if row["wake"] else "no" if row["motion_by"] == "no_wake" else "n/a",
         row["source"],
         row["review"],
         row["ais_status"] or "",
@@ -132,6 +143,8 @@ def _values(row: sqlite3.Row) -> list:
         row["zone"],
         model,
     ]
+    wanted = {name.replace("SHIP_TYPE", "CLASS") for name, *_ in fields}
+    return [v for v, (name, *_) in zip(values, FIELDS, strict=True) if name in wanted]
 
 
 def _outline(row: sqlite3.Row) -> list[list[float]]:
@@ -147,17 +160,24 @@ def _outline(row: sqlite3.Row) -> list[list[float]]:
     return corners
 
 
-def outlines(rows: list[sqlite3.Row]) -> Iterable[tuple[dict, list]]:
+def outlines(rows: list[sqlite3.Row], fields: tuple) -> Iterable[tuple[dict, list]]:
     for row in rows:
         if row["outline"]:
-            yield json.loads(row["outline"]), _values(row)
+            yield json.loads(row["outline"]), _values(row, fields)
         elif None not in (row["length_m"], row["width_m"], row["heading_deg"]):
-            yield {"type": "Polygon", "coordinates": [_outline(row)]}, _values(row)
+            yield {"type": "Polygon", "coordinates": [_outline(row)]}, _values(row, fields)
 
 
-def points(rows: list[sqlite3.Row]) -> Iterable[tuple[dict, list]]:
+def wakes(rows: list[sqlite3.Row]) -> Iterable[tuple[dict, list]]:
     for row in rows:
-        yield {"type": "Point", "coordinates": [row["lon"], row["lat"]]}, _values(row)
+        if row["wake"]:
+            values = [row["id"], row["image_name"], row["time_utc"], row["wake_confidence"]]
+            yield json.loads(row["wake"]), values
+
+
+def points(rows: list[sqlite3.Row], fields: tuple) -> Iterable[tuple[dict, list]]:
+    for row in rows:
+        yield {"type": "Point", "coordinates": [row["lon"], row["lat"]]}, _values(row, fields)
 
 
 def write_set(
@@ -240,7 +260,7 @@ class ShapefileWriter:
         output: Path,
         changed: Callable[[], None] = lambda: None,
         before: Callable[[], None] = lambda: None,
-        always: Callable[[], bool] = lambda: False,
+        plugin: Callable[[], Plugin | None] = lambda: None,
         settle_seconds: float = 0.5,
         retry_seconds: float = 3.0,
     ) -> None:
@@ -249,7 +269,7 @@ class ShapefileWriter:
         self.locked: dict[str, str] = {}  # image id to its name, while a file is held open
         self.trouble_seconds = 60.0
         self._changed = changed
-        self._always = always  # whether outlines are the result itself
+        self._plugin = plugin
         self._before = before  # puts the matches with AIS in the database first
         self._wake = threading.Event()
         self._closing = False
@@ -274,10 +294,12 @@ class ShapefileWriter:
 
     @property
     def extra(self) -> bool:
-        return self._always() or self._extra.exists()
+        """Always, if outlines are the result itself."""
+        now = self._plugin()
+        return (now is not None and now.shape == "area") or self._extra.exists()
 
     def switch_extra(self, on: bool) -> None:
-        """Starts or stops the files with outlines, for all images (OUT-8)."""
+        """Starts or stops the files with outlines and wakes, for all images (OUT-8)."""
         if on:
             self._extra.touch()
         else:
@@ -362,9 +384,14 @@ class ShapefileWriter:
         with self.store.transaction() as db:
             rows = db.execute(TARGETS, (image_id,)).fetchall()
         name = file_name(image_name)
-        self._put(name, shapefile.POINT, FIELDS, points(rows))
+        now = self._plugin()
+        ships = now is not None and "wakes" in now.features
+        fields = SHIP_FIELDS if ships else TARGET_FIELDS
+        self._put(name, shapefile.POINT, fields, points(rows, fields))
         if self.extra:
-            self._put(name + EXTRA[0], shapefile.POLYGON, FIELDS, outlines(rows))
+            self._put(name + EXTRA[0], shapefile.POLYGON, fields, outlines(rows, fields))
+            if ships:
+                self._put(name + EXTRA[1], shapefile.POLYLINE, WAKE_FIELDS, wakes(rows))
         else:
             remove(self.output, image_name, EXTRA)
 

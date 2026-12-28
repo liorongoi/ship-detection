@@ -2,7 +2,7 @@
 import type { Algorithm, ChatAnswer, ChatStep, Image, Target } from './api';
 import { leftToRight, many, t, word } from './language';
 
-export const APP = 'VISINT Baseline';
+export const APP = 'Navalytics Plus';
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 export const SATELLITE: Record<Image['satellite'], string> = {
@@ -23,12 +23,13 @@ export const REVIEW: Record<Target['review'], string> = {
   unreviewed: t`to review`, accepted: t`accepted`, edited: t`changed by you`, declined: t`declined`,
 };
 export const REMOVED: Record<string, string> = {
-  land: t`It lies on land`, water: t`It lies on water`, cloud: t`Clouds cover this place`, score: t`Its score is below your lowest score`, fixed_object: t`A known fixed object is here`,
+  land: t`It lies on land`, water: t`It lies on water`, shore_wave: t`It looks like a breaking wave`, cloud: t`Clouds cover this place`, score: t`Its score is below your lowest score`, fixed_object: t`A known fixed object is here`,
 };
 export const FLAG: Record<string, string> = {
   near_cloud: t`clouds nearby`, below_tested_size: t`smaller than the algorithm is meant for`,
   near_shore: t`less than 1 km from shore`, no_coastline: t`no coastline data here`,
-  no_earlier_image: t`no earlier image to compare with`, incomplete: t`from a stopped run`,
+  glint: t`in sun glint`, dust: t`in dust or haze`, interference: t`on a stripe of radar interference`, high_object: t`may be a small cloud or an aircraft`,
+  no_earlier_image: t`no earlier image, may be a fixed object`, incomplete: t`from a stopped run`,
 };
 
 export const AIS: Record<NonNullable<Target['ais_status']>, string> = {
@@ -43,12 +44,15 @@ export const FALSE: Record<string, string> = {
 };
 /** What a target is, in the words of the algorithm. AIS and the operator may know other kinds. */
 export const kindOf = (algorithm: Algorithm | null, kind: string | null | undefined) => (!kind ? '' : algorithm?.classes.find((c) => c.name === kind)?.title ?? word(kind));
+/** A detector serves both Landsat satellites. */
+export const DETECTOR: Record<Image['satellite'], string> = { ...SATELLITE, L8: 'Landsat', L9: 'Landsat' };
 /** How an algorithm runs, and who answers for it. */
 export const HOW: Record<Algorithm['kinds'][number], string> = {
   model: t`a model file, which the app runs itself`, python: t`Python code, which the app cannot check`, command: t`a program of its own, which the app cannot check`,
 };
 /** How the app knows whether a target moves. */
 export const BASIS: Record<Target['motion_by'], string> = {
+  wake: t`From its wake`, no_wake: t`No wake was found`, bands: t`Measured between the colours of the image`,
   no_search: t`It could not be checked, so it counts as standing`, model: t`Estimated by the algorithm`, ais: t`From AIS`, operator: t`Set by you`,
 };
 

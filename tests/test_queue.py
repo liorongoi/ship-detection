@@ -394,12 +394,12 @@ def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_p
     targets = bench.service.targets
     found = [f["properties"]["id"] for f in targets.on_map(None)["features"]]
     targets.change(found[0], TargetChange(review="declined"))
-    saved = tmp_path / "my backup.visintbackup"
+    saved = tmp_path / "my backup.plusbackup"
     backup.make(bench.service.store, bench.folder, saved, with_images)
     other = tmp_path / "other computer"
     other.mkdir()
     (other / "project.db").write_bytes(b"")  # an empty library that was there before
-    backup.prepare(other, saved)
+    backup.prepare(other, saved, bench.service.plugins.now)
     service = Service(other, PLUGINS, bench.area, pictures=False)
     try:
         service.start()
@@ -423,26 +423,26 @@ def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_p
 
 
 def test_a_false_backup_is_refused(bench, tmp_path):
-    path = tmp_path / "x.visintbackup"
+    path = tmp_path / "x.plusbackup"
     path.write_text("no")
     with pytest.raises(JobProblem):
-        backup.prepare(bench.folder, path)
+        backup.prepare(bench.folder, path, bench.service.plugins.now)
     for name in ("../evil.txt", "images/../../evil.txt", "app.log", "C:/evil.txt"):
         with zipfile.ZipFile(path, "w") as file:
             file.writestr(name, "x")
         with pytest.raises(JobProblem):
-            backup.prepare(bench.folder, path)
+            backup.prepare(bench.folder, path, bench.service.plugins.now)
     with zipfile.ZipFile(path, "w") as file:
         file.writestr("project.db", "not a database at all" * 100)
     with pytest.raises(JobProblem):
-        backup.prepare(bench.folder, path)
+        backup.prepare(bench.folder, path, bench.service.plugins.now)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as file:
         file.writestr("project.db", bytes(range(256)) * 100)
     damaged = bytearray(path.read_bytes())
     damaged[42:60] = b"\xff" * 18
     path.write_bytes(damaged)
     with pytest.raises(JobProblem):
-        backup.prepare(bench.folder, path)
+        backup.prepare(bench.folder, path, bench.service.plugins.now)
     assert not [p for p in bench.folder.iterdir() if p.name.startswith(".restore")]
 
 

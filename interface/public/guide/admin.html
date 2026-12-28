@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VISINT Baseline: administrator guide</title>
+<title>Navalytics Plus: administrator guide</title>
 <link rel="stylesheet" href="guide.css">
 </head>
 <body>
@@ -16,6 +16,7 @@
 <a href="#internet">Internet</a>
 <a href="#library">The library folder</a>
 <a href="#backup">Backup and moving</a>
+<a href="#train">Train the detectors</a>
 <a href="#algorithms">Algorithms</a>
 <a href="#update">Update and remove</a>
 <a href="#check">Self-test and logs</a>
@@ -26,7 +27,7 @@
 <section id="install">
 <h1>Install</h1>
 <ol>
-<li>Put all files named <code>visint-baseline-…</code> in one folder. The <code>.exe</code> needs the <code>.bin</code> files beside it.</li>
+<li>Put all files named <code>navalytics-plus-…</code> in one folder. The <code>.exe</code> needs the <code>.bin</code> files beside it.</li>
 <li>Open the <code>.exe</code>. It asks for no administrator rights and installs for the current user only.</li>
 <li>If the computer must never use the internet, tick that choice. An update keeps it.</li>
 <li>The app opens in the browser. The first time it tests itself for a few minutes. Settings, Self-test then says Passed.</li>
@@ -42,10 +43,11 @@
 <section id="carry">
 <h1>Carry it to a closed network</h1>
 <p>Take <code>checksums.txt</code> along with the installer files. After copying, compare each file in PowerShell:</p>
-<p><code>Get-FileHash .\visint-baseline-* | Format-List Path, Hash</code></p>
+<p><code>Get-FileHash .\navalytics-plus-* | Format-List Path, Hash</code></p>
 <p>Each value must be the same as in <code>checksums.txt</code>. Capital and small letters do not matter. If one differs, copy that file again.</p>
 <p><code>components.txt</code> in the program folder lists every library inside, with its version and licence. Your security office may ask for it.</p>
-<p>The program folder is <code>%LOCALAPPDATA%\Programs\VISINT Baseline</code>.</p>
+<p>The program folder is <code>%LOCALAPPDATA%\Programs\Navalytics Plus</code>. Navalytics can stay installed: the two share nothing.</p>
+<p class="soft">The ship in the logo is <a href="https://www.flickr.com/photos/elpidoforos/3817601280">the trireme Olympias</a>, photographed by Elpidoforos Papanikolopoulos, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>. The photo was cropped, its colours were changed, its sky was cleaned and extended, and a plus sign was added.</p>
 </section>
 <section id="cards">
 <h1>Graphics cards</h1>
@@ -58,6 +60,7 @@
 <p>Settings, Processor tells whether the card is used, and why not. There you can also leave a part of the processor to other programs.</p>
 <p>The <code>nvidia</code> version also works without a card. It needs an NVIDIA driver of version 528.33 or newer, but no CUDA installation. If the driver is too old, the app uses the processor.</p>
 <p>An NVIDIA card is used only by algorithms in Python that support one. A model file runs on Intel graphics or on the processor. How long an image takes depends on the algorithm: the self-test measures it on this computer.</p>
+<p>The algorithm for ships uses all three. In Navalytics a whole Sentinel-2 image took it 12 minutes on the Intel graphics of a laptop with a Core i7-1255U, and 25 minutes on its processor. By the estimate of the self-test, an RTX 4000 Ada needs 2.2 minutes for Sentinel-1, 0.4 for Sentinel-2 and 0.7 for Landsat, and the time to read the image.</p>
 </section>
 <section id="assistant">
 <h1>Chat assistant</h1>
@@ -79,16 +82,16 @@
 </section>
 <section id="library">
 <h1>The library folder</h1>
-<p>Settings, Backup shows the folder and the free space. It is <code>%LOCALAPPDATA%\VisintBaseline</code>, unless the shortcut names another one with <code>--folder "D:\Targets"</code>.</p>
+<p>Settings, Backup shows the folder and the free space. It is <code>%LOCALAPPDATA%\NavalyticsPlus</code>, unless the shortcut names another one with <code>--folder "D:\Images"</code>. In it, <code>libraries</code> has a folder for each algorithm, with these:</p>
 <table>
 <tr><td><code>project.db</code></td><td>Images, targets and decisions</td></tr>
 <tr><td><code>output</code></td><td>The shapefiles</td></tr>
 <tr><td><code>images</code></td><td>Images that were copied in or downloaded</td></tr>
 <tr><td><code>cache</code></td><td>Pictures for the map. They are made again if they are missing at the start</td></tr>
 <tr><td><code>jobs</code></td><td>Progress of unfinished runs</td></tr>
-<tr><td><code>app.log</code></td><td>Errors, at most 8 MB in four files</td></tr>
+<tr><td><code>trained</code></td><td>Your own trained versions of the detectors</td></tr>
 </table>
-<p>Use a disk of the computer itself. The database is not safe on a network drive. One library is for one operator at a time.</p>
+<p>Use a disk of the computer itself. The database is not safe on a network drive. The app is for one operator at a time. <code>app.log</code> beside <code>libraries</code> holds errors, at most 8 MB in four files.</p>
 <p>The coastline and the map of fixed objects are in <code>area</code> in the program folder. To replace them, close the app and copy the new package over them.</p>
 </section>
 <section id="backup">
@@ -101,9 +104,23 @@
 <li>The app closes. Open it again, and the library is there.</li>
 </ol>
 <p>A restore never deletes the library that was there. It is kept in a folder named <code>before restore</code> with the date. Delete that folder when you no longer need it.</p>
-<p>The algorithm itself is not in a backup, only its name. Install the same one on the other computer to run more images there.</p>
+<p>Each algorithm has its own library, so save a backup of each. The algorithm itself is not in it, only its name: install the same one on the other computer. Trained versions are not in it either.</p>
+<p><b>From Navalytics:</b> save a backup there with version 0.12.0, choose the algorithm Ships here, and restore the <code>.shipbackup</code> file. Navalytics keeps its own library.</p>
 <p>Settings, Training data, Export saves every reviewed target as a small image with a table, for whoever improves the algorithm. Nothing is sent anywhere.</p>
 <p>Progress of unfinished runs is not in a backup. Start those images again. Everything in a backup is checked before it takes the place of the library, so restoring takes some minutes when it holds orthophotos.</p>
+</section>
+<section id="train">
+<h1>Train the detectors</h1>
+<p>A detector can learn from the ships you reviewed, on your own computer. It needs the NVIDIA version of the app and an NVIDIA graphics card, and 18 GB of free disk space while it runs. Nothing is sent anywhere.</p>
+<ol>
+<li>Review at least 100 ships of one satellite, in 4 images or more. Accept the ships, decline what is not a ship, and draw the ships that were missed. More ships and more places give a better result.</li>
+<li>Choose Settings, Training data, Train, and press Train beside the satellite. Images wait in the queue until it ends. You can stop it at any time.</li>
+<li>Compare the new version with the original. The app keeps about a fifth of your ships apart for this, in images that the detector did not learn from.</li>
+<li>If it finds about as many ships with fewer false ones, choose it in the list beside Train. It counts for images that you process from then on. Process an image again to see the difference.</li>
+</ol>
+<p>Review every detection in an image, also the wrong ones. What you did not review is left out of the training. A ship that was missed and not drawn teaches the detector that there is no ship.</p>
+<p>The original always stays. Choose Use the original to go back. Each training begins again from the original, with all the ships reviewed so far.</p>
+<p>The comparison is a little too kind to the original, because you mostly reviewed what the original had found. The confidence shown with each ship was measured for the original, so take it as a rough guide with a trained version.</p>
 </section>
 <section id="algorithms">
 <h1>Algorithms</h1>
@@ -113,13 +130,13 @@
 <tr><td>A program</td><td>A command that reads a GeoTIFF and writes GeoJSON</td></tr>
 <tr><td>Python code</td><td>For everything else</td></tr>
 </table>
-<p>To add one, close the app, copy the folder there, and open the app again. Settings, Algorithm lists it, or says what is wrong with it. Then run the self-test.</p>
-<p>An update replaces the algorithms that came with the app, and leaves alone those that you added. <code>docs/plugins.md</code> of the source code tells how to make one.</p>
+<p>To add one, close the app, copy the folder there, and open the app again. The folder <code>examples</code> beside it has three to begin with. Settings, Algorithm lists it, or says what is wrong with it. Then run the self-test.</p>
+<p>An update replaces the algorithm for ships, and leaves alone those that you added. <code>README.md</code> in <code>examples</code> tells how to make one.</p>
 </section>
 <section id="update">
 <h1>Update and remove</h1>
 <p><b>Update.</b> Save a backup, close the app in Settings, and open the new installer. It takes the place of the old version. The library stays, and is brought up to date at the first start. An older version cannot open it after that, so keep the backup and the old installer until you have checked the new one.</p>
-<p><b>Remove.</b> Windows Settings, Apps, VISINT Baseline, Uninstall. The library with images, decisions and shapefiles stays. Delete its folder by hand if you want it gone too.</p>
+<p><b>Remove.</b> Windows Settings, Apps, Navalytics Plus, Uninstall. The library with images, decisions and shapefiles stays. Delete its folder by hand if you want it gone too.</p>
 </section>
 <section id="check">
 <h1>Self-test and logs</h1>

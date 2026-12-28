@@ -84,7 +84,7 @@ CREATE TABLE detection (
     target_type   TEXT,                              -- one of the algorithm's classes, or of AIS
     motion        TEXT NOT NULL CHECK (motion IN ('moving', 'standing')),
     motion_by     TEXT NOT NULL CHECK (motion_by IN
-                      ('no_search', 'model', 'ais', 'operator')),
+                      ('wake', 'no_wake', 'no_search', 'bands', 'model', 'ais', 'operator')),
     review        TEXT NOT NULL DEFAULT 'unreviewed' CHECK (review IN
                       ('unreviewed', 'accepted', 'edited', 'declined')),
     filter_reason TEXT,                              -- why a filter removed it (FLT-4)
@@ -125,6 +125,16 @@ CREATE TABLE fixed_object (
     removed   INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1)) -- taken off by the operator
 ) STRICT;
 CREATE INDEX fixed_object_place ON fixed_object (lat, lon);
+
+CREATE TABLE wake (
+    id           TEXT PRIMARY KEY,
+    image_id     TEXT NOT NULL REFERENCES image (id) ON DELETE CASCADE,
+    detection_id TEXT REFERENCES detection (id) ON DELETE CASCADE, -- empty: no visible target
+    line         TEXT NOT NULL,                      -- GeoJSON line, from the target backwards
+    confidence   REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1)
+) STRICT;
+CREATE INDEX wake_image ON wake (image_id);
+CREATE INDEX wake_target ON wake (detection_id);
 
 CREATE TABLE ais_layer (
     id             TEXT PRIMARY KEY,

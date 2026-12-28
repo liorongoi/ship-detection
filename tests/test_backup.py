@@ -6,10 +6,12 @@ import sqlite3
 import uuid
 import zipfile
 from contextlib import closing
+from pathlib import Path
 
 import numpy as np
 import pytest
 from rasterio.transform import from_origin
+from visint_contracts.plugin import read_plugin
 from visint_service import backup
 from visint_service.app import Service
 from visint_service.backup import _only_tables, own_disk
@@ -44,14 +46,15 @@ def restore(tmp_path):
         with closing(sqlite3.connect(made, autocommit=True)) as db:
             db.execute("PRAGMA journal_mode = DELETE")
             db.executescript(script)
-        path = tmp_path / "x.visintbackup"
+        path = tmp_path / "x.plusbackup"
         with zipfile.ZipFile(path, "w") as file:
             file.write(made, "project.db")
             for name, content in (files or {}).items():
                 file.writestr(name, content)
         library = tmp_path / "library"
-        service = Service(library, tmp_path, tmp_path, pictures=False)
-        backup.prepare(library, path, service.library.worker, service.try_out)
+        service = Service(library, PLUGINS, tmp_path, pictures=False)
+        now = service.plugins.now
+        backup.prepare(library, path, now, service.library.worker, service.try_out)
         return Service(library, PLUGINS, tmp_path, pictures=False)
 
     return restore
@@ -229,3 +232,50 @@ def test_only_paths_on_a_disk_are_taken_over():
     assert own_disk(good)
     for path in ("//server/x", r"\\\\server\\x", r"\\??\\UNC\\server\\x", r"/\\server\\x", "x", ""):
         assert not own_disk(path), path
+
+
+@pytest.fixture
+def navalytics(tmp_path):
+    """A backup as Navalytics 0.12.0 makes it, with one ship that has a wake."""
+    made = tmp_path / "old.db"
+    with closing(sqlite3.connect(made, autocommit=True)) as db:
+        db.executescript(Path(__file__).with_name("navalytics-0.12.0.sql").read_text("utf-8"))
+        db.execute("PRAGMA user_version = 6")
+        db.execute(IMAGE, (A, SHAPE, DISK))
+        db.execute(DRAWN, (TARGET, A))
+        db.execute(
+            "UPDATE detection SET ship_type = 'cargo', motion_by = 'wake', motion = 'moving'"
+        )
+        line = json.dumps({"type": "LineString", "coordinates": [[50.5, 15.5], [50.6, 15.5]]})
+        db.execute(
+            "INSERT INTO wake VALUES (?, ?, ?, ?, 0.8)", (str(uuid.uuid4()), A, TARGET, line)
+        )
+    path = tmp_path / "old.shipbackup"
+    with zipfile.ZipFile(path, "w") as file:
+        file.write(made, "project.db")
+    return path
+
+
+SHIPS = Path(__file__).parents[1] / "plugins"
+
+
+def test_the_library_of_navalytics_goes_on_here(navalytics, tmp_path):
+    library = tmp_path / "library"
+    service = Service(library, SHIPS, tmp_path, pictures=False)
+    backup.prepare(
+        library, navalytics, service.plugins.now, service.library.worker, service.try_out
+    )
+    service = Service(library, SHIPS, tmp_path, pictures=False)
+    assert service.plugins.now.name == "ships"
+    [ship] = [one["properties"] for one in service.targets.on_map(None)["features"]]
+    assert (ship["id"], ship["kind"], ship["motion"]) == (TARGET, "cargo", "moving")
+    assert len(service.targets.wakes()["features"]) == 1
+
+
+def test_a_backup_goes_only_to_its_own_algorithm(navalytics, restore, tmp_path):
+    service = Service(tmp_path / "other", PLUGINS, tmp_path, pictures=False)
+    with pytest.raises(JobProblem, match="choose the algorithm Ships"):
+        backup.prepare(service.folder, navalytics, service.plugins.now)
+    other = read_plugin(PLUGINS / "bright-test")
+    with pytest.raises(JobProblem, match="belongs to the algorithm bright-test"):
+        restore(("INSERT INTO plugin VALUES (?, ?)", (other.name, other.model_dump_json())))

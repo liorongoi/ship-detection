@@ -242,6 +242,31 @@ class Targets:
         self.shapefiles.look()
         self._changed()
 
+    def wakes(self) -> dict[str, Any]:
+        """The wakes of all targets that count, for the map (WAK-3)."""
+        with self.store.transaction() as db:
+            rows = db.execute(
+                """SELECT line, wake.confidence, detection_id, d.image_id FROM wake
+                     JOIN detection d ON d.id = detection_id
+                    WHERE d.review <> 'declined' AND d.motion = 'moving'
+                      AND (d.filter_reason IS NULL OR d.review <> 'unreviewed')"""
+            ).fetchall()
+        return {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": json.loads(row["line"]),
+                    "properties": {
+                        "target": row["detection_id"],
+                        "image": row["image_id"],
+                        "confidence": row["confidence"],
+                    },
+                }
+                for row in rows
+            ],
+        }
+
     def fixed_objects(self) -> dict[str, Any]:
         with self.store.transaction() as db:
             rows = db.execute("SELECT lon, lat, kind FROM fixed_object WHERE removed = 0")

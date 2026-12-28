@@ -61,7 +61,7 @@ def make(page: Path) -> bytes | None:
     for browser in browsers():
         # A browser that is still ending can hold a file of its profile for a moment.
         with tempfile.TemporaryDirectory(
-            prefix="visint-baseline", ignore_cleanup_errors=True
+            prefix="navalytics-plus", ignore_cleanup_errors=True
         ) as own:
             target = Path(own) / "page.pdf"
             try:

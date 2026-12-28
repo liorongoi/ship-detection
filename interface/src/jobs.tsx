@@ -45,6 +45,8 @@ export function note(image: Image, job: Job | undefined): string {
   const percent = `${Math.floor((job?.progress ?? 0) * 100)}%`;
   switch (image.state) {
     case 'running': {
+      const measured = job?.stage?.match(/^Measuring targets, (\d+) of (\d+)$/);
+      if (measured) return t`Measuring targets, ${measured[1]!} of ${measured[2]!}`;
       if (!job || job.stage !== 'Finding targets') return `${word(job?.stage ?? 'Starting')}…`;
       const left = job.seconds_left ? t`, about ${duration(job.seconds_left)} left` : '';
       return t`Finding targets, ${percent}${left}. ${many(job.targets_so_far, 'target')} so far`;

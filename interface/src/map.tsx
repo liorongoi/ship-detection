@@ -8,7 +8,7 @@ import { GroupHead, GroupOf, lines, useGroupChoice } from './groups';
 import { Pages } from './pages';
 import { type Targets, useApp, useKept } from './state';
 import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, kindOf, metres, percent, REMOVED, REVIEW, SATELLITE, surface, time, VIEW } from './text';
-import { many, t, word } from './language';
+import { finds, many, t, word } from './language';
 
 const START: Layers = {
   picture: { on: true, strength: 1 },
@@ -27,9 +27,9 @@ const LAYER_NAME: Record<LayerName, string> = {
   picture: t`Chosen image`, footprints: t`Image outlines`, targets: t`Targets`, ais: 'AIS', removed: t`Removed detections`, hidden: t`Hidden by clouds`, fixed: t`Fixed objects`, orthophotos: t`Orthophotos`, seamarks: t`Sea marks`, background: t`Map background`,
 };
 const HELP: Partial<Record<Tool, string>> = {
-  area: t`Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.`, ruler: t`Drag between two points.`, target: t`Drag along each target, from its start to its end. Press Esc when you are done.`,
+  area: t`Drag for a rectangle, or click corner by corner and double-click to finish. Drag a corner to change it.`, ruler: t`Drag between two points.`, target: finds?.wakes ? t`Drag along each target, from its stern to its bow. Press Esc when you are done.` : t`Drag along each target, from its start to its end. Press Esc when you are done.`,
 };
-const REDRAW = t`Drag along the target, from its start to its end.`;
+const REDRAW = finds?.wakes ? t`Drag along the target, from its stern to its bow.` : t`Drag along the target, from its start to its end.`;
 const OUTLINE = t`Drag for a rectangle, or click around the target corner by corner and double-click to finish. Press Esc when you are done.`;
 
 export function MapScreen({ dark }: { dark: boolean }) {
@@ -149,6 +149,8 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => { if (!app.targetId) chart?.mark(ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, targets, ais, app.targetId, aisAt]);
   useEffect(() => chart?.showBoxes(app.boxes), [chart, app.boxes]);
   useEffect(() => chart?.setAis(ais), [chart, ais]);
+  useEffect(() => { if (app.wakes) chart?.loadWakes(); }, [chart, app.wakes, app.targets]);
+  useEffect(() => chart?.onlyWakesOf(only), [chart, only]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, app.targets]);
   useEffect(() => chart?.setTool(tool, app.area, areas ? 'area' : 'line'), [chart, tool, app.area, areas]);
   useEffect(() => { // a chosen target is never hidden, for example after Undo: its image is shown
@@ -366,7 +368,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       <GroupOf image={image} />
       {!active && app.algorithm && <span className="soft wide">{app.algorithm.satellites.includes(image.satellite) ? t`Algorithm: ${app.algorithm.title}` : t`${app.algorithm.title} cannot read images of this satellite`}</span>}
       {compares && (
-        <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library to compare with`}</span>
+        <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so fixed objects may be reported as targets`}</span>
       )}
       {compares && !active && older.length > 0 && (
         <label className="soft">{t`For the next run`}

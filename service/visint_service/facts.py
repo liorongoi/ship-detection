@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from visint_contracts.api import Image, Latitude, Longitude
-from visint_contracts.plugin import Plugin
+from visint_contracts.plugin import Noun, Plugin
 
 from .insights import InsightsMaker
 from .jobs import JobProblem
@@ -30,7 +30,10 @@ MOST_PLACES = 8
 EARTH_KM = 6371.0
 SATELLITES = {"S1": "Sentinel-1", "S2": "Sentinel-2", "L8": "Landsat 8", "L9": "Landsat 9"}
 MOTION_BY = {
+    "wake": "its wake shows it",
+    "no_wake": "no wake was found",
     "no_search": "could not be checked, so it counts as standing",
+    "bands": "measured between the colours of the image",
     "model": "estimated by the algorithm",
     "ais": "from AIS",
     "operator": "set by the operator",
@@ -86,7 +89,9 @@ class TargetFilter(Question):
         None, description="no_match: an AIS file covers the place, but no AIS target is there"
     )
     target_type: str | None = None
-    region: str | None = Field(None, description="A name of the app's own regions")
+    region: str | None = Field(
+        None, description="A name of the app's own regions, for example Persian Gulf"
+    )
     mmsi: str | None = None
     drawn_by_operator: bool | None = None
     removed_by_filter: bool = Field(False, description="Only what a filter took out, as no target")
@@ -252,6 +257,17 @@ class Facts:
                 kinds = ", ".join(f"{name} ({words.en})" for name, words in now.classes.items())
                 told += f" Its types of targets are: {kinds}."
         return told
+
+    @property
+    def noun(self) -> Noun:
+        now = self._algorithm()
+        return now.noun if now else Noun()
+
+    @property
+    def unknown(self) -> str:
+        """What the records never hold about a target."""
+        now = self._algorithm()
+        return now.unknown if now else Plugin.model_fields["unknown"].default
 
     def _algorithm(self) -> Plugin | None:
         plugins = getattr(getattr(self, "_insights", None), "plugins", None)

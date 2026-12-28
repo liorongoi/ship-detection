@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "visint-baseline"
-version = "0.12.0"
+name = "navalytics-plus"
+version = "1.0.0"
 description = "Finds targets in Sentinel-1, Sentinel-2 and Landsat 8/9 images on a Windows computer, offline"
 requires-python = ">=3.12,<3.13"
 dependencies = [

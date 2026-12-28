@@ -13,6 +13,8 @@ export interface App {
   algorithm: Algorithm | null;
   /** Whether it tells what moves. Without that, nothing is said about motion. */
   moves: boolean;
+  /** Whether it looks for wakes, so its targets are ships. */
+  wakes: boolean;
   now: Now;
   images: Image[];
   /** What the screens call jobs, the newest first. */

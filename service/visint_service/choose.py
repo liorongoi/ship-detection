@@ -60,7 +60,7 @@ def main() -> None:
         path = filedialog.askopenfilename(parent=window, title=say("Add AIS"), filetypes=types)
         chosen = [path] if path else []
     elif sys.argv[1] in ("backup", "new_backup"):
-        types = [(say("VISINT Baseline backup"), "*.visintbackup")]
+        types = [(say("Navalytics Plus backup"), ("*.plusbackup", "*.shipbackup"))]
         if sys.argv[1] == "backup":
             path = filedialog.askopenfilename(parent=window, title=say("Restore"), filetypes=types)
         else:
@@ -68,8 +68,8 @@ def main() -> None:
                 parent=window,
                 title=say("Save a backup"),
                 filetypes=types,
-                defaultextension=".visintbackup",
-                initialfile=f"{date.today()}.visintbackup",
+                defaultextension=".plusbackup",
+                initialfile=f"{date.today()}.plusbackup",
             )
         chosen = [path] if path else []
     elif sys.argv[1] == "new_log":
@@ -78,7 +78,7 @@ def main() -> None:
             title=say("Save a file for support"),
             filetypes=[(say("Zip file"), "*.zip")],
             defaultextension=".zip",
-            initialfile=f"VISINT Baseline log {date.today()}.zip",
+            initialfile=f"Navalytics Plus log {date.today()}.zip",
         )
         chosen = [path] if path else []
     elif sys.argv[1] == "new_pdf":

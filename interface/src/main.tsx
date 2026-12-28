@@ -13,7 +13,7 @@ import { MapScreen } from './map';
 import { Settings } from './settings';
 import { APP } from './text';
 import { AppContext, useKept, useLive, type App, type Question, type Screen, type Search, type Theme } from './state';
-import { many, rtl, t } from './language';
+import { finds, many, rtl, t } from './language';
 
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: t`Home`, icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
@@ -61,6 +61,8 @@ function Whole() {
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   }, [dark]);
+  // Another algorithm has another library, and other words for all that is on the page.
+  useEffect(() => { if (finds && live.status && live.status.algorithm?.name !== finds.name) location.reload(); }, [live.status]);
   // Images that were removed cannot stay chosen.
   useEffect(() => {
     const known = new Set(live.images.map((i) => i.id));
@@ -80,7 +82,7 @@ function Whole() {
     }
   };
   const app: App = {
-    ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
+    ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), wakes: !!live.status?.algorithm?.features.includes('wakes'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
     go, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,

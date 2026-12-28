@@ -64,7 +64,13 @@ without a graphics card, put `llama-server` in `D:\chat\llama`, the two files of
 `GET /api/algorithms` tells the page the title, the classes, the shape and the features. Without
 `motion` there is no heading, speed or lane on any screen, and without `ais` no AIS. With the shape
 `area` the map and the pictures draw outlines, and the operator draws them too. The library remembers
-the plug-in of its results (table `plugin`), and takes no other after the first run.
+the plug-in of its results (table `plugin`), and is
+never used with another. `host.py` keeps one library for each, and changes between them.
+
+The code and its texts say "target" everywhere. `named()` in `contracts/visint_contracts/plugin.py`
+puts in the noun of the plug-in where a text leaves the service, `t()` and `many()` in
+`interface/src/language.ts` do it on the page, and `_Words` in `chat.py` for the language model. So
+write "target", and not another word for it.
 
 ## Usual changes
 
@@ -78,6 +84,8 @@ the plug-in of its results (table `plugin`), and takes no other after the first 
 - **Another satellite or image source:** add it to `Satellite`, its bands to `BANDS` in
   `contracts/visint_contracts/plugin.py`, recognise its products in `products.py`, read its bands in
   `scenes.py`, allow its files in `rasters.py`, and add it to the check in `schema.sql`.
+- **Something of the ship detection:** it is in `plugins/ships`, with its tests in `tests/ships`. Compare
+  the ships of whole images before and after, and write new numbers in `docs/models.md`.
 - **A new insight:** add it to `study.py` with what it is based on, add a second way to work it out to
   `_checks`, and add a made-up sea with a known answer to `tests/test_insights.py`.
 - **A text on the screen:** write it as t`${count} added` and put its Hebrew in `interface/src/he.ts`

@@ -48,6 +48,8 @@ export function Closer({ target, image, dark, close, step, decide, other, correc
   useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
   // Only this target is marked. Its neighbours have their turn.
   const alone = useMemo(() => ({ ...app.targets, features: [target] }), [app.targets, target]);
+  useEffect(() => { if (app.wakes) chart?.loadWakes(); }, [chart, app.wakes, app.targets]);
+  useEffect(() => chart?.onlyWakesOf(p.id, 'target'), [chart, p.id]);
   useEffect(() => chart?.setTargets(alone, p.id), [chart, alone, p.id]);
   useEffect(() => chart?.showBoxes(app.boxes), [chart, app.boxes]);
   useEffect(() => chart?.showMarks(app.marks), [chart, app.marks]);

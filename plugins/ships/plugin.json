@@ -1,0 +1,69 @@
+{
+  "name": "ships",
+  "title": { "en": "Ships", "he": "ספינות" },
+  "version": "1",
+  "noun": { "en": ["ship", "ships"], "he": ["ספינה", "ספינות", "ספינת"] },
+  "unknown": "cargo, flag, owner, crew, name or destination",
+  "where": "sea",
+  "shape": "box",
+  "classes": {
+    "cargo": { "en": "Cargo", "he": "משא" },
+    "tanker": { "en": "Tanker", "he": "מכלית" },
+    "passenger": { "en": "Passenger", "he": "נוסעים" },
+    "service": { "en": "Service", "he": "שירות" },
+    "tug": { "en": "Tug", "he": "גוררת" },
+    "pleasure": { "en": "Pleasure", "he": "שיט פנאי" },
+    "fishing": { "en": "Fishing", "he": "דיג" },
+    "enforcement": { "en": "Enforcement", "he": "אכיפה" },
+    "sar": { "en": "Search and rescue", "he": "חיפוש והצלה" }
+  },
+  "features": ["motion", "ais", "wakes"],
+  "files": {
+    "models/skylight-s1.safetensors": "c6b73ac4e867e5431f27d1a490244f46ec38da2be2cd1a16022d93f2e3793900",
+    "models/skylight-s1-cpu.bin": "1641fd14f40d9d1e72c1883e0311f87ca3edfa731a45dfc9423eacb6c441bffd",
+    "models/skylight-s2.safetensors": "3928406819f9360e7984d737b9d929d83427814c5983d70d2015b0793c113dd1",
+    "models/skylight-s2-cpu.bin": "89734f8e6aeaa0b2462585019673f77365372ca6f809e6d588a2ccf80446637f",
+    "models/skylight-landsat.safetensors": "9f295258c97785e7e0acc36320cfdba894d3d4ff6ec1a943c34d59bcce29abc1",
+    "models/skylight-landsat-check.safetensors": "a1380a4072483f7d4a63784c3ea5be78e6fea5b163756e1424a061af7cd007d7",
+    "models/skylight-landsat-cpu.bin": "210829fc530b95898d198a311f2fba019e198d65d6202abcc3b81475d72cb074",
+    "models/skylight-s1-describe.safetensors": "69d3c2a8b7d3b150b79ac8882015aa84a50784e98b6ea89c93fef11d7af5e89d",
+    "models/skylight-s2-describe.safetensors": "1c8ec6aef8fbb9de7ba30df55cefd2e4a5c51135e9e50c9ac7a8519fe6d37506"
+  },
+  "detectors": [
+    {
+      "satellites": ["S1"],
+      "bands": ["VV", "VH"],
+      "tile_size": 512,
+      "overlap": 64,
+      "cutoff": 0.7,
+      "smallest_m": 25,
+      "confidence": { "slope": 0.726, "offset": -1.321 },
+      "confidence_alone": { "slope": 0.603, "offset": -1.321 },
+      "earlier_image": { "ideal_age_days": 60, "oldest_days": 90, "newest_days": 30 },
+      "learns": "skylight-s1 20261107",
+      "run": { "kind": "python" }
+    },
+    {
+      "satellites": ["S2"],
+      "bands": ["B04", "B03", "B02", "B05", "B06", "B07", "B08", "B11", "B12"],
+      "tile_size": 512,
+      "overlap": 64,
+      "cutoff": 0.8,
+      "smallest_m": 15,
+      "confidence": { "slope": 1.27, "offset": -3.662 },
+      "learns": "skylight-s2 20250213",
+      "run": { "kind": "python" }
+    },
+    {
+      "satellites": ["L8", "L9"],
+      "bands": ["B2", "B3", "B4", "B5", "B6", "B7", "B8"],
+      "tile_size": 512,
+      "overlap": 64,
+      "cutoff": 0.7,
+      "smallest_m": 30,
+      "confidence": { "slope": 0.76, "offset": -1.621 },
+      "learns": "skylight-landsat 20240924",
+      "run": { "kind": "python" }
+    }
+  ]
+}

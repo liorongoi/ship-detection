@@ -2,6 +2,7 @@
 #
 #   powershell -File installer\build.ps1 -Area D:\area -Output D:\build
 #
+# First get the models of the ship plug-in: python tools\get_models.py
 # -Plugins names another folder of algorithms than `plugins` in this repository.
 # -Gpu adds PyTorch for NVIDIA cards, about 3 GB more, and the program for the chat assistant.
 # Without it the app uses the processor and Intel graphics.
@@ -48,10 +49,14 @@ Invoke-Checked uv @pip --no-deps --no-build-isolation "$repository"
 Get-ChildItem "$app\python\Lib\site-packages\torch" -Recurse -Include *.lib, *.h, *.hpp | Remove-Item
 
 Copy-Item $Plugins "$app\plugins" -Recurse
-Get-ChildItem "$app\plugins" -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse
+# To copy from, for whoever adds an algorithm. The app does not run them from here.
+Copy-Item "$repository\examples" "$app\examples" -Recurse
+Get-ChildItem "$app\plugins", "$app\examples" -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse
 Copy-Item "$Area\*" "$app\area" -Recurse
-Copy-Item "$repository\interface\public\guide" $app -Recurse
+Invoke-Checked $python -I "$PSScriptRoot\guide.py" "$repository\interface\public\guide" "$app\plugins" "$app\guide"
 Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\plugins" "$app\area"
+Invoke-Checked $python -I "$PSScriptRoot\check.py" "$app\examples"
+Copy-Item "$repository\docs\plugins.md" "$app\examples\README.md"
 Copy-Item "$repository\NOTICE", "$repository\installer\app.ico" $app
 
 $chat = Get-Content "$PSScriptRoot\chat.json" | ConvertFrom-Json
@@ -73,12 +78,12 @@ Invoke-Checked $python -I "$PSScriptRoot\components.py" "$app\components.txt"
 # Proves that the pieces fit together before they are packed.
 Invoke-Checked $python -I -c "import openvino, torch, torchvision, visint_service.main, visint_worker.job, tkinter; from pathlib import Path; assert (Path(visint_service.main.__file__).parent / 'interface/index.html').is_file()"
 
-$version = & $python -I -c "from importlib.metadata import version; print(version('visint-baseline'))"
+$version = & $python -I -c "from importlib.metadata import version; print(version('navalytics-plus'))"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 Invoke-Checked $compiler "/DVersion=$version" "/DKind=$kind" "/DApp=$app" "/DChatModel1=$($chat.model.files[0].name)" "/DChatModel2=$($chat.model.files[1].name)" "/O$Output" "$PSScriptRoot\app.iss"
 
 # So that the copy can be checked after it was carried to another computer (INS-5).
-Get-ChildItem $Output -File -Filter "visint-baseline-*" | ForEach-Object {
+Get-ChildItem $Output -File -Filter "navalytics-plus-*" | ForEach-Object {
     "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)"
 } | Set-Content "$Output\checksums.txt" -Encoding ascii
 if ($Gpu) { $chat.model.files | ForEach-Object { "$($_.sha256)  $($_.name)" } | Add-Content "$Output\checksums.txt" -Encoding ascii }

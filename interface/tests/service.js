@@ -8,17 +8,24 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 /** Made by the analysis itself, from the made-up sea of tests/test_insights.py. */
 const INSIGHTS = JSON.parse(await readFile(new URL('insights.json', import.meta.url)));
 const HEBREW_INSIGHTS = { ...INSIGHTS, ...JSON.parse(await readFile(new URL('insights-he.json', import.meta.url))) };
-/** The plug-ins that this library could use: one with all that the app can show, and one for areas. */
+/** Plug-ins: one with all that the app can show, one for areas, and the ships with their own word. */
 export const ALGORITHMS = {
   tanks: {
     name: 'tanks', title: 'Storage tanks and trucks', version: '2.1', satellites: ['S1', 'S2', 'L8', 'L9'], where: 'anywhere', shape: 'box',
-    classes: [{ name: 'tank', title: 'Storage tank' }, { name: 'truck', title: 'Truck' }], features: ['motion', 'ais'], compares: true, kinds: ['model', 'python'],
+    classes: [{ name: 'tank', title: 'Storage tank' }, { name: 'truck', title: 'Truck' }], features: ['motion', 'ais'], learns: true, compares: true, kinds: ['model', 'python'],
   },
   fields: {
     name: 'fields', title: 'Flooded fields', version: '1', satellites: ['S1', 'S2'], where: 'land', shape: 'area',
-    classes: [{ name: 'field', title: 'Flooded field' }], features: [], compares: false, kinds: ['command'],
+    classes: [{ name: 'field', title: 'Flooded field' }], features: [], learns: false, compares: false, kinds: ['command'],
+  },
+  ships: {
+    name: 'ships', title: 'Ships', version: '1', satellites: ['S1', 'S2', 'L8', 'L9'], where: 'sea', shape: 'box',
+    classes: [{ name: 'cargo', title: 'Cargo' }, { name: 'tug', title: 'Tug' }], features: ['motion', 'ais', 'wakes'], learns: true, compares: true, kinds: ['python'],
   },
 };
+/** What the service writes into the page. */
+const NOUNS = { ships: { en: ['ship', 'ships'], he: ['ספינה', 'ספינות', 'ספינת'] } };
+const PLAIN = { en: ['target', 'targets'], he: ['מטרה', 'מטרות', 'מטרת'] };
 const STATES = ['running', 'queued', 'paused', 'failed', 'stopped', 'needs_review', 'reviewed', 'new'];
 
 export function records(count = 24) {
@@ -32,7 +39,7 @@ export function records(count = 24) {
       hidden: i % 4 === 1 ? { share: 0.23, outline: { type: 'MultiPolygon', coordinates: [[[[west, north], [west + 0.4, north], [west + 0.4, north - 0.3], [west, north]]]] } } : null,
       ais_targets: i % 8 === 5 ? 14 : 0, ais_missed: i % 8 === 5 ? 2 : 0,
       cutoff: i % 8 > 3 && i % 8 < 7 ? 0.7 : null,
-      shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
+      shapefile: i % 8 === 5 ? 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus\\output\\S1A_IW_GRDH_1SDV_20241223T144651.shp' : null,
     };
   });
   const jobs = images.filter((i) => i.state !== 'new').map((image, i) => ({
@@ -56,7 +63,14 @@ export function records(count = 24) {
     properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
   }));
   const aisLayers = count ? [{ id: 'a'.repeat(32), name: 'AIS of the Gulf of Oman and the Strait of Hormuz, December 2024', targets: 5123, positions: 1234567, first_utc: '2024-12-10T00:00:00Z', last_utc: '2024-12-31T23:59:59Z' }] : [];
-  return { algorithm: ALGORITHMS.tanks, mayChange: false, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+  const detectors = [
+    { satellite: 'S1', targets: 412, others: 95, images: 18, missing: null, versions: [] },
+    { satellite: 'S2', targets: 640, others: 210, images: 12, missing: null, versions: [
+      ...Array.from({ length: 9 }, (_, i) => ({ id: `${i + 1}`.repeat(32), number: i + 1, made_utc: `2026-12-${17 + i}T10:00:00Z`, targets: 480, others: 160, lost_images: 0, cutoff: 0.6, checked: 170, before: { found: 160, false: 44 }, after: { found: 161, false: 19 }, in_use: i === 1 })),
+    ] },
+    { satellite: 'L8', targets: 12, others: 3, images: 2, missing: 'Needs 100 reviewed targets in 4 images or more. There are 12 in 2.', versions: [] },
+  ];
+  return { algorithm: ALGORITHMS.tanks, training: null, detectors, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, found, online: false, downloads: [], chat: 'ready' };
 }
 
 /** The same library in two jobs, with some images in none. */
@@ -71,7 +85,7 @@ export async function serve(data = records()) {
   const queries = [];
   const open = new Set();
   let library = 1;
-  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
   const change = () => { library += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
 
   const server = createServer(async (request, answer) => {
@@ -81,7 +95,11 @@ export async function serve(data = records()) {
       try {
         const file = await readFile(join(PAGE, path === '/' ? 'index.html' : path));
         answer.setHeader('content-type', TYPES[extname(path === '/' ? '.html' : path) || '.html'] ?? 'application/octet-stream');
-        if (path === '/' && data.language === 'he') return answer.end(file.toString().replace('<html lang="en">', '<html lang="he" dir="rtl">'));
+        if (path === '/') {
+          const { name, features } = data.algorithm;
+          const about = JSON.stringify({ name, noun: NOUNS[name] ?? PLAIN, wakes: features.includes('wakes') }).replaceAll('"', '&quot;');
+          return answer.end(file.toString().replace('<html lang="en">', `<html ${data.language === 'he' ? 'lang="he" dir="rtl"' : 'lang="en"'} data-algorithm="${about}">`));
+        }
         return answer.end(file);
       } catch { answer.statusCode = 404; return answer.end(); }
     }
@@ -110,7 +128,7 @@ export async function serve(data = records()) {
       return json(image_ids.length ? [{ within: 'all', group_id: null, image_ids, to_review: waiting(image_ids) }] : []);
     }
     if (call === 'POST /api/insights') return json(data.language === 'he' ? HEBREW_INSIGHTS : INSIGHTS);
-    if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
+    if (call === 'POST /api/insights/report') return json({ folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus\\insights\\Area report 2026-12-25 120000', files: ['report.html'] });
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'GET /api/groups') return json(data.groups);
@@ -162,10 +180,15 @@ export async function serve(data = records()) {
         area_m2: p.area, target_type: p.target_type ?? p.kind, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tank beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, folder: 'C:\\Users\\Operator\\AppData\\Local\\VisintBaseline', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
-    if (call === 'GET /api/algorithms') return json({ now: data.algorithm, ready: true, may_change: data.mayChange, installed: Object.values(ALGORITHMS), problems: ['The plug-in roofs has no plugin.json that can be read.'] });
+    if (call === 'GET /api/algorithms') return json({ now: data.algorithm, ready: true, installed: Object.values(ALGORITHMS), problems: ['The plug-in roofs has no plugin.json that can be read.'] });
     if (call === 'PUT /api/algorithms') { data.algorithm = Object.values(ALGORITHMS).find((a) => a.name === JSON.parse(body).name); change(); }
+    if (call === 'GET /api/detectors') return json({ detectors: data.detectors, problem: null });
+    if (call === 'POST /api/detectors/training') { data.training = { satellite: JSON.parse(body).satellite, stage: 'Training', progress: 0.37 }; change(); }
+    if (call === 'DELETE /api/detectors/training') { data.training = null; change(); }
+    if (call === 'PUT /api/detectors/in-use') { const { satellite, id } = JSON.parse(body); for (const v of data.detectors.find((d) => d.satellite === satellite).versions) v.in_use = v.id === id; change(); }
+    if (call === 'GET /api/wakes') return json({ type: 'FeatureCollection', features: data.wakes ?? [] });
     if (call === 'POST /api/training') return json({ folder: 'C:\\out\\target training data', targets: 2, left_out: 1 });
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);

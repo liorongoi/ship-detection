@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { HEBREW, NOUNS } from '../src/he';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { grouped, records, serve } from './service.js';
+import { ALGORITHMS, grouped, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Targets', 'Unusual', 'Accuracy', 'Checks'];
@@ -18,6 +18,7 @@ test.beforeEach(async ({ page }) => {
   data.language = 'he';
   // What the service writes itself, it writes in Hebrew.
   for (const job of data.jobs) Object.assign(job, { stage: 'מאתר מטרות', error: job.error && 'הערוץ VH פגום או לא שלם. העתיקו את המוצר שוב.', details: null });
+  data.detectors[2].missing = 'נדרשות 100 מטרות שנבדקו ב-4 הדמאות או יותר. יש 12 ב-2.';
   data.algorithm = { ...data.algorithm, title: 'מכלים ומשאיות', classes: [{ name: 'tank', title: 'מכל' }, { name: 'truck', title: 'משאית' }] };
   service = await serve(data);
   errors = [];
@@ -30,7 +31,7 @@ test.afterEach(async () => {
 
 /** Texts and labels in English words. Names of files, satellites, formats and keys stay as they are. */
 function english() {
-  const names = /VISINT Baseline|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
+  const names = /Navalytics Plus|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|Ships|Cargo|Tug|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
   const found = new Set();
   const look = (text) => { if (/[a-z]{3,}/.test((text ?? '').replace(names, ''))) found.add(text); };
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -117,6 +118,13 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('dialog .item')).toHaveCount(3);
     await fits('algorithms');
     await page.keyboard.press('Escape');
+    for (const detector of service.data.detectors) detector.versions = service.data.detectors[1].versions;
+    service.data.training = { satellite: 'S1', stage: 'בודק את הגלאי המקורי', progress: 0.37 };
+    service.change();
+    await page.click(`button:text-is("${he('Training…')}")`);
+    await expect(page.locator('dialog .versions')).toHaveCount(3);
+    await fits('training');
+    await page.keyboard.press('Escape');
     await go('Home');
     await page.locator('.cycle button').first().click();
     await fits('add');
@@ -164,6 +172,15 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+test('the word of the algorithm is in every text', async ({ page }) => {
+  service.data.algorithm = { ...ALGORITHMS.ships, title: 'ספינות', classes: [{ name: 'cargo', title: 'משא' }] };
+  await page.goto(service.address);
+  await expect(page.locator('body')).toContainText('ספינות');
+  await page.click(`nav button:has-text("${he('Map')}")`);
+  await expect(page.locator('button:text-is("הוספת ספינה")')).toBeVisible();
+  expect(await page.evaluate(() => document.body.innerText.match(/מטר(ה|ות|ת)/))).toBe(null);
+});
 
 test('the language is chosen in the settings, and the windows turn around', async ({ page }) => {
   service.data.language = 'en';

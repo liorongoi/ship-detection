@@ -37,7 +37,7 @@ def ask() -> bool:
     """The app writes down how to reach it, where only this user can read it."""
     heard = False
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for file in (Path(os.environ["LOCALAPPDATA"]) / "VisintBaseline" / "sessions").glob("*.json"):
+    for file in (Path(os.environ["LOCALAPPDATA"]) / "NavalyticsPlus" / "sessions").glob("*.json"):
         try:
             session = json.loads(file.read_text("utf-8"))
             request = urllib.request.Request(

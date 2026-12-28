@@ -23,8 +23,12 @@ BANDS = {
     Satellite.LANDSAT_8: tuple(f"B{n}" for n in range(1, 12)),
     Satellite.LANDSAT_9: tuple(f"B{n}" for n in range(1, 12)),
 }
-Feature = Literal["motion", "ais"]
-FileName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$")]
+Feature = Literal["motion", "ais", "wakes"]
+# Letters only, because it goes into the words of the page, its messages and the report.
+Name = Annotated[str, Field(pattern=r"^[A-Za-zא-ת][A-Za-zא-ת -]{1,23}$")]
+PART = "[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}"
+FileName = Annotated[str, Field(pattern=f"^{PART}$")]
+FilePath = Annotated[str, Field(pattern=f"^({PART}/){{0,4}}{PART}$")]
 
 
 class PluginError(Exception):
@@ -40,6 +44,13 @@ class Words(Part):
 
     en: str = Field(min_length=1, max_length=80)
     he: str = Field(min_length=1, max_length=80)
+
+
+class Noun(Part):
+    """What the app calls one of the things, in place of "target". See `named` below."""
+
+    en: tuple[Name, Name] = ("target", "targets")  # one, several
+    he: tuple[Name, Name, Name] = ("מטרה", "מטרות", "מטרת")  # one, several, one of something
 
 
 class EarlierImage(Part):
@@ -114,6 +125,9 @@ class Detector(Part):
     confidence: Sure | None = None
     confidence_alone: Sure | None = None  # without an earlier image
     earlier_image: EarlierImage | None = None
+    # The network, and its version, that can be trained on reviewed targets. Needs `learn` in the
+    # Python module. Trained versions belong to this name and are not used with another.
+    learns: str | None = Field(None, min_length=1, max_length=60)
     run: Annotated[Python | Model | Command, Field(discriminator="kind")]
 
     @model_validator(mode="after")
@@ -123,6 +137,8 @@ class Detector(Part):
         for satellite in self.satellites:
             if unknown := [b for b in self.bands if b not in BANDS[satellite]]:
                 raise ValueError(f"{satellite.value} has no band {', '.join(unknown)}")
+        if self.learns and not isinstance(self.run, Python):
+            raise ValueError("only Python can learn")
         if self.earlier_image and self.satellites != (Satellite.SENTINEL_1,):
             raise ValueError("earlier_image works only for S1")
         if isinstance(self.run, Model):
@@ -142,11 +158,16 @@ class Detector(Part):
 class Plugin(Part):
     name: str = Field(pattern=NAME)
     title: Words
+    noun: Noun = Noun()
+    # What nobody can tell about one of them from an image. The chat assistant says so when asked.
+    unknown: str = Field("owner, contents, name or purpose", min_length=1, max_length=200)
     version: str = Field(pattern=r"^[\w.+-]{1,20}$")
     where: Literal["sea", "land", "anywhere"] = "anywhere"
     shape: Literal["box", "area"] = "box"
     classes: dict[Annotated[str, Field(pattern=NAME)], Words] = {}
     features: tuple[Feature, ...] = ()
+    # Big files that are not kept with the code, and their checksums. A build without them stops.
+    files: dict[FilePath, Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]] = {}
     detectors: tuple[Detector, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -178,6 +199,25 @@ def read_plugin(folder: Path) -> Plugin:
     if plugin.name != folder.name:
         raise PluginError(f"The folder {folder.name} must have the plug-in's name, {plugin.name}.")
     return plugin
+
+
+def named(text: str, noun: Noun) -> str:
+    """The app says "target" everywhere. This puts the plug-in's own word in its place.
+
+    Not in names of files and the like, where the word is a part of something longer.
+    """
+
+    def english(found: re.Match) -> str:
+        article, start, many = found.groups()
+        word = noun.en[bool(many)]
+        if article:
+            article = f"{article[0]}{'n' if word[0].lower() in 'aeiou' else ''} "
+        return f"{article or ''}{word[0].upper() if start == 'T' else word[0]}{word[1:]}"
+
+    text = re.sub(r"(\b[Aa] )?(?<![\w/\\.-])([Tt])arget(s?)(?![\w/\\-]|\.\w)", english, text)
+    # A prefix, such as the article, may stand before it.
+    endings = dict(zip(("ה", "ות", "ת"), noun.he, strict=True))
+    return re.sub(r"מטר(ות|ה|ת)(?![א-ת])", lambda found: endings[found[1]], text)
 
 
 def find_plugins(folder: Path) -> tuple[dict[str, Plugin], list[str]]:

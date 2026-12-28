@@ -18,7 +18,7 @@ def _detect(args: argparse.Namespace) -> int:
 
     from .detect import detect
     from .device import choose_device
-    from .plugins import ModelError, load
+    from .plugins import Check, ModelError, load
     from .scenes import open_scene
     from .shape import measured
 
@@ -35,6 +35,7 @@ def _detect(args: argparse.Namespace) -> int:
             choice.device,
             args.threads,
             allow_graphics=not args.cpu,
+            cutoff=args.cutoff,
         )
         with open_scene(product, earlier, runner.detector.bands) as scene:
             run = detect(
@@ -44,7 +45,19 @@ def _detect(args: argparse.Namespace) -> int:
                 args.cutoff,
                 progress=lambda done, total: print(f"\r{done}/{total}", end="", file=sys.stderr),
             )
-            features = [_feature(target, measured(scene, target.raw)) for target in run.targets]
+            found = [
+                {
+                    "lon": target.lon,
+                    "lat": target.lat,
+                    "score": target.score,
+                    "column": target.column,
+                    "row": target.row,
+                }
+                | measured(scene, target.raw)
+                for target in run.targets
+            ]
+            land = args.land.resolve() if args.land else None
+            runner.check(Check(scene, product, land, lambda _: None, lambda: False), found)
     except (ModelError, PluginError) as error:
         print(f"\n{error}", file=sys.stderr)
         return 1
@@ -53,19 +66,15 @@ def _detect(args: argparse.Namespace) -> int:
         f"{run.tiles_skipped} of {run.tiles_total} tiles skipped",
         file=sys.stderr,
     )
-    args.output.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+    args.output.write_text(
+        json.dumps({"type": "FeatureCollection", "features": [_feature(one) for one in found]})
+    )
     return 0
 
 
-def _feature(target, about: dict) -> dict:
-    point = {"type": "Point", "coordinates": [target.lon, target.lat]}
-    return {
-        "type": "Feature",
-        "geometry": about.pop("outline", point),
-        "properties": {
-            "score": target.score, "column": target.column, "row": target.row, **about
-        },
-    }  # fmt: skip
+def _feature(about: dict) -> dict:
+    point = {"type": "Point", "coordinates": [about.pop("lon"), about.pop("lat")]}
+    return {"type": "Feature", "geometry": about.pop("outline", point), "properties": about}
 
 
 def _sample(args: argparse.Namespace) -> None:
@@ -127,6 +136,12 @@ def _training(args: argparse.Namespace) -> None:
     print(json.dumps(export(json.load(sys.stdin), args.folder)))
 
 
+def _learn(args: argparse.Namespace) -> int:
+    from .learning import main as train
+
+    return train(args.folder)
+
+
 def _align(_: argparse.Namespace) -> None:
     from .align import compare
 
@@ -156,6 +171,7 @@ def main() -> int:
     command.add_argument("output", type=Path)
     command.add_argument("--plugin", type=Path, required=True, help="folder of the algorithm")
     command.add_argument("--earlier", type=Path, help="older Sentinel-1 image of the same place")
+    command.add_argument("--land", type=Path, help="folder of the coastline, for its own checks")
     command.add_argument("--cutoff", type=float)
     command.add_argument("--batch-size", type=int, default=2)
     command.add_argument("--threads", type=int, help="limit on processor use")
@@ -197,6 +213,10 @@ def main() -> int:
     )
     command.add_argument("folder", type=Path)
     command.set_defaults(run=_training)
+
+    command = commands.add_parser("learn", help="train an algorithm further, as a folder says")
+    command.add_argument("folder", type=Path)
+    command.set_defaults(run=_learn)
 
     command = commands.add_parser("align", help="compare the places in the pictures on the input")
     command.set_defaults(run=_align)

@@ -72,7 +72,7 @@ class Checkup:
             text = (self.folder / REPORT).read_text("utf-8", "replace")
         except OSError:
             return "none"
-        if f"version {version('visint-baseline')}\n" not in text:
+        if f"version {version('navalytics-plus')}\n" not in text:
             return "none"
         return "passed" if PASSED in text else "failed"
 
@@ -116,7 +116,7 @@ class Checkup:
         if not self._closing:
             if not draft.is_file():
                 draft.write_text(
-                    f"VISINT baseline self-test, version {version('visint-baseline')}\n"
+                    f"Navalytics Plus self-test, version {version('navalytics-plus')}\n"
                     "RESULT: the test stopped before its end\n",
                     "utf-8",
                 )

@@ -36,6 +36,12 @@ def differences(found: dict[str, str], known: dict[str, str]) -> list[str]:
 def faults(folder: Path, plugin: Plugin) -> list[str]:
     """Files of a plug-in that are missing, and models that are not those it was made with."""
     wrong = []
+    for name, sum256 in plugin.files.items():
+        file = folder / plugin.name / name
+        if not file.is_file():
+            wrong.append(f"{plugin.name}/{name} is missing.")
+        elif fingerprint(file) != sum256:
+            wrong.append(f"{plugin.name}/{name} is not the file that plugin.json names.")
     for detector in plugin.detectors:
         if isinstance(detector.run, Command):
             continue  # what a command needs, only its author knows; the self-test tries it

@@ -1,10 +1,10 @@
 ; Installs for the current user only, without administrator rights (SEC-6).
 [Setup]
-AppId={{3C5643CB-87B6-4929-9612-BF9BD8B6D6CA}
-AppName=VISINT Baseline
+AppId={{BF002CF2-BF0D-4411-8E31-32BFD95E55A6}
+AppName=Navalytics Plus
 AppVersion={#Version}
-AppPublisher=VISINT Baseline
-DefaultDirName={localappdata}\Programs\VISINT Baseline
+AppPublisher=Navalytics Plus
+DefaultDirName={localappdata}\Programs\Navalytics Plus
 DisableProgramGroupPage=yes
 ; Always in the user's own profile, where other users cannot change the program.
 DisableDirPage=yes
@@ -12,7 +12,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputBaseFilename=visint-baseline-{#Version}-{#Kind}
+OutputBaseFilename=navalytics-plus-{#Version}-{#Kind}
 SetupIconFile=app.ico
 UninstallDisplayIcon={app}\app.ico
 Compression=lzma2/fast
@@ -24,7 +24,9 @@ WizardStyle=modern
 CloseApplications=yes
 
 [Files]
-Source: "{#App}\*"; Excludes: "\chat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+; The model files do not get smaller by packing them.
+Source: "{#App}\plugins\ships\models\*"; DestDir: "{app}\plugins\ships\models"; Flags: ignoreversion nocompression
+Source: "{#App}\*"; Excludes: "\plugins\ships\models\*,\chat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 #if Kind == "nvidia"
 Source: "{#App}\chat\*"; DestDir: "{app}\chat"; Tasks: chat; Flags: ignoreversion recursesubdirs
 ; The language model is two large files that seldom change. They lie beside the installer, so that
@@ -38,8 +40,10 @@ Source: "close.py"; Flags: dontcopy
 
 [InstallDelete]
 ; Files that an older version had and this one does not must not stay behind.
-; Not the plug-ins, because the user may have added some.
+; Of the plug-ins only the one that comes with the app, because the user may have added others.
 Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\plugins\ships\shipfinder"
+Type: filesandordirs; Name: "{app}\examples"
 Type: filesandordirs; Name: "{app}\chat\llama"
 #if Kind == "nvidia"
 Type: filesandordirs; Name: "{app}\chat"; Tasks: not chat
@@ -48,21 +52,24 @@ Type: filesandordirs; Name: "{app}\chat"
 #endif
 
 [UninstallDelete]
+; What Python wrote beside the plug-ins.
+Type: filesandordirs; Name: "{app}\plugins\ships"
+Type: filesandordirs; Name: "{app}\examples"
 Type: filesandordirs; Name: "{app}\python"
 
 [Tasks]
 Name: "airgapped"; Description: "This computer must never use the internet: leave out all internet functions"; Flags: unchecked
 #if Kind == "nvidia"
-Name: "chat"; Description: "Install the chat assistant, which answers questions about your targets and images (26 GB more)"; Flags: unchecked
+Name: "chat"; Description: "Install the chat assistant, which answers questions about your ships and images (26 GB more)"; Flags: unchecked
 #endif
 
 [Icons]
-Name: "{autoprograms}\VISINT Baseline"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
-Name: "{autoprograms}\VISINT Baseline guide"; Filename: "{app}\guide\index.html"
-Name: "{autodesktop}\VISINT Baseline"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+Name: "{autoprograms}\Navalytics Plus"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+Name: "{autoprograms}\Navalytics Plus guide"; Filename: "{app}\guide\index.html"
+Name: "{autodesktop}\Navalytics Plus"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; Description: "Open VISINT Baseline"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; Description: "Open Navalytics Plus"; Flags: postinstall nowait skipifsilent
 
 [Messages]
 ; The library with the operator's images and shapefiles is outside this folder (INS-6).
@@ -101,7 +108,7 @@ begin
   if not AskOldVersion('look', Answer) or (Answer <> 3) then
     exit;
   if SuppressibleMsgBox('The app is open, also if you closed its page in the browser. Setup closes it now.' + #13#10#13#10
-    + 'A running search for targets is paused and keeps its progress.',
+    + 'A running search is paused and keeps its progress. A training that runs is lost.',
     mbConfirmation, MB_OKCANCEL, IDOK) <> IDOK then
     Result := 'Nothing was changed. Run Setup again when the app may be closed.'
   else if not AskOldVersion('close', Answer) or (Answer <> 0) then

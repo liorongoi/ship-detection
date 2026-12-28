@@ -1,12 +1,13 @@
 """Uses an installed copy as an operator would: self-test, then one image from start to shapefile.
 
-    python installer/try.py "C:/.../VISINT Baseline"
+    python installer/try.py "C:/.../Navalytics Plus"
 
 Run it from the repository, with the development tools installed. The installed copy uses only
 its own Python.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,10 @@ from tests.conftest import large_sentinel2
 app = Path(sys.argv[1])
 python = app / "python" / ("python.exe" if sys.platform == "win32" else "bin/python3")
 plugins = app / "plugins"
+
+# An algorithm is added as anyone would add one: by copying its folder.
+added_one = plugins / "bright-spots"
+shutil.copytree(app / "examples" / added_one.name, added_one)
 
 subprocess.run(
     [python, "-I", "-m", "visint_worker.cli", "selftest", "--plugins", plugins, "--cpu"], check=True
@@ -64,10 +69,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         assert packages["coastline"] and packages["background"], packages
         algorithms = call("GET", "api/algorithms")
         assert not algorithms["problems"] and algorithms["ready"], algorithms
-        choice = next((a for a in algorithms["installed"] if "S2" in a["satellites"]), None)
-        if choice is None:
-            raise SystemExit("No plug-in reads Sentinel-2, so no image was tried")
-        call("PUT", "api/algorithms", {"name": choice["name"]})
+        assert [a["name"] for a in algorithms["installed"]] == [added_one.name, "ships"]
+        assert algorithms["now"]["name"] == "ships", algorithms
         assert len(call("GET", "api/land/light/5/20/13")) > 500
         [added] = call("POST", "api/images", {"paths": [str(image)]})
         assert added["problem"] is None, added
@@ -89,16 +92,31 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
                 line = {"start": [west + east, north - 0.01], "end": [west + east, north - 0.009]}
                 call("POST", "api/targets", {"image_id": picture["id"], "line": line})
             picture = call("GET", "api/images")[0]
-            question = {"text": "How many targets are there in all?"}
+            question = {"text": "How many ships are there in all?"}
             last = json.loads(call("POST", "api/chat", question).splitlines()[-1])
             print(f"{last} in {time.monotonic() - started:.0f} s")
             count = str(picture["targets"])
             assert last["answer"]["basis"] == "data" and count in last["answer"]["text"], last
-            assert "target" in last["answer"]["text"], last  # it once answered in French
+            assert "ship" in last["answer"]["text"], last  # it once answered in French
+
+        # The added algorithm has a library of its own, and the ships stay in theirs.
+        ships = call("GET", "api/images")[0]["targets"]
+        call("PUT", "api/algorithms", {"name": added_one.name})
+        assert call("GET", "api/images") == []
+        [added] = call("POST", "api/images", {"paths": [str(image)]})
+        call("POST", "api/jobs", {"image_ids": [added["image"]["id"]]})
+        done = wait(lambda: ended(call("GET", "api/now")["jobs"][0]), 600)
+        assert done["state"] == "done" and done["targets_so_far"] > 0, done
+        print(f"{done['targets_so_far']} finds by the added algorithm")
+        wait(lambda: call("GET", "api/images")[0]["shapefile"], 60)
+        wait(lambda: not call("GET", "api/now")["making_pictures"], 120)
+        call("PUT", "api/algorithms", {"name": "ships"})
+        assert call("GET", "api/images")[0]["targets"] == ships
         call("POST", "api/close")
         assert service.wait(30) == 0
         print("The installed app passed")
     finally:
         service.kill()
+        shutil.rmtree(added_one, ignore_errors=True)
         log = folder / "app.log"
         print(log.read_text("utf-8")[-3000:] if log.is_file() else "no log")

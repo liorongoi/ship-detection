@@ -23,7 +23,7 @@ def build(tmp_path, monkeypatch):
     check = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(check)
     plugins, area = tmp_path / "plugins", tmp_path / "area"
-    shutil.copytree(FILE.parents[1] / "plugins", plugins)
+    shutil.copytree(FILE.parents[1] / "examples", plugins)
     (area / "land").mkdir(parents=True)
     (area / "background.json").write_text("{}")
     save(area / "land" / "a.tif", np.ones((8, 8), "uint8"), 10)
@@ -33,7 +33,7 @@ def build(tmp_path, monkeypatch):
     return check.main, plugins, area
 
 
-def test_the_plugins_and_the_area_of_the_repository_pass(build, capsys):
+def test_the_examples_and_the_area_pass(build, capsys):
     build[0]()
     assert "3 plug-ins are complete, and all 2 files" in capsys.readouterr().out
 
@@ -44,6 +44,8 @@ def test_the_plugins_and_the_area_of_the_repository_pass(build, capsys):
         ("model", "is not the file"),
         ("missing", "water.onnx is missing"),
         ("about", "is not valid"),
+        ("listed", "bright-spots/data/more.bin is missing"),
+        ("changed", "bright-spots/data/more.bin is not the file"),
         ("none", "no plug-in"),
         ("pixel", "changed: land/a.tif"),
         ("area", "changed: background.json"),
@@ -58,6 +60,14 @@ def test_any_other_file_stops_the_build(build, fault, told):
         (plugins / "water-areas" / "water.onnx").unlink()
     elif fault == "about":
         (plugins / "bright-spots" / "plugin.json").write_text("{}")
+    elif fault in ("listed", "changed"):
+        place = plugins / "bright-spots"
+        about = json.loads((place / "plugin.json").read_text("utf-8"))
+        about["files"] = {"data/more.bin": "0" * 64}
+        (place / "plugin.json").write_text(json.dumps(about))
+        if fault == "changed":
+            (place / "data").mkdir()
+            (place / "data" / "more.bin").write_bytes(b"else")
     elif fault == "none":
         shutil.rmtree(plugins)
     elif fault == "pixel":

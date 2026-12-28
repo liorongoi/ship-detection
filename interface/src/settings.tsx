@@ -3,6 +3,7 @@ import { api } from './api';
 import { AisDialog } from './ais';
 import { useApp, type Theme } from './state';
 import { AlgorithmDialog } from './algorithm';
+import { TrainingDialog } from './training';
 import { SATELLITE, time } from './text';
 import { language, many, t, type Language } from './language';
 
@@ -14,6 +15,7 @@ export function Settings() {
   const [ais, setAis] = useState('');
   const [aisFile, setAisFile] = useState('');
   const [algorithms, setAlgorithms] = useState(false);
+  const [training, setTraining] = useState(false);
   const status = app.status;
   if (!status) return null;
   const { packages } = status;
@@ -90,8 +92,8 @@ export function Settings() {
         <Line name={t`Copy chosen images into the library`} about={t`Otherwise they stay in their own folder. Originals are never changed`}>
           <input type="checkbox" aria-label={t`Copy chosen images`} checked={app.copy} onChange={(e) => app.setCopy(e.target.checked)} />
         </Line>
-        <Line name={t`Outlines as shapefiles`} about={status.algorithm?.shape === 'area' ? t`Always on, because this algorithm finds areas` : t`One more file for each image, beside the one with the targets`}>
-          <input type="checkbox" aria-label={t`Outlines as shapefiles`} checked={status.extra_shapefiles} disabled={status.algorithm?.shape === 'area'} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
+        <Line name={app.wakes ? t`Outlines and wakes as shapefiles` : t`Outlines as shapefiles`} about={status.algorithm?.shape === 'area' ? t`Always on, because this algorithm finds areas` : app.wakes ? t`Two more files for each image, beside the one with the targets` : t`One more file for each image, beside the one with the targets`}>
+          <input type="checkbox" aria-label={app.wakes ? t`Outlines and wakes as shapefiles` : t`Outlines as shapefiles`} checked={status.extra_shapefiles} disabled={status.algorithm?.shape === 'area'} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
         </Line>
         <Line name={t`Orthophotos`} about={t`Your own GeoTIFF or MBTiles pictures, under the images on the map`}>
           {chosen && <>
@@ -126,7 +128,8 @@ export function Settings() {
           <button disabled={!!busy} onClick={save}>{busy === 'save' ? t`Saving…` : t`Save`}</button>
           <button disabled={!!busy} onClick={restore}>{busy === 'restore' ? t`Reading…` : t`Restore`}</button>
         </Line>
-        <Line name={t`Training data`} about={t`The targets you reviewed, with their pixels, in a folder you choose. They can improve an algorithm`}>
+        <Line name={t`Training data`} about={app.now.training ? t`A detector is being trained. Images wait until it ends` : status.algorithm?.learns ? t`The targets you reviewed. They improve the detectors here, or go with their pixels to a folder you choose` : t`The targets you reviewed, with their pixels, in a folder you choose. They can improve an algorithm`}>
+          {status.algorithm?.learns && <button onClick={() => setTraining(true)}>{app.now.training ? t`Training…` : t`Train`}</button>}
           <button disabled={!!busy} onClick={exportTraining}>{busy === 'training' ? t`Saving…` : t`Export`}</button>
         </Line>
         <Line name={t`Processor`} about={status.graphics_card || t`Less for target finding leaves more for your other programs`}>
@@ -159,6 +162,7 @@ export function Settings() {
           })}>{t`Close`}</button>
         </Line>
       </section>
+      {training && <TrainingDialog close={() => setTraining(false)} />}
       {algorithms && <AlgorithmDialog close={() => setAlgorithms(false)} />}
       {aisFile && <AisDialog path={aisFile} close={() => setAisFile('')} />}
     </div>

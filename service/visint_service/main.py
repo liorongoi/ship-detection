@@ -20,7 +20,8 @@ from typing import IO
 
 import uvicorn
 
-from .app import Service, create_app
+from .app import Service
+from .host import Host
 from .security import HEADER, new_secret, page_address
 
 if sys.platform == "win32":
@@ -69,7 +70,7 @@ def _session_file(folder: Path) -> Path:
     """
     if sys.platform != "win32":
         return folder / SESSION
-    place = Path(os.environ["LOCALAPPDATA"]) / "VisintBaseline" / "sessions"
+    place = Path(os.environ["LOCALAPPDATA"]) / "NavalyticsPlus" / "sessions"
     place.mkdir(parents=True, exist_ok=True)
     return place / f"{hashlib.sha256(str(folder).lower().encode()).hexdigest()[:32]}.json"
 
@@ -125,13 +126,13 @@ def _keep_log(folder: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="visint-service", description=__doc__)
-    default = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VisintBaseline"
+    default = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "NavalyticsPlus"
     beside = Path(__file__).parent / "interface"
-    parser.add_argument("--folder", type=Path, default=default, help="where the library is kept")
+    parser.add_argument("--folder", type=Path, default=default, help="where the libraries are kept")
     parser.add_argument(
         "--plugins", type=Path, default=PLUGINS, help="the algorithms that came with the app"
     )
-    parser.add_argument("--area", type=Path, help="default: `area` in the library folder")
+    parser.add_argument("--area", type=Path, help="default: `area` in that folder")
     parser.add_argument("--interface", type=Path, default=beside, help="the built web page")
     parser.add_argument("--chat", type=Path, help="folder of the language model, if installed")
     parser.add_argument(
@@ -160,15 +161,20 @@ def main() -> None:
         listener.listen(64)
         port = listener.getsockname()[1]
         secret = new_secret()
-        service = Service(
-            folder,
-            args.plugins.resolve(),
-            args.area or folder / "area",
-            may_go_online=not args.air_gapped,
-            chat=args.chat,
-            chat_on_processor=args.chat_on_processor,
-        )
-        app = create_app(service, secret, port, args.interface)
+        plugins = args.plugins.resolve()
+
+        def make(library: Path, algorithm: str) -> Service:
+            return Service(
+                library,
+                plugins,
+                args.area or folder / "area",
+                may_go_online=not args.air_gapped,
+                chat=args.chat,
+                chat_on_processor=args.chat_on_processor,
+                algorithm=algorithm,
+            )
+
+        app = Host(folder, plugins, make, secret, port, args.interface)
         _share_session(folder, port, secret)
         address = page_address(f"http://127.0.0.1:{port}", secret)
         print(address, flush=True)
@@ -176,7 +182,7 @@ def main() -> None:
             webbrowser.open(address)  # the listener already queues the request
         config = uvicorn.Config(app, log_config=None, timeout_graceful_shutdown=3)
         server = _Server(config)
-        app.state.close = server.finish
+        app.on_close(server.finish)
         try:
             server.run(sockets=[listener])
         finally:

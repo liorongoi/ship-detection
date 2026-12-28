@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from visint_contracts.api import ChatAnswer, ChatTable, Insights, Language
-from visint_contracts.plugin import Plugin
+from visint_contracts.plugin import Noun, Plugin, named
 
 from .hebrew import MONTHS, NOUNS, SENTENCES
 
@@ -48,10 +48,12 @@ class Choice:
 
 
 CLASSES: dict[str, str] = {}  # the Hebrew of what the algorithm in use finds
+NOUN = [Noun()]  # and what one of these is called, in both languages
 
 
 def teach(plugin: Plugin | None) -> None:
-    """The names of the plug-in's classes, which no sentence of the app can hold."""
+    """The names of the plug-in's classes, which no sentence of the app can hold, and its noun."""
+    NOUN[0] = plugin.noun if plugin else Noun()
     CLASSES.clear()
     for name, title in plugin.classes.items() if plugin else ():
         CLASSES.update(dict.fromkeys((title.en, name, name[:1].upper() + name[1:]), title.he))
@@ -61,11 +63,19 @@ def teach(plugin: Plugin | None) -> None:
 def told(text: str, language: Language) -> str:
     """The words of the service in this language. What is not known stays as it is."""
     if language == "en" or not LATIN.search(text):
-        return text
+        return _named(text)
     return _hebrew(text)
 
 
+def _named(text: str) -> str:
+    return named(text, NOUN[0])
+
+
 def _hebrew(text: str) -> str:
+    return _named(_translated(text))
+
+
+def _translated(text: str) -> str:
     parts = SENTENCE.split(text)
     each = [_sentence(part) for part in parts]
     if None in each:
@@ -128,16 +138,13 @@ def _part(text: str) -> str:
 
 
 def insights(found: Insights, language: Language) -> Insights:
-    if language == "en":
-        return found
-
     def bars(old: list) -> list:
         return [bar.model_copy(update={"name": say(bar.name)}) for bar in old]
 
     def gaps(old):
         return old and old.model_copy(update={"bars": bars(old.bars)})
 
-    say: Callable[[str], str] = _hebrew
+    say = _hebrew if language == "he" else _named
     return found.model_copy(
         update={
             "findings": [
@@ -163,23 +170,21 @@ def insights(found: Insights, language: Language) -> Insights:
 
 def answer(found: ChatAnswer, language: Language, own: str) -> ChatAnswer:
     """`own` is the text that is not the assistant's, but fixed. The rest it writes itself."""
-    if language == "en":
-        return found
-    change = {"tables": [_table(table) for table in found.tables]}
+    say = _hebrew if language == "he" else _named
+    change = {"tables": [_table(table, say) for table in found.tables]}
     if found.text == own:
-        change["text"] = _hebrew(own)
+        change["text"] = say(own)
     return found.model_copy(update=change)
 
 
-def _table(table: ChatTable) -> ChatTable:
+def _table(table: ChatTable, say: Callable[[str], str]) -> ChatTable:
     return table.model_copy(
         update={
-            "title": _hebrew(table.title),
-            "note": _hebrew(table.note) if table.note else "",
-            "columns": [_hebrew(name) for name in table.columns],
+            "title": say(table.title),
+            "note": say(table.note) if table.note else "",
+            "columns": [say(name) for name in table.columns],
             "rows": [
-                [_hebrew(cell) if isinstance(cell, str) else cell for cell in row]
-                for row in table.rows
+                [say(cell) if isinstance(cell, str) else cell for cell in row] for row in table.rows
             ],
         }
     )
@@ -187,21 +192,20 @@ def _table(table: ChatTable) -> ChatTable:
 
 def page(text: str, language: Language) -> str:
     """A whole page of the report: all words between its tags."""
-    if language == "en":
-        return text
 
     def words(found: re.Match[str]) -> str:
         plain = html.unescape(found[2])
         core = plain.strip()
         if not core:
             return found[0]
-        hebrew = _hebrew(core) if LATIN.search(core) else core
-        if found[1].startswith("<text"):  # a drawing has no direction of its own
-            hebrew = f"\u2067{hebrew}\u2069"
-        return found[1] + html.escape(plain.replace(core, hebrew), quote=False)
+        new = told(core, language)
+        if language == "he" and found[1].startswith("<text"):
+            new = f"\u2067{new}\u2069"  # a drawing has no direction of its own
+        return found[1] + html.escape(plain.replace(core, new), quote=False)
 
     head, style, rest = text.partition("</style>")
-    head = head.replace("<html lang='en'>", "<html lang='he' dir='rtl'>")
-    title = "<title>Targets in the area</title>"
-    head = head.replace(title, f"<title>{_hebrew('Targets in the area')}</title>")
+    if language == "he":
+        head = head.replace("<html lang='en'>", "<html lang='he' dir='rtl'>")
+    title = "Targets in the area"
+    head = head.replace(f"<title>{title}</title>", f"<title>{told(title, language)}</title>")
     return head + style + re.sub(r"(<[^>]+>)([^<]+)", words, rest)

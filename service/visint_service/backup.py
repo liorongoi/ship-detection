@@ -26,7 +26,7 @@ from . import orthophotos
 from .jobs import JobProblem
 from .processes import WORKER
 from .shapefiles import free_name
-from .store import Store, StoreError, safe_parts
+from .store import VERSION, Store, StoreError, safe_parts
 
 DATABASE = "project.db"
 READY, DRAFT = ".restore-ready", ".restore-draft"
@@ -38,6 +38,7 @@ TABLES = (
     "job",
     "detection",
     "fixed_object",
+    "wake",
     "ais_layer",
     "ais_position",
     "ais_match",
@@ -46,15 +47,17 @@ TABLES = (
 )
 # What this app gives to the rows whose numbers it uses as names.
 HEX, UUID = r"[0-9a-f]{32}", r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-NUMBERS = {"image_group": HEX, "image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID}
+NUMBERS = {"image_group": HEX, "image": HEX, "job": HEX, "ais_layer": HEX, "detection": UUID,
+           "wake": UUID}  # fmt: skip
 # Words reach the screen and the chat assistant, so they have an end. In bytes, up to 4 a letter:
 # a file name has at most 255 letters, and a note 1000.
 LONGEST, LONGEST_NOTE = 1300, 4000
 NOTES = ("note", "old_value", "new_value", "path", "source_path")
 # The app reads these itself, and `error` is cut before it is shown to the assistant.
-SHAPES = ("footprint", "usable_area", "settings", "outline", "before_ais", "column_mapping",
-          "error", "about")  # fmt: skip
+SHAPES = ("footprint", "usable_area", "settings", "outline", "line", "before_ais",
+          "column_mapping", "error", "about")  # fmt: skip
 LONGEST_S = 1800
+NAVALYTICS = 6  # the version of its database that can be taken over
 BAD = "This file is not a backup of this app, or it is damaged."
 
 
@@ -97,6 +100,7 @@ def _pack(file: zipfile.ZipFile, path: Path, place: str) -> None:
 def prepare(
     folder: Path,
     source: Path,
+    now: Plugin | None,
     worker: Sequence[str] = WORKER,
     try_out: Callable[[Path], None] = lambda _: None,
 ) -> None:
@@ -120,7 +124,14 @@ def prepare(
                     shutil.copyfileobj(part, copy, 1 << 20)
         os.replace(draft / DATABASE, draft / "received.db")
         _only_tables(draft / "received.db")
+        if _from_navalytics(draft / "received.db"):
+            if now is None or now.name != "ships":
+                raise JobProblem(
+                    "This is a backup of Navalytics. First choose the algorithm Ships."
+                )
+            _take_over(draft / "received.db")
         _rebuild(draft, folder)
+        _same_algorithm(draft / DATABASE, now)
         (draft / "received.db").unlink()
         _pictures_anew(draft, worker)
         try_out(draft)
@@ -225,6 +236,8 @@ def _check_rows(db: sqlite3.Connection) -> None:
             _check_shape({"type": "Polygon", "coordinates": [corners]}, "Polygon", 1)
     for (outline,) in db.execute("SELECT outline FROM main.detection WHERE outline IS NOT NULL"):
         _check_shape(json.loads(outline), "Polygon", 1)
+    for (line,) in db.execute("SELECT line FROM main.wake"):
+        _check_shape(json.loads(line), "LineString", 0)
     for name, about in db.execute("SELECT name, about FROM main.plugin"):
         if Plugin.model_validate_json(about).name != name:
             raise ValueError("not the algorithm of a library")
@@ -251,6 +264,48 @@ def _check_shape(shape: dict, kind: str, depth: int) -> None:
             raise ValueError("not on the earth")
     if kind != "MultiPolygon" and len(parts) < (4 if kind == "Polygon" else 2):
         raise ValueError("too few corners")
+
+
+def _from_navalytics(received: Path) -> bool:
+    """The ship detection app, which this one grew out of. It knows no plug-ins."""
+    with closing(sqlite3.connect(received)) as db:
+        found = "SELECT 1 FROM sqlite_schema WHERE name = ?"
+        return not db.execute(found, ("plugin",)).fetchone() and bool(
+            db.execute(found, ("detection",)).fetchone()
+        )
+
+
+def _take_over(received: Path) -> None:
+    """Gives its tables the names of this app. Its rows are the same."""
+    with closing(sqlite3.connect(received, autocommit=True)) as db:
+        db.execute("PRAGMA trusted_schema = OFF")
+        if db.execute("PRAGMA user_version").fetchone()[0] != NAVALYTICS:
+            raise JobProblem(
+                "This backup is of another version of Navalytics. Make it again with version "
+                "0.12.0."
+            )
+        for old, new in (
+            ("job RENAME COLUMN ships_so_far", "targets_so_far"),
+            ("detection RENAME COLUMN ship_type", "target_type"),
+            ("ais_layer RENAME COLUMN ships", "targets"),
+            ("ais_ship RENAME", "ais_target"),
+        ):
+            db.execute(f"ALTER TABLE {old} TO {new}")
+        db.execute("UPDATE decision SET field = 'target_type' WHERE field = 'ship_type'")
+        db.execute("CREATE TABLE plugin (name TEXT, about TEXT)")
+        db.execute(f"PRAGMA user_version = {VERSION}")
+
+
+def _same_algorithm(database: Path, now: Plugin | None) -> None:
+    with closing(sqlite3.connect(database)) as db:
+        row = db.execute("SELECT name FROM plugin").fetchone()
+        if row and now and row[0] != now.name:
+            raise JobProblem(
+                f"This backup belongs to the algorithm {row[0]}. Choose it first, then restore."
+            )
+        if row is None and now:
+            db.execute("INSERT INTO plugin VALUES (?, ?)", (now.name, now.model_dump_json()))
+            db.commit()
 
 
 def _rebuild(draft: Path, folder: Path) -> None:

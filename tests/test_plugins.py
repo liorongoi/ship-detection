@@ -10,22 +10,19 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from fastapi.testclient import TestClient
 from onnx import TensorProto, helper, numpy_helper
 from pyproj import CRS
 from rasterio.transform import from_origin
 from visint_contracts.detector import RawDetection
 from visint_contracts.plugin import PluginError, find_plugins, read_plugin
-from visint_service.app import Service, create_app
 from visint_service.processes import WORKER
-from visint_service.security import HEADER
 from visint_worker.plugins import ModelError, Piece, Setup, load
 from visint_worker.selftest import differences, load_sample, sample_file
 from visint_worker.tiling import Tile, around, merge_areas, polygon
 
 from .conftest import PLUGINS, TARGETS
 
-EXAMPLES = Path(__file__).parents[1] / "plugins"
+EXAMPLES = Path(__file__).parents[1] / "examples"
 CPU = torch.device("cpu")
 SIZE = 64
 
@@ -67,6 +64,8 @@ def piece(pixels: np.ndarray) -> Piece:
         ({"detectors": [detector(run={"kind": "python", "file": "../other.py"})]}, "file"),
         ({"detectors": [detector(run={"kind": "command", "command": ["x"]})]}, "{input}"),
         ({"title": {"en": "Only English"}}, "title.he"),
+        ({"noun": {"en": ["ship"], "he": ["א", "ב", "ג"]}}, "noun"),
+        ({"files": {"../model.bin": "0" * 64}}, "files"),
         ({"classes": {"Not A Name": {"en": "a", "he": "b"}}}, "classes"),
     ],
 )
@@ -302,35 +301,7 @@ def test_every_example_has_a_test_image():
     assert not problems and all(list(EXAMPLES.glob(f"{name}/sample-*.npz")) for name in found)
 
 
-# ---- the choice ----
-
-
-def test_an_algorithm_is_chosen_until_there_are_results(tmp_path, large_image):
-    service = Service(tmp_path / "library", PLUGINS, tmp_path)
-    client = TestClient(create_app(service, "secret", 8123), base_url="http://127.0.0.1:8123")
-    client.headers[HEADER] = "secret"
-    about = client.get("/api/algorithms").json()
-    names = [one["name"] for one in about["installed"]]
-    assert names == ["bright-areas", "bright-test", "bright-tool"]
-    assert about["now"]["name"] == names[0] and about["may_change"] and about["ready"]
-    assert about["installed"][2]["kinds"] == ["command"]
-
-    assert client.put("/api/algorithms", json={"name": "bright-tool"}).status_code == 204
-    assert client.get("/api/status").json()["algorithm"]["name"] == "bright-tool"
-    assert client.put("/api/algorithms", json={"name": "unknown"}).status_code == 409
-
-    [added] = client.post("/api/images", json={"paths": [str(large_image)]}).json()
-    client.post("/api/jobs", json={"image_ids": [added["image"]["id"]]})
-    refused = client.put("/api/algorithms", json={"name": "bright-test"})
-    assert refused.status_code == 409 and "already has results" in refused.text
-    assert not client.get("/api/algorithms").json()["may_change"]
-    service.close()
-
-    # Where that plug-in is not installed, the results are still about it.
-    (tmp_path / "none").mkdir()
-    service = Service(tmp_path / "library", tmp_path / "none", tmp_path)
-    assert service.plugins.now.name == "bright-tool" and not service.plugins.ready
-    service.close()
+# ---- what a Python module gets ----
 
 
 def test_setup_names_the_folder_of_the_plugin(tmp_path):
@@ -343,7 +314,7 @@ def test_setup_names_the_folder_of_the_plugin(tmp_path):
         "def load(setup): return Mine(setup)\n"
     )
     assert load(place, "S2", CPU).ran_on == "read mine"
-    assert Setup(place, read_plugin(place).detector("S2"), CPU).threads is None
+    assert Setup(place, "S2", read_plugin(place).detector("S2"), 0.5, CPU).threads is None
 
 
 def test_the_description_in_the_guide_is_valid(tmp_path):

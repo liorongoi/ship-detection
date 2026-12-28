@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import html
+import json
 import logging
 import shutil
 import threading
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
@@ -60,6 +62,7 @@ from visint_contracts.api import (
     Now,
     Orthophoto,
     OrthophotoRequest,
+    OwnTraining,
     PdfRequest,
     Problem,
     ProcessorLimit,
@@ -73,6 +76,8 @@ from visint_contracts.api import (
     TargetChange,
     TrainingExport,
     TrainingRequest,
+    TrainRequest,
+    VersionChoice,
 )
 from visint_contracts.plugin import Plugin
 
@@ -97,6 +102,7 @@ from .security import LocalOnly
 from .shapefiles import ShapefileWriter
 from .store import Store
 from .targets import Targets
+from .trainer import Trainer
 
 VIEWS = ("true", "nir", "vv", "vh")
 BACKGROUND = "background.json"
@@ -117,6 +123,7 @@ class Service:
         may_go_online: bool = True,
         chat: Path | None = None,
         chat_on_processor: bool = False,
+        algorithm: str | None = None,
     ) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         self.folder, self.area = folder, area
@@ -126,7 +133,7 @@ class Service:
         self._seen: tuple = ()
         backup.finish(folder)
         self.store = store = Store(folder / "project.db")
-        self.plugins = Plugins(store, plugins, self.library_changed)
+        self.plugins = Plugins(store, plugins, algorithm)
         with store.transaction() as db:
             load_fixed_objects(db, area / "fixed_objects.json")
         self.matcher = Matcher(store, area, self.library_changed)
@@ -135,7 +142,7 @@ class Service:
             folder / "output",
             self.library_changed,
             self.matcher.match_due,
-            always=lambda: (now := self.plugins.now) is not None and now.shape == "area",
+            plugin=lambda: self.plugins.now,
         )
         self.ais = Ais(store, folder, self.library_changed)
         self.library = Library(store, folder, self.plugins, self.library_changed, worker, pictures)
@@ -143,6 +150,15 @@ class Service:
             store, folder / "jobs", self.plugins, area, self.shapefiles, self.changed, worker
         )
         self.groups = Groups(store, self.library, self.jobs, self.library_changed)
+        self.trainer = Trainer(
+            store,
+            folder / "trained",
+            self.plugins,
+            self.jobs,
+            self.changed,
+            self.library_changed,
+            worker,
+        )
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
         self.internet = Internet(folder, locked=not may_go_online)
         self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
@@ -160,6 +176,12 @@ class Service:
 
     def try_out(self, folder: Path) -> None:
         """Reads a library that is about to be restored in every way that the page will."""
+        try:
+            self._try_out(folder)
+        finally:
+            language.teach(self.plugins.now)
+
+    def _try_out(self, folder: Path) -> None:
         other = Service(folder, self.plugins.folder, self.area, self.library.worker, False, False)
         other.library.check_all()
         other.jobs.jobs()
@@ -167,8 +189,17 @@ class Service:
         other.orthophotos.all()
         other.ais.layers()
         other.ais.on_map()
+        other.targets.wakes()
         other.targets.on_map(None)
         other.targets.check_all()
+
+    @property
+    def busy(self) -> bool:
+        """Whether images or a training are under way. Downloads and map pictures go on later."""
+        return bool(
+            self.trainer.progress
+            or any(job.state in ("running", "queued") for job in self.jobs.jobs())
+        )
 
     def changed(self) -> None:
         self.change += 1
@@ -189,6 +220,7 @@ class Service:
         self.chat.close()
         self.checkup.close()
         self.downloads.close()
+        self.trainer.close()
         self.jobs.close()
         self.library.close()
         self.shapefiles.close()
@@ -212,6 +244,7 @@ class Service:
                 one.model_copy(update={"error": told(one.error)}) if one.error else one
                 for one in self.downloads.all()
             ],
+            training=self.trainer.progress,
             locked_shapefiles=locked,
         )
 
@@ -237,6 +270,7 @@ class Service:
             shape=plugin.shape,
             classes=[Named(name=n, title=getattr(w, language)) for n, w in plugin.classes.items()],
             features=list(plugin.features),
+            learns=any(d.learns for d in plugin.detectors),
             compares=any(d.earlier_image for d in plugin.detectors),
             kinds=sorted({d.run.kind for d in plugin.detectors}),
         )
@@ -257,6 +291,7 @@ def create_app(
     secret: str,
     port: int,
     interface: Path | None = None,
+    change: Callable[[str], Awaitable[None]] | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def life(_: FastAPI) -> AsyncIterator[None]:
@@ -266,7 +301,7 @@ def create_app(
 
     # No interactive documentation: that page loads files from the internet.
     app = FastAPI(
-        title="VISINT baseline", version="1", docs_url=None, redoc_url=None, lifespan=life
+        title="Navalytics Plus", version="1", docs_url=None, redoc_url=None, lifespan=life
     )
     problems: dict[int | str, dict] = {n: {"model": Problem} for n in (403, 404, 409, 500)}
     library, jobs, targets = service.library, service.jobs, service.targets
@@ -294,7 +329,7 @@ def create_app(
     @app.get("/api/status", responses=problems)
     def status() -> Status:
         return Status(
-            version=version("visint-baseline"),
+            version=version("navalytics-plus"),
             air_gapped=not service.internet.on,
             can_go_online=not service.internet.locked,
             free_disk_gb=round(shutil.disk_usage(service.folder).free / 1e9, 1),
@@ -349,7 +384,13 @@ def create_app(
     @app.post("/api/restore", status_code=204, responses=problems)
     def restore(request: RestoreRequest) -> None:
         """Gets a backup ready. It takes the place of this library at the next start."""
-        backup.prepare(service.folder, Path(request.path), service.library.worker, service.try_out)
+        backup.prepare(
+            service.folder,
+            Path(request.path),
+            service.plugins.now,
+            service.library.worker,
+            service.try_out,
+        )
 
     @app.post("/api/training", responses=problems)
     def export_training_data(request: TrainingRequest) -> TrainingExport:
@@ -359,6 +400,34 @@ def create_app(
         )
         return TrainingExport(folder=str(folder), targets=targets, left_out=left_out)
 
+    @app.get("/api/detectors", responses=problems)
+    def own_training() -> OwnTraining:
+        """What the detectors can learn from, and the versions that they learned (DET-9)."""
+        found = service.trainer.state()
+        return found.model_copy(
+            update={
+                "problem": found.problem and told(found.problem),
+                "detectors": [
+                    one.model_copy(update={"missing": one.missing and told(one.missing)})
+                    for one in found.detectors
+                ],
+            }
+        )
+
+    @app.post("/api/detectors/training", status_code=204, responses=problems)
+    def train(request: TrainRequest) -> None:
+        """Trains on the reviewed targets. Images wait in the queue until it ends."""
+        service.trainer.start(request.satellite)
+
+    @app.delete("/api/detectors/training", status_code=204, responses=problems)
+    def stop_training() -> None:
+        service.trainer.stop()
+
+    @app.put("/api/detectors/in-use", status_code=204, responses=problems)
+    def use_version(choice: VersionChoice) -> None:
+        """Counts for images that are processed from now on."""
+        service.trainer.use(choice.satellite, choice.id)
+
     @app.get("/api/algorithms", responses=problems)
     def algorithms() -> Algorithms:
         """The plug-ins that came with the app, and which one this library uses."""
@@ -366,14 +435,14 @@ def create_app(
         return Algorithms(
             now=service.algorithm(found.now),
             ready=found.ready,
-            may_change=not found.locked,
             installed=[service.algorithm(one) for one in found.installed.values()],
             problems=found.problems,
         )
 
     @app.put("/api/algorithms", status_code=204, responses=problems)
-    def choose_algorithm(choice: AlgorithmChoice) -> None:
-        service.plugins.choose(choice.name)
+    async def choose_algorithm(choice: AlgorithmChoice) -> None:
+        """Opens the library of another algorithm. The page has to be loaded again."""
+        await change(choice.name)
 
     @app.post("/api/self-test", status_code=204, responses=problems)
     def run_self_test() -> None:
@@ -387,7 +456,7 @@ def create_app(
 
     @app.put("/api/extra-shapefiles", status_code=204, responses=problems)
     def switch_extra_shapefiles(change: Switch) -> None:
-        """Files with the outlines, beside each shapefile (OUT-8)."""
+        """Files with the outlines and the wakes, beside each shapefile (OUT-8)."""
         service.shapefiles.switch_extra(change.on)
         service.library_changed()
 
@@ -662,6 +731,10 @@ def create_app(
     def set_fixed(target_id: str, change: FixedChange) -> Target:
         return targets.set_fixed(target_id, change.fixed)
 
+    @app.get("/api/wakes", response_model=None, responses=problems)
+    def wakes() -> dict[str, Any]:
+        return targets.wakes()
+
     @app.get("/api/fixed-objects", responses=problems)
     def fixed_objects() -> dict[str, Any]:
         """Platforms, turbines and what the operator added, as GeoJSON points."""
@@ -772,11 +845,31 @@ def create_app(
 
         @app.get("/", include_in_schema=False)
         def start_page() -> HTMLResponse:
-            """The page learns its language here, before it draws anything."""
+            """The page learns its language and its words here, before it draws anything."""
             text = (interface / "index.html").read_text("utf-8")
-            if service.language.now == "he":
-                text = text.replace('<html lang="en">', '<html lang="he" dir="rtl">', 1)
+            words = 'lang="he" dir="rtl"' if service.language.now == "he" else 'lang="en"'
+            if now := service.plugins.now:
+                about = {
+                    "name": now.name,
+                    "noun": now.noun.model_dump(),
+                    "wakes": "wakes" in now.features,
+                }
+                words += f' data-algorithm="{html.escape(json.dumps(about))}"'
+            text = text.replace('<html lang="en">', f"<html {words}>", 1)
             return HTMLResponse(text, headers={"cache-control": "no-store"})
+
+        @app.get("/guide/{place:path}", include_in_schema=False)
+        def guide(place: str) -> Response:
+            """With the same word for what the algorithm finds as on the buttons of the page."""
+            known = {
+                f"{folder}{name}.html" for folder in ("", "he/") for name in ("index", "admin")
+            }
+            if place in known:
+                text = (interface / "guide" / place).read_text("utf-8")
+                return HTMLResponse(language.told(text, "en"))
+            if place == "guide.css":
+                return FileResponse(interface / "guide" / place)
+            return Response(status_code=404)
 
         app.mount("/", StaticFiles(directory=interface, html=True), name="interface")
 

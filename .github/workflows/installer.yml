@@ -36,14 +36,18 @@ jobs:
         with:
           node-version: 22
       - run: pip install -e .[dev] uv
-      - name: Keep the area package between runs
+      - name: Keep the models and the area package between runs
         id: data
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: data
-          key: data-${{ hashFiles('tools/make_area.py') }}
+          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_fast_models.py', 'tools/convert_model.py', 'tools/make_area.py', 'plugins/ships/shipfinder/descriptions.py') }}
       - if: steps.data.outputs.cache-hit != 'true'
-        run: python tools/make_area.py data/area
+        run: |
+          python tools/get_models.py data/models
+          if ($LASTEXITCODE) { exit 1 }
+          python tools/make_area.py data/area
+          if ($LASTEXITCODE) { exit 1 }
       # Kept at once, so that a failure below does not mean fetching all of it again.
       - if: steps.data.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -69,6 +73,7 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --version 6.7.3 -y --no-progress }
+          Copy-Item data\models plugins\ships\models -Recurse
           .\installer\build.ps1 -Area data\area -Output $env:WORK -Gpu:$${{ matrix.kind == 'nvidia' }}
       - name: Get the language model, which lies beside the NVIDIA installer
         if: matrix.kind == 'nvidia'
@@ -78,9 +83,9 @@ jobs:
         run: .\installer\try.ps1 -Folder $env:WORK
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: visint-baseline-installer-${{ matrix.kind }}
+          name: navalytics-plus-installer-${{ matrix.kind }}
           path: |
-            work/visint-baseline-*
+            work/navalytics-plus-*
             work/checksums.txt
           compression-level: 0
           retention-days: 30

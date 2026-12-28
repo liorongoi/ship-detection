@@ -1,11 +1,15 @@
-# VISINT baseline
+# Navalytics Plus
 
-A Windows app for interpreting satellite images, **without an algorithm of its own**. It brings the
-rest: reading Sentinel-1, Sentinel-2 and Landsat 8/9 images, the queue, the map, the review, the
-insights, shapefiles, the chat assistant and the installers, all offline and in English and Hebrew. What it looks
-for comes from a plug-in, a folder in `plugins`.
+A Windows app that finds ships in satellite images as Navalytics 0.12.0 does, **and takes other
+algorithms too**. It reads Sentinel-1, Sentinel-2 and Landsat 8/9 images, and has a queue, a map, a
+review, insights, shapefiles, a chat assistant and training on reviewed targets, all offline and in
+English and Hebrew. What it looks for comes from a plug-in, a folder in `plugins`. The one for ships
+is `plugins/ships`.
 
-**Start with [docs/plugins.md](docs/plugins.md)**, which tells how to connect an algorithm:
+It is installed beside Navalytics and shares nothing with it. A backup of Navalytics 0.12.0 can be
+restored into its library for ships.
+
+**[docs/plugins.md](docs/plugins.md)** tells how to connect an algorithm:
 
 | Way | You bring |
 |---|---|
@@ -13,12 +17,13 @@ for comes from a plug-in, a folder in `plugins`.
 | Command | Any program that reads a GeoTIFF and writes GeoJSON |
 | Python | A module with one function, for everything else |
 
-Three examples come with it: `bright-spots` (Python), `water-areas` (model file) and `hot-spots`
+Three examples are in `examples`: `bright-spots` (Python), `water-areas` (model file) and `hot-spots`
 (command). They show the way and are not detectors to rely on.
 
 | Folder | What it holds |
 |---|---|
-| `plugins` | The algorithms |
+| `plugins` | The algorithms. The numbers behind the ship detection are in `docs/models.md` |
+| `examples` | Algorithms to copy from |
 | `contracts` | The records, database tables and plug-in description that the parts share |
 | `service` | The local web service, on 127.0.0.1 only |
 | `worker` | Reads images and runs the algorithms, in its own process |
@@ -38,9 +43,11 @@ pytest
 ruff check .
 ```
 
-Run the app. It opens in the browser, and keeps its library in the folder you name:
+Run the app. It opens in the browser, and keeps its libraries in the folder you name. The models take
+about 7 GB to download once, and 2.4 GB after that:
 
 ```
+python tools/get_models.py
 cd interface && npm ci && npm run build && cd ..
 python tools/make_area.py D:\targets\area
 visint-service --folder D:\targets --area D:\targets\area
@@ -50,7 +57,7 @@ Or run a plug-in on one image without it, and test all of them:
 
 ```
 visint-worker recognise D:\images\S2B_MSIL1C_....SAFE
-visint-worker detect D:\images\S2B_MSIL1C_....SAFE targets.geojson --plugin plugins\bright-spots
+visint-worker detect D:\images\S2B_MSIL1C_....SAFE targets.geojson --plugin plugins\ships
 visint-worker selftest --plugins plugins
 ```
 

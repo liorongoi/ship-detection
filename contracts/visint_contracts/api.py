@@ -50,7 +50,10 @@ class Motion(StrEnum):
 
 
 class MotionBasis(StrEnum):
+    WAKE = "wake"
+    NO_WAKE = "no_wake"
     NO_SEARCH = "no_search"
+    BANDS = "bands"
     MODEL = "model"
     AIS = "ais"
     OPERATOR = "operator"
@@ -84,7 +87,8 @@ class Algorithm(Record):
     where: Literal["sea", "land", "anywhere"]
     shape: Literal["box", "area"]
     classes: list[Named]
-    features: list[Literal["motion", "ais"]]
+    features: list[Literal["motion", "ais", "wakes"]]
+    learns: bool = Field(description="Whether it can be trained on reviewed targets")
     compares: bool = Field(description="Whether it looks at an earlier radar image too")
     kinds: list[Literal["python", "model", "command"]] = Field(
         description="How it runs. The app cannot check what python and command do"
@@ -94,7 +98,6 @@ class Algorithm(Record):
 class Algorithms(Record):
     now: Algorithm | None
     ready: bool = Field(description="Whether the one in use is installed")
-    may_change: bool = Field(description="Only while the library has no results")
     installed: list[Algorithm]
     problems: list[str] = Field(description="Plug-ins that cannot be used, and why")
 
@@ -119,7 +122,9 @@ class Status(Record):
     processor: ProcessorShare
     graphics_card: str = Field(description="What the self-test found, or empty before it ran")
     language: Language = Field(description="Of the page, its messages and the report (UI-10)")
-    extra_shapefiles: bool = Field(description="Whether outlines get files too")
+    extra_shapefiles: bool = Field(
+        description="Whether outlines, and wakes if there are any, get files too"
+    )
     self_test: Literal["none", "running", "passed", "failed"]
     packages: Coverage
     algorithm: Algorithm | None = Field(description="The one in use")
@@ -386,6 +391,58 @@ class TrainingExport(Record):
     left_out: int = Field(description="Targets whose image files are not there any more")
 
 
+class CheckedTargets(Record):
+    """How a detector did on images that were kept apart, at its cut-off."""
+
+    found: int
+    false: int
+
+
+class OwnVersion(Record):
+    """A detector that learned from the operator's own reviewed targets (DET-9)."""
+
+    id: str
+    number: int
+    made_utc: datetime
+    targets: int = Field(description="Targets that it learned from")
+    others: int = Field(description="Declined detections that it learned from")
+    lost_images: int = Field(description="Reviewed images that could not be read")
+    cutoff: float = Field(description="Its own score cut-off, with which it finds as many targets")
+    checked: int = Field(description="Reviewed targets that were kept apart for the comparison")
+    before: CheckedTargets = Field(description="The published detector on those")
+    after: CheckedTargets = Field(description="This version on those")
+    in_use: bool
+
+
+class OwnDetector(Record):
+    satellite: Satellite = Field(description="L8 stands for both Landsat satellites")
+    targets: int
+    others: int
+    images: int
+    missing: str | None = Field(description="Why a training cannot begin yet")
+    versions: list[OwnVersion]
+
+
+class OwnTraining(Record):
+    detectors: list[OwnDetector]
+    problem: str | None = Field(description="Why the last training failed")
+
+
+class TrainingProgress(Record):
+    satellite: Satellite
+    stage: str
+    progress: float | None = None
+
+
+class TrainRequest(Record):
+    satellite: Satellite
+
+
+class VersionChoice(Record):
+    satellite: Satellite
+    id: str | None = Field(description="Nothing goes back to the published detector")
+
+
 class ProcessorLimit(Record):
     share: ProcessorShare
 
@@ -401,6 +458,7 @@ class Now(Record):
     library: int = Field(description="Goes up when images or targets changed, so fetch them again")
     making_pictures: int
     downloads: list[Download]
+    training: TrainingProgress | None = None
     locked_shapefiles: list[str] = Field(
         description="Images whose shapefile another program holds open (OUT-6)"
     )

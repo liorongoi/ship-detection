@@ -1,6 +1,8 @@
+import json
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import shapefile
@@ -215,3 +217,24 @@ def test_no_image_writes_the_files_of_another():
     other = free_name(long + "M", number, [long])
     assert file_name(other) != file_name(long)
     assert free_name("Q", number, ["Q", "Q 12345678"]) == f"Q {number}"
+
+
+@pytest.mark.parametrize(("features", "kind"), (((), "CLASS"), (("wakes",), "SHIP_TYPE")))
+def test_the_columns_for_ships_are_those_of_navalytics(tmp_path, features, kind):
+    store = Store(tmp_path / "project.db")
+    with store.transaction() as db:
+        db.execute(IMAGE, ("i", "c"))
+        db.execute(TARGET, ("d",))
+        db.execute("UPDATE detection SET target_type = 'cargo', motion = 'moving'")
+        line = json.dumps({"type": "LineString", "coordinates": [[50, 15], [51, 15]]})
+        db.execute("INSERT INTO wake VALUES ('w', 'i', 'd', ?, 0.8)", (line,))
+        ShapefileWriter.mark(db, "i")
+    about = SimpleNamespace(features=features, shape="box")
+    writer = ShapefileWriter(store, tmp_path / "output", plugin=lambda: about)
+    writer.switch_extra(True)
+    writer.write_due()
+    with shapefile.Reader(str(tmp_path / "output" / "n")) as reader:
+        [row] = [record.as_dict() for record in reader.records()]
+    assert row[kind] == "cargo" and row.get("WAKE") == ("yes" if features else None)
+    assert ("AREA_M2" in row) == (not features)
+    assert (tmp_path / "output" / "n_wake.shp").exists() == bool(features)

@@ -60,6 +60,13 @@ def sample_file(plugin: Path, satellite: str) -> Path:
     return plugin / f"sample-{satellite}.npz"
 
 
+def _test_image(folder: Path, plugin: Plugin, satellite: str) -> Path:
+    """Its own, or that of another satellite with the same detector."""
+    its = sample_file(folder, satellite)
+    others = (sample_file(folder, s) for s in plugin.detector(satellite).satellites)
+    return next((file for file in (its, *others) if file.is_file()), its)
+
+
 def make_sample(plugin: Path, product: Path, lon: float, lat: float) -> int:
     """Saves the tile around a place with what the plug-in finds there now."""
     image = recognise(product)
@@ -169,7 +176,7 @@ def _check(
     say: Callable[[str], None],
 ) -> bool:
     try:
-        sample = load_sample(sample_file(folder, satellite))
+        sample = load_sample(_test_image(folder, plugin, satellite))
         runner = load(folder, satellite, device, allow_graphics=allow_graphics)
         [found] = runner.find([sample.piece])
     except (ModelError, SampleError) as error:
@@ -220,7 +227,7 @@ def run(
         echo(line)
 
     choice = choose_device(allow_gpu)
-    say(f"VISINT baseline self-test, version {version('visint-baseline')}")
+    say(f"Navalytics Plus self-test, version {version('navalytics-plus')}")
     say(f"{datetime.now(UTC):%Y-%m-%d %H:%M} UTC")
     say("")
     for line in _computer(choice):
@@ -240,7 +247,7 @@ def run(
                 say("")
                 say(f"{plugin.name} {plugin.version}, {satellite.value}, {where}")
                 folder = plugins / plugin.name
-                if not sample_file(folder, satellite).is_file():
+                if not _test_image(folder, plugin, satellite).is_file():
                     say("  Not tested, because the plug-in has no test image for this satellite")
                     continue
                 passed = _check(plugin, satellite, folder, device, allow_gpu, say) and passed

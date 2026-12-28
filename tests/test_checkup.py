@@ -12,7 +12,7 @@ from .test_service import IMAGE
 WRITES = """
 import sys
 sys.argv[1:4] = []
-open(sys.argv[2], "w").write("VISINT baseline self-test, version {version}\\nRESULT: {result}\\n")
+open(sys.argv[2], "w").write("Navalytics Plus self-test, version {version}\\nRESULT: {result}\\n")
 """
 
 
@@ -20,7 +20,7 @@ open(sys.argv[2], "w").write("VISINT baseline self-test, version {version}\\nRES
 def make(tmp_path):
     def with_result(result, script=WRITES):
         store = Store(tmp_path / "project.db")
-        program = script.replace("{version}", version("visint-baseline")).replace(
+        program = script.replace("{version}", version("navalytics-plus")).replace(
             "{result}", result
         )
         # Called as: python -c PROGRAM selftest --models FOLDER --report FILE

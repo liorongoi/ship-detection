@@ -25,3 +25,5 @@ kernel.errors.txt
 service/visint_service/interface/
 /work/
 /data/
+# The published models, from tools/get_models.py
+/plugins/ships/models

@@ -12,8 +12,9 @@ needs to run.
 | Command | `command` | Any program | You have a tool that reads a GeoTIFF and writes GeoJSON, in any language |
 | Python | `python` | A module with `load(setup)` | You need your own steps before or after the network, an NVIDIA card, or no network at all |
 
-Each has an example to copy: `water-areas` (model file), `hot-spots` (command) and `bright-spots`
-(Python).
+Each has an example to copy, in the folder `examples`: `water-areas` (model file), `hot-spots`
+(command) and `bright-spots` (Python). The app does not run them from there. `plugins/ships` is a
+large one in Python, with everything that a plug-in can do.
 
 The app cuts the image into tiles, hides clouds, leaves out land or sea, joins what lies in two
 tiles, puts everything on the map, and does the review, the insights, the report and the shapefiles.
@@ -25,8 +26,9 @@ if its checksum is right.
 
 ## Step by step
 
-1. Copy the example that is nearest to `plugins/<name>`, and give `name` in `plugin.json` the same
-   value.
+1. Copy the example that is nearest to `plugins/<name>`. In an installed copy, `plugins` is in
+   `%LOCALAPPDATA%\Programs\Navalytics Plus`. Close the app before you change it, and give `name` in
+   `plugin.json` the same value.
 2. Fill in `plugin.json`, and put the model, the program or the module beside it.
 3. Try it on one image. The result is a GeoJSON file, which QGIS opens:
 
@@ -44,12 +46,13 @@ if its checksum is right.
    ```
 
    Make one for each satellite. The self-test says "Not tested" for one without it.
-5. Start the app with a new library, and choose the algorithm in Settings, Algorithm. If it is not in
+5. Start the app, and choose the algorithm in Settings, Algorithm. If it is not in
    the list, the same window says what is wrong with its `plugin.json`.
-6. Delete the examples from `plugins` before you build an installer for operators.
+Each algorithm has a library of its own, in `libraries/<name>` of the app's folder, because the results
+of two could not be told apart. A change in Settings opens the other library, and loses nothing.
 
-One library uses one algorithm. After the first run it takes no other, because the results could not
-be told apart.
+`visint-worker` is there after `pip install -e .` in this repository. In an installed copy, write
+`python\python.exe -I -m visint_worker.cli` in its place, in the program folder.
 
 ## plugin.json
 
@@ -57,6 +60,8 @@ be told apart.
 {
   "name": "storage-tanks",
   "title": { "en": "Storage tanks", "he": "מכלי אחסון" },
+  "noun": { "en": ["tank", "tanks"], "he": ["מכל", "מכלים", "מכל"] },
+  "unknown": "owner, contents or purpose",
   "version": "1",
   "where": "land",
   "shape": "box",
@@ -89,11 +94,14 @@ A word that is misspelled or unknown is refused, with its place in the file.
 |---|---|
 | `name` | Small letters, digits, `-` and `_`. The folder has the same name |
 | `title` | What the operator sees, in both languages |
+| `noun` | What one of its finds is called: one and several, and in Hebrew also the form before another noun, as in ספינת משא. Every screen, message, report and answer uses it. "Target" if left out. Hebrew sentences around it are feminine |
+| `unknown` | What nobody can tell about one from an image. The chat assistant says so when asked |
 | `version` | Raise it with every change of the algorithm. It is stored with each result |
 | `where` | `sea`, `land` or `anywhere`. The rest is not searched, where the area package has a coastline |
 | `shape` | `box` for single things, `area` for outlines |
 | `classes` | The types it tells apart, at most 24 letters each. Leave it out if there is only one |
-| `features` | `motion` if targets can move: shows heading, speed, lanes and moving or standing. `ais` if they can carry AIS |
+| `features` | `motion` if targets can move: shows heading, speed, lanes and moving or standing. `ais` if they can carry AIS. `wakes` for ships: shows their wakes, and gives the shapefile the columns of Navalytics |
+| `files` | Big files that are not in the repository, with their checksums: `{"models/net.safetensors": "…"}`. A build of the installer stops if one is missing or another |
 | `detectors` | One entry for each group of satellites that share their settings |
 
 Each entry of `detectors`:
@@ -109,6 +117,7 @@ Each entry of `detectors`:
 | `same_within_px` | Two boxes whose middles are this near are one target | 10 |
 | `confidence` | `slope` and `offset` that make a true share from a score. Measure them on reviewed targets | the score itself |
 | `earlier_image` | Only for `S1`: also gives an older image of the same place. `ideal_age_days`, `oldest_days`, `newest_days` | none |
+| `learns` | The name and version of the network, if the operator can train it further on reviewed targets. Needs `learn` in the Python module, below | none |
 | `run` | One of the three ways, below | needed |
 
 ### The pixels
@@ -201,8 +210,8 @@ class Mine:
 
 
 def load(setup):
-    # setup.folder, setup.detector, setup.device (a torch device), setup.threads,
-    # setup.allow_graphics, setup.scratch
+    # setup.folder, setup.satellite, setup.detector, setup.cutoff, setup.device (a torch device),
+    # setup.threads, setup.allow_graphics, setup.scratch, setup.learned
     return Mine()
 ```
 
@@ -215,21 +224,45 @@ def load(setup):
 - `worth(self, pixels)` may say `False` after a quick look, so that the tile is skipped.
 - `finish(self, scene, found)` may change or drop finds after the tiles are joined. `scene.read(tile)`
   gives pixels of any place.
+- `check(self, job, found)` sees the finds after the filters of the app, as dictionaries with `column`,
+  `row`, `lon`, `lat`, `score` and what is known. It may add to them: `reason` hides one, `flags`
+  warns, and `length_m`, `width_m`, `heading_deg`, `speed_kn`, `motion`, `motion_by`, `kind` and `wake`
+  measure it. `job.scene` gives pixels, `job.say({"stage": "…"})` tells the operator what is under way,
+  and if `job.paused()` it returns `False`, to be called again later. Else it returns `True`.
+  `plugins/ships/plugin.py` shows it.
 - `piece.transform` and `piece.crs` lead to the map.
 - NumPy, PyTorch, torchvision, safetensors, OpenVINO, rasterio and shapely are there. For others, add them to
   `pyproject.toml` and `installer/requirements.txt`.
 - Load models from `setup.folder`, never from the internet: the app has to work without it. Do not open
   a `.pt` or `.pkl` file that you did not make, because it can hold a program. Use `safetensors`.
 
+### Training on reviewed targets
+
+With `learns`, Settings, Training data offers to train the detector. The module then also has:
+
+```python
+def learn(folder, order, say):
+    ...  # train, and leave one file, learned.safetensors, in the folder
+    return {"sha256": "…", "cutoff": 0.62, "targets": 80, "learned_targets": 320, ...}
+```
+
+`order` holds the satellite, the usual cut-off, and each reviewed image with its path, whether it is
+kept apart to compare (`check`), and its targets with `lon`, `lat` and a `label`: `target`, `other`
+or `unknown`. `say` tells the progress. `plugins/ships/shipfinder/learn.py` shows all the fields of the
+answer. If the operator chooses a trained version, `load` gets it as `setup.learned`, with its folder,
+file and checksum. Trained versions belong to the name in `learns`, so change that name when the
+network changes.
+
 ## Before you rely on it
 
 - Run it on images that it was not trained on, review the targets, and count what it missed and what it
   made up. The app does not know how good an algorithm is.
 - Settings, Training data, Export gives the reviewed targets with their pixels, to train it further.
-- The filters for surf, sun glint and wakes of the ship detection app are not in this baseline. An
-  algorithm for the sea may need such a step in `finish`.
-- The chat assistant takes the words for targets from the plug-in. Its test with a language model
-  (`tools/try_chat_models.py`) was not run again since the ship detection was taken out.
+- Surf, sun glint and dust fool many algorithms at sea. `plugins/ships` checks for them in `surf.py` and
+  `sea.py`, which another algorithm for the sea can copy.
+- The chat assistant uses the noun of the plug-in, also in the questions to the language model. With
+  that of the ships its instructions are nearly word for word those of Navalytics 0.12.0, which were
+  tested. With another noun they were not: run `tools/try_chat_models.py`.
 
 ## Another satellite or image source
 

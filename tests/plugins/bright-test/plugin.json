@@ -43,6 +43,7 @@
       },
       "tile_size": 512,
       "overlap": 64,
+      "learns": "bright-s1 1",
       "run": {
         "kind": "python",
         "file": "plugin.py"
@@ -66,6 +67,7 @@
       },
       "tile_size": 512,
       "overlap": 64,
+      "learns": "bright-s2 1",
       "run": {
         "kind": "python",
         "file": "plugin.py"
