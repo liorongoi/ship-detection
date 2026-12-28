@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from shipdet_service.app import Service, create_app
+from visint_service.app import Service, create_app
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     place = Path(folder)

@@ -8,7 +8,7 @@ import { misfits } from './misfits.js';
 import { grouped, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
-const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Ships', 'Unusual', 'Accuracy', 'Checks'];
+const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Targets', 'Unusual', 'Accuracy', 'Checks'];
 const he = (english) => { if (!HEBREW[english]) throw new Error(`no Hebrew for ${english}`); return HEBREW[english]; };
 let service;
 let errors;
@@ -17,8 +17,8 @@ test.beforeEach(async ({ page }) => {
   const data = records();
   data.language = 'he';
   // What the service writes itself, it writes in Hebrew.
-  for (const job of data.jobs) Object.assign(job, { stage: 'מאתר ספינות', error: job.error && 'הערוץ VH פגום או לא שלם. העתיקו את המוצר שוב.', details: null });
-  data.detectors[2].missing = 'נדרשות 100 ספינות שנבדקו ב-4 הדמאות או יותר. יש 12 ב-2.';
+  for (const job of data.jobs) Object.assign(job, { stage: 'מאתר מטרות', error: job.error && 'הערוץ VH פגום או לא שלם. העתיקו את המוצר שוב.', details: null });
+  data.algorithm = { ...data.algorithm, title: 'מכלים ומשאיות', classes: [{ name: 'tank', title: 'מכל' }, { name: 'truck', title: 'משאית' }] };
   service = await serve(data);
   errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -30,7 +30,7 @@ test.afterEach(async () => {
 
 /** Texts and labels in English words. Names of files, satellites, formats and keys stay as they are. */
 function english() {
-  const names = /Navalytics|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|skylight\S*|Level|\b(zip|tar)\b|EOX.*/g;
+  const names = /VISINT Baseline|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
   const found = new Set();
   const look = (text) => { if (/[a-z]{3,}/.test((text ?? '').replace(names, ''))) found.add(text); };
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -113,12 +113,9 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('dialog .columns')).toBeVisible();
     await fits('add AIS');
     await page.keyboard.press('Escape');
-    for (const detector of service.data.detectors) detector.versions = service.data.detectors[1].versions;
-    service.data.training = { satellite: 'S1', stage: 'בודק את הגלאי המקורי', progress: 0.37 };
-    service.change();
-    await page.click(`button:text-is("${he('Training…')}")`);
-    await expect(page.locator('dialog .versions')).toHaveCount(3);
-    await fits('training');
+    await page.click(`button:text-is("${he('Choose')}")`);
+    await expect(page.locator('dialog .item')).toHaveCount(3);
+    await fits('algorithms');
     await page.keyboard.press('Escape');
     await go('Home');
     await page.locator('.cycle button').first().click();
@@ -142,12 +139,12 @@ for (const [width, height] of SIZES) {
       await fits(`insights, ${topic}`);
     }
     service.data.says = () => ({
-      text: 'יש 9 ספינות בתנועה.\nרובן בהדמאה הראשונה.', basis: 'data', lookups: [{ name: 'count_ships', choices: { motion: 'moving', group_by: 'image' }, found: 9 }],
-      ships: service.data.ships.slice(0, 3).map((ship) => ({ id: ship.properties.id, image_id: ship.properties.image })),
-      tables: [{ title: 'ספינות בתנועה לפי הדמאה', columns: ['הדמאה', 'ספינות', 'אורך חציוני, מ׳'], rows: [['Sentinel-1', 3, 182], ['Sentinel-2', 6, null]], chart: [1], note: '' }],
+      text: 'יש 9 מטרות בתנועה.\nרובן בהדמאה הראשונה.', basis: 'data', lookups: [{ name: 'count_targets', choices: { motion: 'moving', group_by: 'image' }, found: 9 }],
+      targets: service.data.targets.slice(0, 3).map((target) => ({ id: target.properties.id, image_id: target.properties.image })),
+      tables: [{ title: 'מטרות בתנועה לפי הדמאה', columns: ['הדמאה', 'מטרות', 'אורך חציוני, מ׳'], rows: [['Sentinel-1', 3, 182], ['Sentinel-2', 6, null]], chart: [1], note: '' }],
     });
     await page.click('.ideas button');
-    await expect(page.locator('.talk button')).toHaveCount(4, { timeout: 15_000 }); // the chart and three ships
+    await expect(page.locator('.talk button')).toHaveCount(4, { timeout: 15_000 }); // the chart and three targets
     await fits('answer');
     await page.click(`text="${he('Back to the map')}"`);
     await page.click(`text="${he('Write the report')}"`);
@@ -185,7 +182,7 @@ test('the language is chosen in the settings, and the windows turn around', asyn
   expect(await side()).toBe(0);
 });
 
-test('in Hebrew the left arrow goes on to the next ship', async ({ page }) => {
+test('in Hebrew the left arrow goes on to the next target', async ({ page }) => {
   await page.goto(service.address);
   await page.click(`nav button:has-text("${he('Review')}")`);
   const first = page.locator('.crop').nth(0);

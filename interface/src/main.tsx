@@ -26,7 +26,7 @@ const SCREENS: { id: Screen; name: string; icon: string }[] = [
 function Whole() {
   const [screen, go] = useState<Screen>('home');
   const [imageId, setImage] = useState<string | null>(null);
-  const [shipId, setShip] = useState<string | null>(null);
+  const [targetId, setTarget] = useState<string | null>(null);
   const [ticked, setTicked] = useState(new Set<string>());
   const [area, setArea] = useState<Polygon | null>(null);
   const [copy, setCopy] = useKept<'yes' | 'no'>('copy', 'no');
@@ -80,20 +80,20 @@ function Whole() {
     }
   };
   const app: App = {
-    ...live, folded, fold, screen, imageId, shipId, ticked, area, theme, copy: copy === 'yes', earlier,
+    ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, setShip, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
+    go, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
-    show: (id, ship) => {
+    show: (id, target) => {
       const group = live.images.find((i) => i.id === id)?.group_id ?? '';
       if (folded.has(group)) fold(group, false); // the list shows what the map shows
-      setImage(id); setShip(ship ?? null); go('map');
+      setImage(id); setTarget(target ?? null); go('map');
     },
     tick: (ids, on) => setTicked((old) => { const next = new Set(old); for (const id of ids) if (on) next.add(id); else next.delete(id); return next; }),
-    undo: () => { const id = live.undo(); if (id) setShip(id); },
+    undo: () => { const id = live.undo(); if (id) setTarget(id); },
     add: () => setAdding({ dropped: null }),
     confirm: setQuestion,
   };

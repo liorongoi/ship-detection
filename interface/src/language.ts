@@ -18,7 +18,7 @@ export function t(parts: TemplateStringsArray, ...values: (string | number)[]): 
   return text.replace(/(^|[\s(])([ובלמהשכ]{1,2})-(?=\u2068?[א-ת])/g, '$1$2');
 }
 
-/** A word that the service gives, such as the type of a ship. */
+/** A word that the service gives, such as the type of a target. */
 export const word = (english: string) => (rtl ? HEBREW[english] ?? english : english);
 
 export function many(count: number, one: string, more = `${one}s`): string {

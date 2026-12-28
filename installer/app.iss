@@ -1,11 +1,10 @@
 ; Installs for the current user only, without administrator rights (SEC-6).
 [Setup]
-AppId={{6B0C6A53-2E0B-4B6F-9C5C-0E5C1E6A7D11}
-AppName=Navalytics
+AppId={{3C5643CB-87B6-4929-9612-BF9BD8B6D6CA}
+AppName=VISINT Baseline
 AppVersion={#Version}
-AppPublisher=Navalytics
-; An update stays in the folder of the version before it, which was named Ship Finder up to 0.9.
-DefaultDirName={localappdata}\Programs\Navalytics
+AppPublisher=VISINT Baseline
+DefaultDirName={localappdata}\Programs\VISINT Baseline
 DisableProgramGroupPage=yes
 ; Always in the user's own profile, where other users cannot change the program.
 DisableDirPage=yes
@@ -13,7 +12,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputBaseFilename=navalytics-{#Version}-{#Kind}
+OutputBaseFilename=visint-baseline-{#Version}-{#Kind}
 SetupIconFile=app.ico
 UninstallDisplayIcon={app}\app.ico
 Compression=lzma2/fast
@@ -25,9 +24,7 @@ WizardStyle=modern
 CloseApplications=yes
 
 [Files]
-; The model files do not get smaller by packing them.
-Source: "{#App}\models\*"; DestDir: "{app}\models"; Flags: ignoreversion nocompression
-Source: "{#App}\*"; Excludes: "\models\*,\chat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#App}\*"; Excludes: "\chat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 #if Kind == "nvidia"
 Source: "{#App}\chat\*"; DestDir: "{app}\chat"; Tasks: chat; Flags: ignoreversion recursesubdirs
 ; The language model is two large files that seldom change. They lie beside the installer, so that
@@ -41,17 +38,11 @@ Source: "close.py"; Flags: dontcopy
 
 [InstallDelete]
 ; Files that an older version had and this one does not must not stay behind.
-; The icons of the versions that were named Ship Finder
-Type: files; Name: "{autoprograms}\Ship Finder.lnk"
-Type: files; Name: "{autoprograms}\Ship Finder guide.lnk"
-Type: files; Name: "{autodesktop}\Ship Finder.lnk"
-Type: files; Name: "{app}\ship-finder.ico"
+; Not the plug-ins, because the user may have added some.
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\chat\llama"
 #if Kind == "nvidia"
 Type: filesandordirs; Name: "{app}\chat"; Tasks: not chat
-; The language model of version 0.7.0
-Type: files; Name: "{app}\chat\gemma-4-12b-it-qat-q4_0.gguf"
 #else
 Type: filesandordirs; Name: "{app}\chat"
 #endif
@@ -62,16 +53,16 @@ Type: filesandordirs; Name: "{app}\python"
 [Tasks]
 Name: "airgapped"; Description: "This computer must never use the internet: leave out all internet functions"; Flags: unchecked
 #if Kind == "nvidia"
-Name: "chat"; Description: "Install the chat assistant, which answers questions about your ships and images (26 GB more)"; Flags: unchecked
+Name: "chat"; Description: "Install the chat assistant, which answers questions about your targets and images (26 GB more)"; Flags: unchecked
 #endif
 
 [Icons]
-Name: "{autoprograms}\Navalytics"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
-Name: "{autoprograms}\Navalytics guide"; Filename: "{app}\guide\index.html"
-Name: "{autodesktop}\Navalytics"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+Name: "{autoprograms}\VISINT Baseline"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+Name: "{autoprograms}\VISINT Baseline guide"; Filename: "{app}\guide\index.html"
+Name: "{autodesktop}\VISINT Baseline"; Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; Description: "Open Navalytics"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: "{code:Start}"; WorkingDir: "{app}"; Description: "Open VISINT Baseline"; Flags: postinstall nowait skipifsilent
 
 [Messages]
 ; The library with the operator's images and shapefiles is outside this folder (INS-6).
@@ -80,7 +71,7 @@ ConfirmUninstall=Remove %1 from this computer?%n%nYour library with images, revi
 [Code]
 function Start(Param: String): String;
 begin
-  Result := ExpandConstant('-I -m shipdet_service.main --models "{app}\models" --area "{app}\area"');
+  Result := ExpandConstant('-I -m visint_service.main --plugins "{app}\plugins" --area "{app}\area"');
   if WizardIsTaskSelected('airgapped') then
     Result := Result + ' --air-gapped';
 #if Kind == "nvidia"
@@ -110,7 +101,7 @@ begin
   if not AskOldVersion('look', Answer) or (Answer <> 3) then
     exit;
   if SuppressibleMsgBox('The app is open, also if you closed its page in the browser. Setup closes it now.' + #13#10#13#10
-    + 'A running search for ships is paused and keeps its progress. A training that runs is lost.',
+    + 'A running search for targets is paused and keeps its progress.',
     mbConfirmation, MB_OKCANCEL, IDOK) <> IDOK then
     Result := 'Nothing was changed. Run Setup again when the app may be closed.'
   else if not AskOldVersion('close', Answer) or (Answer <> 0) then

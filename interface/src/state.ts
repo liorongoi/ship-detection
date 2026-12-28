@@ -1,14 +1,18 @@
-// What all screens share: the library, the jobs and the ships, kept up to date by the service.
+// What all screens share: the library, the jobs and the targets, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type AisLayer, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Ship, type Status } from './api';
+import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status } from './api';
 import { many, t, word } from './language';
 
 export type Screen = 'home' | 'map' | 'gallery' | 'insights' | 'settings';
-export type Ships = GeoJSON.FeatureCollection<GeoJSON.Point>;
-export const NO_SHIPS: Ships = { type: 'FeatureCollection', features: [] };
+export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
+export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
 export interface App {
   status: Status | null;
+  /** The plug-in in use. */
+  algorithm: Algorithm | null;
+  /** Whether it tells what moves. Without that, nothing is said about motion. */
+  moves: boolean;
   now: Now;
   images: Image[];
   /** What the screens call jobs, the newest first. */
@@ -16,14 +20,14 @@ export interface App {
   /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
   folded: Set<string>;
   fold: (id: string, away: boolean) => void;
-  ships: Ships;
+  targets: Targets;
   orthophotos: Orthophoto[];
   aisLayers: AisLayer[];
-  /** Where AIS ships should be in the images. */
-  ais: Ships;
+  /** Where AIS targets should be in the images. */
+  ais: Targets;
   screen: Screen;
   imageId: string | null;
-  shipId: string | null;
+  targetId: string | null;
   ticked: Set<string>;
   area: Polygon | null;
   copy: boolean;
@@ -35,18 +39,18 @@ export interface App {
   theme: Theme;
   jobOf: (imageId: string) => Job | undefined;
   go: (screen: Screen) => void;
-  /** Opens an image on the map, and perhaps one of its ships. */
-  show: (imageId: string, shipId?: string) => void;
-  /** Saves a decision for ships at once, and remembers how to undo it. */
-  decide: (ids: string[], review: Ship['review']) => void;
-  /** Corrects whether these ships move, which also counts as a review. */
-  correct: (ids: string[], motion: Ship['motion']) => Promise<boolean>;
+  /** Opens an image on the map, and perhaps one of its targets. */
+  show: (imageId: string, targetId?: string) => void;
+  /** Saves a decision for targets at once, and remembers how to undo it. */
+  decide: (ids: string[], review: Target['review']) => void;
+  /** Corrects whether these targets move, which also counts as a review. */
+  correct: (ids: string[], motion: Target['motion']) => Promise<boolean>;
   undo: () => void;
   canUndo: boolean;
-  setShip: (id: string | null) => void;
-  /** Whether the boxes of the ships are shown. Ctrl switches them, on every screen. */
+  setTarget: (id: string | null) => void;
+  /** Whether the boxes of the targets are shown. Ctrl switches them, on every screen. */
   boxes: boolean;
-  /** Whether the marks are shown. They may cover a small ship. */
+  /** Whether the marks are shown. They may cover a small target. */
   marks: boolean;
   setMarks: (on: boolean) => void;
   tick: (ids: string[], on: boolean) => void;
@@ -93,15 +97,15 @@ export function useApp(): App {
 
 const NOTHING: Now = { jobs: [], library: -1, making_pictures: 0, downloads: [], locked_shapefiles: [] };
 
-/** The live data. Images and ships are fetched again when the service says they changed. */
+/** The live data. Images and targets are fetched again when the service says they changed. */
 export function useLive(say: (message: string) => void) {
   const [now, setNow] = useState<Now>(NOTHING);
   const [images, setImages] = useState<Image[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [ships, setShips] = useState<Ships>(NO_SHIPS);
+  const [targets, setTargets] = useState<Targets>(NO_TARGETS);
   const [orthophotos, setOrthophotos] = useState<Orthophoto[]>([]);
   const [aisLayers, setAisLayers] = useState<AisLayer[]>([]);
-  const [ais, setAis] = useState<Ships>(NO_SHIPS);
+  const [ais, setAis] = useState<Targets>(NO_TARGETS);
   const [status, setStatus] = useState<Status | null>(null);
   const [lost, setLost] = useState(false);
   const newest = useRef(0);
@@ -109,11 +113,11 @@ export function useLive(say: (message: string) => void) {
   const refresh = useCallback(async () => {
     const turn = ++newest.current;
     try {
-      const [images, groups, ships, orthophotos, status, aisLayers, ais] = await Promise.all([api.images(), api.groups(), api.ships(), api.orthophotos(), api.status(), api.aisLayers(), api.aisShips()]);
+      const [images, groups, targets, orthophotos, status, aisLayers, ais] = await Promise.all([api.images(), api.groups(), api.targets(), api.orthophotos(), api.status(), api.aisLayers(), api.aisTargets()]);
       if (turn !== newest.current) return; // a later answer is on its way
       setImages(images);
       setGroups(groups);
-      setShips(ships);
+      setTargets(targets);
       setOrthophotos(orthophotos);
       setStatus(status);
       setAisLayers(aisLayers);
@@ -123,14 +127,14 @@ export function useLive(say: (message: string) => void) {
     }
   }, [say]);
 
-  const latest = useRef(ships);
-  latest.current = ships;
+  const latest = useRef(targets);
+  latest.current = targets;
   const undone = useRef<{ ids: string[]; step: () => void }[]>([]);
   const [canUndo, setCanUndo] = useState(false);
   const line = useRef(Promise.resolve()); // quick decisions reach the service in their order
   /** Shows the decision at once. The service's answer replaces it a moment later. */
-  const save = useCallback((wanted: Map<string, Ship['review']>) => {
-    const before = new Map<string, Ship['review']>();
+  const save = useCallback((wanted: Map<string, Target['review']>) => {
+    const before = new Map<string, Target['review']>();
     latest.current = {
       ...latest.current,
       features: latest.current.features.map((f) => {
@@ -140,7 +144,7 @@ export function useLive(say: (message: string) => void) {
         return { ...f, properties: { ...f.properties, review } };
       }),
     };
-    setShips(latest.current);
+    setTargets(latest.current);
     newest.current += 1; // an answer that is under way does not know this decision
     line.current = line.current.then(async () => {
       try {
@@ -152,12 +156,12 @@ export function useLive(say: (message: string) => void) {
     });
     return before;
   }, [refresh, say]);
-  const decide = useCallback((ids: string[], review: Ship['review']) => {
+  const decide = useCallback((ids: string[], review: Target['review']) => {
     const before = save(new Map(ids.map((id) => [id, review])));
     undone.current.push({ ids: [...before.keys()], step: () => save(before) });
     setCanUndo(true);
   }, [save]);
-  const correct = useCallback(async (ids: string[], motion: Ship['motion']): Promise<boolean> => {
+  const correct = useCallback(async (ids: string[], motion: Target['motion']): Promise<boolean> => {
     let before: Awaited<ReturnType<typeof api.setMotion>> = [];
     const run = (step: () => Promise<void>) => {
       const done = line.current.then(step).then(() => true, (error) => { say((error as Error).message); return false; });
@@ -170,16 +174,16 @@ export function useLive(say: (message: string) => void) {
       step: () => void run(() => api.takeMotionBack(before)),
     });
     setCanUndo(true);
-    say(ids.length > 1 ? t`Marked as ${word(motion)}, and accepted (${many(ids.length, 'ship')}).` : t`Marked as ${word(motion)}, and accepted.`);
+    say(ids.length > 1 ? t`Marked as ${word(motion)}, and accepted (${many(ids.length, 'target')}).` : t`Marked as ${word(motion)}, and accepted.`);
     return true;
   }, [refresh, say]);
-  /** Returns the ship to go back to. */
+  /** Returns the target to go back to. */
   const undo = useCallback((): string | null => {
     const last = undone.current.pop();
     setCanUndo(undone.current.length > 0);
     if (!last) return null;
     last.step();
-    say(last.ids.length === 1 ? t`Undone for one ship.` : t`Undone for ${many(last.ids.length, 'ship')}.`);
+    say(last.ids.length === 1 ? t`Undone for one target.` : t`Undone for ${many(last.ids.length, 'target')}.`);
     return last.ids[0] ?? null;
   }, [say]);
 
@@ -187,7 +191,7 @@ export function useLive(say: (message: string) => void) {
   useEffect(() => {
     if (now.library >= 0) void refresh();
   }, [now.library, now.making_pictures, refresh]);
-  return { now, images, groups, ships, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
+  return { now, images, groups, targets, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
 }
 
 /** A choice that this browser remembers. */

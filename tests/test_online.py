@@ -10,11 +10,11 @@ import urllib.request
 from types import SimpleNamespace
 
 import pytest
-from shipdet_contracts.api import ImportResult, SearchRequest
-from shipdet_service import search
-from shipdet_service.downloads import Downloads
-from shipdet_service.internet import Internet, _Redirects
-from shipdet_service.jobs import JobProblem
+from visint_contracts.api import ImportResult, SearchRequest
+from visint_service import search
+from visint_service.downloads import Downloads
+from visint_service.internet import Internet, _Redirects
+from visint_service.jobs import JobProblem
 
 RADAR = "S1C_IW_GRDH_1SDV_20261221T020629_20261221T020702_010866_015C16"
 OPTICAL = "S2C_MSIL2A_20261220T064301_R120_T40RDN_20261220T095303"
@@ -137,7 +137,7 @@ def run(tmp_path, provider, until, start=True):
 
 @pytest.mark.parametrize("trouble", ["none", "broken line", "damaged file"])
 def test_download_ends_with_a_whole_product(tmp_path, monkeypatch, trouble):
-    monkeypatch.setattr("shipdet_service.downloads.WAITS", (0, 0))
+    monkeypatch.setattr("visint_service.downloads.WAITS", (0, 0))
     provider = online(tmp_path, break_at=300_000 if trouble == "broken line" else None)
     provider.wrong_once = trouble == "damaged file"
     [product], downloads = run(tmp_path, provider, lambda d: not d.all())
@@ -199,13 +199,13 @@ def test_failed_download_says_why_and_can_be_removed(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("name", ["../x", "a/../../x", "/x", "a\\b", "..", "c:x"])
 def test_unsafe_names_are_refused(name):
-    from shipdet_service.downloads import _safe
+    from visint_service.downloads import _safe
 
     assert not _safe(name)
 
 
 def test_online_map_pieces(tmp_path, monkeypatch):
-    from shipdet_service.online_maps import tile
+    from visint_service.online_maps import tile
 
     internet = online(tmp_path)
     monkeypatch.setattr(internet, "open", lambda url: Answer(b"\x89PNG" + url.encode()))

@@ -3,24 +3,22 @@
 import json
 import random
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 import rasterio
-from shipdet_worker.area import inside, touches
-from shipdet_worker.job import ORDER, PAUSED, RESULT, TILES, Order, Progress
-from shipdet_worker.land import LandMap, block_name
+from visint_service.processes import WORKER
+from visint_worker.area import inside, touches
+from visint_worker.job import ORDER, PAUSED, RESULT, TILES, Order, Progress
+from visint_worker.land import LandMap, block_name
 
-from .conftest import SHIPS
-
-FAKE = [sys.executable, str(Path(__file__).with_name("fake_worker.py"))]
+from .conftest import PLUGINS, TARGETS
 
 
 def begin(folder: Path, *more: str) -> subprocess.Popen:
     return subprocess.Popen(
-        [*FAKE, "job", str(folder), *more],
+        [*WORKER, "job", str(folder), *more],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -34,18 +32,18 @@ def finish(folder: Path, *more: str) -> dict:
     return json.loads((folder / RESULT).read_text())
 
 
-def order(folder: Path, product: Path, **more) -> Path:
-    Order(product=str(product), models="unused", **more).write(folder)
+def order(folder: Path, product: Path, plugin: str = "bright-test", **more) -> Path:
+    Order(product=str(product), plugin=str(PLUGINS / plugin), **more).write(folder)
     return folder
 
 
 def places(result: dict) -> set[tuple[float, float]]:
-    return {(ship["column"] - 0.5, ship["row"] - 0.5) for ship in result["ships"]}
+    return {(target["column"] - 0.5, target["row"] - 0.5) for target in result["targets"]}
 
 
 def test_twenty_forced_ends_change_nothing(tmp_path, large_image):
     right = finish(order(tmp_path / "whole", large_image))
-    assert places(right) == set(SHIPS)
+    assert places(right) == set(TARGETS)
     folder = order(tmp_path / "broken", large_image)
     rng = random.Random(7)
     finished = 0
@@ -84,12 +82,12 @@ def test_pause_and_a_closed_input_both_save_and_end(tmp_path, large_image):
         assert before < Progress(folder).done < 36
     early = finish(folder, "--finish-early")
     assert not early["complete"]
-    assert places(early) < set(SHIPS)
+    assert places(early) < set(TARGETS)
 
 
 def test_a_changed_detector_does_not_continue_an_old_job(tmp_path, large_image):
     folder = order(tmp_path / "job", large_image)
-    about = {"detector": "skylight-s2", "version": "older", "tiles": 36, "group": 2}
+    about = {"detector": "bright-test", "version": "older", "tiles": 36, "group": 2}
     (folder / TILES).write_text(json.dumps(about) + "\n")
     worker = begin(folder)
     said = worker.stdout.read()
@@ -149,7 +147,7 @@ def test_tiles_with_only_land_are_skipped(tmp_path, land, large_image):
     make_land(land, "N15E048", np.ones((3000, 3000), "uint8"))
     (land / "blocks.json").write_text(json.dumps(["N15E048"]))
     result = finish(order(tmp_path / "job", large_image, land=str(land)))
-    assert result["tiles"] == 0 and result["ships"] == [] and result["complete"]
+    assert result["tiles"] == 0 and result["targets"] == [] and result["complete"]
 
 
 def test_shapes():

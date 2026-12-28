@@ -1,6 +1,7 @@
 """The job queue with real worker processes, a stand-in model and real shapefiles."""
 
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -11,24 +12,22 @@ import numpy as np
 import psutil
 import pytest
 import shapefile
-from shipdet_contracts.api import (
+from visint_contracts.api import (
     Decisions,
     GroupChoice,
     JobAction,
     JobRequest,
     Line,
-    NewShip,
-    ShipChange,
+    NewTarget,
+    TargetChange,
 )
-from shipdet_service import backup
-from shipdet_service import jobs as jobs_module
-from shipdet_service.app import Service
-from shipdet_service.jobs import JobProblem
+from visint_service import backup
+from visint_service import jobs as jobs_module
+from visint_service.app import Service
+from visint_service.jobs import JobProblem
 
-from .conftest import SHIPS, large_sentinel2, make_sentinel1
+from .conftest import PLUGINS, TARGETS, large_sentinel2, make_sentinel1
 from .test_job import make_land
-
-FAKE = [sys.executable, str(Path(__file__).with_name("fake_worker.py"))]
 
 
 def wait(check, seconds: float = 60):
@@ -41,13 +40,15 @@ def wait(check, seconds: float = 60):
 
 
 class Bench:
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, plugin: str = "bright-test") -> None:
         self.folder = folder
+        self.plugins = folder.parent / "plugins"
+        shutil.copytree(PLUGINS / plugin, self.plugins / plugin)
         self.area = folder.parent / "area"
         self.open()
 
     def open(self) -> None:
-        self.service = Service(self.folder, self.folder, self.area, FAKE, pictures=False)
+        self.service = Service(self.folder, self.plugins, self.area, pictures=False)
         self.service.start()
 
     def add(self, *paths: Path) -> list[str]:
@@ -104,16 +105,16 @@ def test_pause_resume_and_the_result(bench, large_image):
     assert 0 < paused.progress < 1
     bench.service.jobs.act(job, JobAction.RESUME)
     done = bench.until(job, "done")
-    assert done.ships_so_far == len(SHIPS) and done.progress == 1
+    assert done.targets_so_far == len(TARGETS) and done.progress == 1
 
     rows = bench.shapes()
-    assert len(rows) == len(SHIPS)
+    assert len(rows) == len(TARGETS)
     row = rows[0]
     assert Path(bench.image().shapefile).stem == row["IMG_NAME"]
     assert row["SATELLITE"] == "S2" and row["TIME_UTC"] == "2024-12-21T07:02:19Z"
-    assert (row["REVIEW"], row["MOTION"], row["WAKE"]) == ("unreviewed", "standing", "n/a")
+    assert (row["REVIEW"], row["MOTION"]) == ("unreviewed", "standing")
     assert 0 < row["CONFID"] < row["SCORE"] and 0.9 < row["SCORE"] < 1
-    assert row["MODEL"] == "skylight-s2 20250213" and row["FLAGS"] == "no_coastline"
+    assert row["MODEL"] == "bright-test 1" and row["FLAGS"] == "no_coastline"
     assert abs(row["LAT"] - 15.37) < 0.3 and abs(row["LON"] - 50.07) < 0.3
     assert not any((bench.folder / "jobs").iterdir())
 
@@ -122,38 +123,38 @@ def test_review_changes_the_shapefile_and_survives_a_new_run(bench, large_image)
     [image] = bench.add(large_image)
     bench.until(bench.begin(image)[0], "done")
     ids = [r["DET_ID"] for r in bench.shapes()]
-    bench.service.ships.change(ids[0], ShipChange(review="declined"))
-    bench.service.ships.change(ids[1], ShipChange(length_m=120, motion="moving"))
+    bench.service.targets.change(ids[0], TargetChange(review="declined"))
+    bench.service.targets.change(ids[1], TargetChange(length_m=120, motion="moving"))
     rows = bench.shapes()
-    assert ids[0] not in [r["DET_ID"] for r in rows] and len(rows) == len(SHIPS) - 1
+    assert ids[0] not in [r["DET_ID"] for r in rows] and len(rows) == len(TARGETS) - 1
     changed = next(r for r in rows if r["DET_ID"] == ids[1])
     assert (changed["REVIEW"], changed["LENGTH_M"]) == ("edited", 120)
     assert (changed["MOTION"], changed["MOTION_BY"]) == ("moving", "operator")
 
     bench.until(bench.begin(image)[0], "done")
     again = {r["DET_ID"]: r for r in bench.shapes()}
-    assert len(again) == len(SHIPS) - 1 and ids[0] not in again
+    assert len(again) == len(TARGETS) - 1 and ids[0] not in again
     assert again[ids[1]]["LENGTH_M"] == 120
-    bench.service.ships.change(ids[0], ShipChange(review="accepted"))
-    assert len(bench.shapes()) == len(SHIPS)
+    bench.service.targets.change(ids[0], TargetChange(review="accepted"))
+    assert len(bench.shapes()) == len(TARGETS)
 
 
 def test_stop_keeps_what_was_found_but_writes_no_shapefile(bench, large_image):
     [image] = bench.add(large_image)
     [job] = bench.begin(image)
-    wait(lambda: (j := bench.job(job)).ships_so_far > 0 and j)
+    wait(lambda: (j := bench.job(job)).targets_so_far > 0 and j)
     bench.service.jobs.act(job, JobAction.STOP)
     bench.until(job, "stopped")
-    found = wait(lambda: bench.service.ships.on_map(None)["features"])
-    ship = bench.service.ships.one(found[0]["properties"]["id"])
-    assert "incomplete" in ship.flags
+    found = wait(lambda: bench.service.targets.on_map(None)["features"])
+    target = bench.service.targets.one(found[0]["properties"]["id"])
+    assert "incomplete" in target.flags
     assert bench.image().shapefile is None and bench.image().state == "stopped"
     with pytest.raises(JobProblem, match="stopped"):
         bench.service.jobs.act(job, JobAction.RESUME)
     bench.service.jobs.act(job, JobAction.RETRY)
     assert bench.job(job).progress == 0
     bench.until(job, "done")
-    assert len(bench.shapes()) == len(SHIPS)
+    assert len(bench.shapes()) == len(TARGETS)
 
 
 def test_delete_removes_results_and_keeps_the_image(bench, large_image, tmp_path):
@@ -169,7 +170,7 @@ def test_delete_removes_results_and_keeps_the_image(bench, large_image, tmp_path
     bench.under_way(second)
     bench.service.jobs.delete(second)
     wait(lambda: bench.job(second) is None)
-    assert bench.service.ships.on_map(None)["features"] == []
+    assert bench.service.targets.on_map(None)["features"] == []
     assert {i.state for i in bench.service.library.images()} == {"new"}
     after = sorted((p, p.stat().st_size, p.stat().st_mtime_ns) for p in large_image.rglob("*"))
     assert after == before
@@ -186,7 +187,7 @@ def test_a_job_deleted_in_its_last_moment_is_gone(bench, large_image, monkeypatc
     monkeypatch.setattr(jobs, "_finish", late)
     [job] = bench.begin(*bench.add(large_image))
     wait(lambda: bench.job(job) is None)
-    assert bench.service.ships.on_map(None)["features"] == []
+    assert bench.service.targets.on_map(None)["features"] == []
 
 
 def test_a_failed_image_does_not_stop_the_others(bench, large_image, tmp_path):
@@ -215,7 +216,7 @@ def test_after_a_crash_the_job_waits_and_carries_on(bench, large_image):
     assert bench.job(job).state == "paused"
     bench.service.jobs.act(job, JobAction.RESUME)
     bench.until(job, "done")
-    assert len(bench.shapes()) == len(SHIPS)
+    assert len(bench.shapes()) == len(TARGETS)
 
 
 def test_a_worker_that_dies_is_explained_with_details(bench, large_image):
@@ -254,12 +255,12 @@ def test_land_and_fixed_objects_are_removed_with_a_reason(bench, large_image):
                VALUES (50.0779, 15.3655, 'platform', 'operator', 't')"""
         )
     bench.until(bench.begin(image)[0], "done")
-    found = bench.service.ships.on_map(None)["features"]
+    found = bench.service.targets.on_map(None)["features"]
     reasons = sorted(f["properties"]["removed"] for f in found)
     assert reasons.count("fixed_object") == 1 and reasons.count("land") == 1
     assert len(bench.shapes()) == len(found) - 2
     removed = next(f["properties"]["id"] for f in found if f["properties"]["removed"] == "land")
-    bench.service.ships.change(removed, ShipChange(review="accepted"))
+    bench.service.targets.change(removed, TargetChange(review="accepted"))
     assert removed in [r["DET_ID"] for r in bench.shapes()]
 
 
@@ -319,7 +320,7 @@ def test_low_disk_space_is_said(bench, large_image, monkeypatch):
 
 
 def test_the_service_never_loads_the_model_library():
-    code = "import sys, shipdet_service.main; print('torch' in sys.modules)"
+    code = "import sys, visint_service.main; print('torch' in sys.modules)"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "False"
 
@@ -327,60 +328,60 @@ def test_the_service_never_loads_the_model_library():
 def test_the_operator_edits_the_map_of_fixed_objects(bench, large_image):
     [image] = bench.add(large_image)
     bench.until(bench.begin(image)[0], "done")
-    ships = bench.service.ships
+    targets = bench.service.targets
     count = len(bench.shapes())
-    ship = ships.on_map(None)["features"][0]["properties"]["id"]
-    ships.change(ship, ShipChange(review="accepted"))
-    assert ships.set_fixed(ship, True).filter_reason == "fixed_object"
-    assert ship not in [r["DET_ID"] for r in bench.shapes()]
-    assert len(bench.shapes()) == count - 1 and len(ships.fixed_objects()["features"]) == 1
+    target = targets.on_map(None)["features"][0]["properties"]["id"]
+    targets.change(target, TargetChange(review="accepted"))
+    assert targets.set_fixed(target, True).filter_reason == "fixed_object"
+    assert target not in [r["DET_ID"] for r in bench.shapes()]
+    assert len(bench.shapes()) == count - 1 and len(targets.fixed_objects()["features"]) == 1
     # Another run of the same image leaves it out too.
     bench.until(bench.begin(image)[0], "done")
     [again] = [
-        f["properties"] for f in ships.on_map(None)["features"] if f["properties"]["removed"]
+        f["properties"] for f in targets.on_map(None)["features"] if f["properties"]["removed"]
     ]
-    assert ships.set_fixed(again["id"], False).filter_reason is None
-    assert len(bench.shapes()) == count and ships.fixed_objects()["features"] == []
+    assert targets.set_fixed(again["id"], False).filter_reason is None
+    assert len(bench.shapes()) == count and targets.fixed_objects()["features"] == []
 
 
-def test_a_missed_ship_is_drawn_and_corrected(bench, large_image):
+def test_a_missed_target_is_drawn_and_corrected(bench, large_image):
     [image] = bench.add(large_image)
-    ships = bench.service.ships
-    line = Line(stern=(50.10, 15.20), bow=(50.10, 15.2018))
-    ship = ships.draw(NewShip(image_id=image, line=line))
-    assert (ship.source, ship.review, ship.heading_deg) == ("manual", "accepted", 0)
-    assert 199 < ship.length_m < 201
+    targets = bench.service.targets
+    line = Line(start=(50.10, 15.20), end=(50.10, 15.2018))
+    target = targets.draw(NewTarget(image_id=image, line=line))
+    assert (target.source, target.review, target.heading_deg) == ("manual", "accepted", 0)
+    assert 199 < target.length_m < 201
     [row] = bench.shapes()  # also before the image was processed
     assert row["SOURCE"] == "manual" and row["REVIEW"] == "accepted"
-    east = Line(stern=(50.10, 15.20), bow=(50.101, 15.20))
-    ship = ships.change(ship.id, ShipChange(line=east, note="tanker"))
-    assert (ship.heading_deg, ship.review, ship.note) == (90, "edited", "tanker")
+    east = Line(start=(50.10, 15.20), end=(50.101, 15.20))
+    target = targets.change(target.id, TargetChange(line=east, note="tanker"))
+    assert (target.heading_deg, target.review, target.note) == (90, "edited", "tanker")
     with pytest.raises(JobProblem):
-        ships.draw(NewShip(image_id=image, line=Line(stern=(50, 15), bow=(50.1, 15))))
+        targets.draw(NewTarget(image_id=image, line=Line(start=(50, 15), end=(50.1, 15))))
     # It stays when the image is processed, and many are decided together.
     bench.until(bench.begin(image)[0], "done")
-    found = [f["properties"]["id"] for f in ships.on_map(None)["features"]]
-    assert ship.id in found and len(bench.shapes()) == len(found)
-    ships.decide(Decisions(ids=found, review="declined"))
+    found = [f["properties"]["id"] for f in targets.on_map(None)["features"]]
+    assert target.id in found and len(bench.shapes()) == len(found)
+    targets.decide(Decisions(ids=found, review="declined"))
     assert bench.shapes() == []
-    ships.decide(Decisions(ids=found[:2], review="unreviewed"))
+    targets.decide(Decisions(ids=found[:2], review="unreviewed"))
     assert len(bench.shapes()) == 2
 
 
 def test_the_score_cutoff_changes_without_a_new_run(bench, large_image):
     [image] = bench.add(large_image)
     bench.until(bench.begin(image)[0], "done")
-    ships = bench.service.ships
+    targets = bench.service.targets
     [record] = bench.service.library.images()
-    count = record.ships
+    count = record.targets
     assert record.cutoff == 0.8 and count == len(bench.shapes())
-    keep = ships.on_map(None)["features"][0]["properties"]["id"]
-    ships.change(keep, ShipChange(review="accepted"))
-    ships.set_cutoff(image, 0.999)
+    keep = targets.on_map(None)["features"][0]["properties"]["id"]
+    targets.change(keep, TargetChange(review="accepted"))
+    targets.set_cutoff(image, 0.999)
     assert [r["DET_ID"] for r in bench.shapes()] == [keep]
     [record] = bench.service.library.images()
-    assert (record.ships, record.to_review, record.removed) == (1, 0, 0)
-    ships.set_cutoff(image, 0.5)
+    assert (record.targets, record.to_review, record.removed) == (1, 0, 0)
+    targets.set_cutoff(image, 0.5)
     assert len(bench.shapes()) == count
 
 
@@ -390,20 +391,24 @@ def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_p
     # In a drawn area, because the shapes in a backup are checked.
     jobs = bench.service.jobs.add(JobRequest(image_ids=[image], area=bench.image().footprint))
     bench.until(jobs[0].id, "done")
-    ships = bench.service.ships
-    found = [f["properties"]["id"] for f in ships.on_map(None)["features"]]
-    ships.change(found[0], ShipChange(review="declined"))
-    saved = tmp_path / "my backup.shipbackup"
+    targets = bench.service.targets
+    found = [f["properties"]["id"] for f in targets.on_map(None)["features"]]
+    targets.change(found[0], TargetChange(review="declined"))
+    saved = tmp_path / "my backup.visintbackup"
     backup.make(bench.service.store, bench.folder, saved, with_images)
     other = tmp_path / "other computer"
     other.mkdir()
     (other / "project.db").write_bytes(b"")  # an empty library that was there before
     backup.prepare(other, saved)
-    service = Service(other, bench.folder, bench.area, FAKE, pictures=False)
+    service = Service(other, PLUGINS, bench.area, pictures=False)
     try:
         service.start()
         [record] = service.library.images()
-        assert (record.id, record.ships, record.in_library) == (image, len(found) - 1, with_images)
+        assert (record.id, record.targets, record.in_library) == (
+            image,
+            len(found) - 1,
+            with_images,
+        )
         path = service.library.path(image)
         assert path.exists() and path.is_relative_to(other) == with_images
         wait(
@@ -418,7 +423,7 @@ def test_a_library_is_backed_up_and_restored_elsewhere(bench, large_image, tmp_p
 
 
 def test_a_false_backup_is_refused(bench, tmp_path):
-    path = tmp_path / "x.shipbackup"
+    path = tmp_path / "x.visintbackup"
     path.write_text("no")
     with pytest.raises(JobProblem):
         backup.prepare(bench.folder, path)
@@ -444,18 +449,18 @@ def test_a_false_backup_is_refused(bench, tmp_path):
 def test_the_operator_corrects_the_motion(bench, large_image):
     [image] = bench.add(large_image)
     bench.until(bench.begin(image)[0], "done")
-    ships = bench.service.ships
-    ship = ships.on_map(None)["features"][0]["properties"]["id"]
+    targets = bench.service.targets
+    target = targets.on_map(None)["features"][0]["properties"]["id"]
     with bench.service.store.transaction() as db:
         db.execute(
             """UPDATE detection SET motion = 'moving', motion_by = 'model', speed_kn = 17.5
                 WHERE id = ?""",
-            (ship,),
+            (target,),
         )
-    found = ships.change(ship, ShipChange(motion="standing"))
+    found = targets.change(target, TargetChange(motion="standing"))
     assert (found.motion, found.motion_by, found.speed_kn) == ("standing", "operator", None)
     assert found.review == "edited"
-    found = ships.change(ship, ShipChange(motion="moving"))  # it was right after all
+    found = targets.change(target, TargetChange(motion="moving"))  # it was right after all
     assert (found.motion, found.motion_by, found.speed_kn) == ("moving", "operator", 17.5)
 
 
@@ -493,12 +498,12 @@ def test_runs_are_grouped_in_jobs(bench, tmp_path):
             step()
     assert len(jobs.jobs()) == 2  # the refused one left no run behind
 
-    # Only the job goes, then the runs with their ships, and at last the images.
+    # Only the job goes, then the runs with their targets, and at last the images.
     groups.delete(week.id, "nothing")
-    assert groups.all() == [] and [i.ships for i in bench.service.library.images()] == [6, 6]
+    assert groups.all() == [] and [i.targets for i in bench.service.library.images()] == [6, 6]
     groups.move([first, second], GroupChoice(name="Both"))
     groups.delete(groups.all()[0].id, "runs")
-    assert jobs.jobs() == [] and [i.ships for i in bench.service.library.images()] == [0, 0]
+    assert jobs.jobs() == [] and [i.targets for i in bench.service.library.images()] == [0, 0]
     groups.move([first], GroupChoice(name="One"))
     groups.delete(groups.all()[0].id, "images")
     assert [i.id for i in bench.service.library.images()] == [second]

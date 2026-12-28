@@ -10,7 +10,7 @@ export type Group = Schemas['Group'];
 export type GroupChoice = Schemas['GroupChoice'];
 export type Now = Schemas['Now'];
 export type Orthophoto = Schemas['Orthophoto'];
-export type Ship = Schemas['Ship'];
+export type Target = Schemas['Target'];
 export type Status = Schemas['Status'];
 export type ImportResult = Schemas['ImportResult'];
 export type JobAction = Schemas['JobAction'];
@@ -25,8 +25,10 @@ export type Line = Schemas['Line'];
 export type ChatStep = Schemas['ChatStep'];
 export type ChatAnswer = Schemas['ChatAnswer'];
 export type ChatTable = Schemas['ChatTable'];
-export type OwnDetector = Schemas['OwnDetector'];
-export type OwnTraining = Schemas['OwnTraining'];
+export type Algorithm = Schemas['Algorithm'];
+export type Algorithms = Schemas['Algorithms'];
+/** Longitudes and latitudes of the corners, without the first one again. */
+export type Ring = [number, number][];
 export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 
 /** A refusal or failure, in words the operator can use. */
@@ -41,7 +43,7 @@ function readKey(): string {
   }
   return sessionStorage.getItem('key') ?? '';
 }
-export const SIGNED = { 'x-shipdet-session': readKey() };
+export const SIGNED = { 'x-visint-session': readKey() };
 
 const LOST = t`The app does not answer. Open it again from its icon.`;
 
@@ -91,10 +93,8 @@ export const api = {
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
   exportTraining: (folder: string) => call<Schemas['TrainingExport']>('POST', 'training', { folder }),
-  detectors: () => call<OwnTraining>('GET', 'detectors'),
-  train: (satellite: OwnDetector['satellite']) => call<void>('POST', 'detectors/training', { satellite }),
-  stopTraining: () => call<void>('DELETE', 'detectors/training'),
-  useVersion: (satellite: OwnDetector['satellite'], id: string | null) => call<void>('PUT', 'detectors/in-use', { satellite, id }),
+  algorithms: () => call<Algorithms>('GET', 'algorithms'),
+  chooseAlgorithm: (name: string) => call<void>('PUT', 'algorithms', { name }),
   selfTest: () => call<void>('POST', 'self-test'),
   saveLog: (path: string) => call<void>('POST', 'support', { path }),
   setLanguage: (language: 'en' | 'he') => call<void>('PUT', 'language', { language }),
@@ -108,28 +108,28 @@ export const api = {
   removeDownload: (id: string) => call<void>('DELETE', `downloads/${id}`),
   loadArea: (path: string) => call<Schemas['LoadedArea']>('POST', 'area', { path }),
   aisLayers: () => call<AisLayer[]>('GET', 'ais'),
-  aisShips: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ais/ships'),
+  aisTargets: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ais/targets'),
   lookAtAis: (path: string, columns: AisColumns | null, day_first: boolean) => call<AisFile>('POST', 'ais/look', { path, columns, day_first }),
   addAis: (request: Schemas['AisImport']) => call<AisLayer>('POST', 'ais', request),
   removeAis: (id: string) => call<void>('DELETE', `ais/${id}`),
-  aisNear: (ship: string) => call<Schemas['AisCandidate'][]>('GET', `ships/${ship}/ais`),
+  aisNear: (target: string) => call<Schemas['AisCandidate'][]>('GET', `targets/${target}/ais`),
   /** How to show the part of a picture that is in sight: west, south, east, north. */
   levels: (picture: string, seen: [number, number, number, number], signal: AbortSignal) => {
     const [west, east] = [seen[0], seen[2]].map((v) => Math.max(-180, Math.min(180, v)));
     const [south, north] = [seen[1], seen[3]].map((v) => Math.max(-85, Math.min(85, v)));
     return call<Schemas['Levels'] | null>('GET', `images/${picture}?west=${west}&south=${south}&east=${east}&north=${north}`, undefined, signal);
   },
-  chooseAis: (ship: string, choice: Schemas['AisChoice']) => call<Ship>('PUT', `ships/${ship}/ais`, choice),
+  chooseAis: (target: string, choice: Schemas['AisChoice']) => call<Target>('PUT', `targets/${target}/ais`, choice),
   close: () => call<void>('POST', 'close'),
-  ships: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'ships'),
-  ship: (id: string) => call<Ship>('GET', `ships/${id}`),
-  setFixed: (id: string, fixed: boolean) => call<Ship>('POST', `ships/${id}/fixed`, { fixed }),
-  changeShip: (id: string, change: { line?: Line; note?: string; motion?: Ship['motion'] }) => call<Ship>('PATCH', `ships/${id}`, change),
+  targets: () => call<GeoJSON.FeatureCollection<GeoJSON.Point>>('GET', 'targets'),
+  target: (id: string) => call<Target>('GET', `targets/${id}`),
+  setFixed: (id: string, fixed: boolean) => call<Target>('POST', `targets/${id}/fixed`, { fixed }),
+  changeTarget: (id: string, change: { line?: Line; outline?: Ring; note?: string; target_type?: string }) => call<Target>('PATCH', `targets/${id}`, change),
   /** Both save all or nothing. The first answers with what the second needs to undo it. */
-  setMotion: (ids: string[], motion: Ship['motion']) => call<Schemas['MotionBefore'][]>('PUT', 'ships/motion', { ids, motion }),
-  takeMotionBack: (before: Schemas['MotionBefore'][]) => call<void>('PUT', 'ships/motion/before', before),
-  drawShip: (image_id: string, line: Line) => call<Ship>('POST', 'ships', { image_id, line }),
-  decide: (ids: string[], review: Ship['review']) => call<void>('PATCH', 'ships', { ids, review }),
+  setMotion: (ids: string[], motion: Target['motion']) => call<Schemas['MotionBefore'][]>('PUT', 'targets/motion', { ids, motion }),
+  takeMotionBack: (before: Schemas['MotionBefore'][]) => call<void>('PUT', 'targets/motion/before', before),
+  drawTarget: (image_id: string, drawn: { line: Line } | { outline: Ring }, target_type?: string) => call<Target>('POST', 'targets', { image_id, target_type, ...drawn }),
+  decide: (ids: string[], review: Target['review']) => call<void>('PATCH', 'targets', { ids, review }),
   insightAreas: () => call<AreaImages[]>('GET', 'insights'),
   insights: (image_ids: string[], area: Polygon | null) => call<Insights>('POST', 'insights', { image_ids, area }),
   writeReport: (image_ids: string[], area: Polygon | null) => call<Schemas['Report']>('POST', 'insights/report', { image_ids, area }),
@@ -191,9 +191,9 @@ export function follow(hear: (now: Now) => void, lost: (yes: boolean) => void): 
   return () => end.abort();
 }
 
-/** A picture of a ship, as an address for an <img>. Whoever asks must release it. */
+/** A picture of a target, as an address for an <img>. Whoever asks must release it. */
 export async function cropAddress(id: string, at: number[], signal: AbortSignal): Promise<string> {
-  const answer = await fetch(`/api/ships/${id}/crop?at=${at.join()}`, { headers: SIGNED, signal });
+  const answer = await fetch(`/api/targets/${id}/crop?at=${at.join()}`, { headers: SIGNED, signal });
   if (!answer.ok || answer.status === 204) throw new Problem('no picture');
   return URL.createObjectURL(await answer.blob());
 }

@@ -1,0 +1,95 @@
+{
+  "name": "bright-test",
+  "title": {
+    "en": "Bright test",
+    "he": "בדיקת בהירות"
+  },
+  "version": "1",
+  "where": "sea",
+  "shape": "box",
+  "classes": {
+    "tank": {
+      "en": "Tank",
+      "he": "מכל"
+    }
+  },
+  "features": [
+    "motion",
+    "ais"
+  ],
+  "detectors": [
+    {
+      "satellites": [
+        "S1"
+      ],
+      "bands": [
+        "VV",
+        "VH"
+      ],
+      "cutoff": 0.7,
+      "smallest_m": 25,
+      "confidence": {
+        "slope": 0.726,
+        "offset": -1.321
+      },
+      "confidence_alone": {
+        "slope": 0.603,
+        "offset": -1.321
+      },
+      "earlier_image": {
+        "ideal_age_days": 60,
+        "oldest_days": 90,
+        "newest_days": 30
+      },
+      "tile_size": 512,
+      "overlap": 64,
+      "run": {
+        "kind": "python",
+        "file": "plugin.py"
+      }
+    },
+    {
+      "satellites": [
+        "S2"
+      ],
+      "bands": [
+        "B04",
+        "B03",
+        "B02",
+        "B08"
+      ],
+      "cutoff": 0.8,
+      "smallest_m": 15,
+      "confidence": {
+        "slope": 1.27,
+        "offset": -3.662
+      },
+      "tile_size": 512,
+      "overlap": 64,
+      "run": {
+        "kind": "python",
+        "file": "plugin.py"
+      }
+    },
+    {
+      "satellites": [
+        "L8",
+        "L9"
+      ],
+      "bands": [
+        "B2",
+        "B3",
+        "B4",
+        "B8"
+      ],
+      "cutoff": 0.7,
+      "smallest_m": 30,
+      "tile_size": 512,
+      "overlap": 64,
+      "run": {
+        "kind": "python",
+        "file": "plugin.py"
+      }
+    }
+  ]
+}

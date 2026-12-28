@@ -1,15 +1,14 @@
-// The map of the Insights screen: crowding as a coloured surface, with lanes, places and ships.
+// The map of the Insights screen: crowding as a coloured surface, with lanes, places and targets.
 import type * as maplibregl from 'maplibre-gl';
 import type { Insights } from './api';
 import { Chart, COLOURS } from './chart';
 import { rtl } from './language';
 
 export type Surface = 'all' | 'moving' | 'standing' | 'occupied' | 'seen';
-export interface Shown { lanes: boolean; places: boolean; ships: boolean; gaps: boolean }
+export interface Shown { lanes: boolean; places: boolean; targets: boolean; gaps: boolean }
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-/** From pale to deep, as in the written report. */
-/** From few ships to many. What is many stands out most from the map: dark on the light one, bright on the dark one. */
+/** From few targets to many, as in the written report. What is many stands out most from the map: dark on the light one, bright on the dark one. */
 export const RAMP = {
   light: [[253, 231, 200], [250, 190, 130], [236, 130, 92], [196, 68, 86], [125, 28, 86], [58, 12, 62]],
   dark: [[118, 34, 92], [170, 48, 92], [224, 78, 78], [255, 122, 60], [255, 178, 56], [255, 243, 200]],
@@ -24,8 +23,8 @@ export class InsightMap extends Chart {
   private canvas = document.createElement('canvas');
 
   constructor(host: HTMLElement, private readonly theme: 'light' | 'dark', moved: (at: maplibregl.LngLat, metres: number) => void) {
-    super(host, theme, { ship: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing, moved });
-    this.map.addImage('insight-ship', arrow(), { pixelRatio: 2 });
+    super(host, theme, { target: nothing, ais: nothing, image: nothing, found: nothing, area: nothing, line: nothing, outline: nothing, moved });
+    this.map.addImage('insight-target', arrow(), { pixelRatio: 2 });
     this.when(() => {
       this.map.addSource('insights', { type: 'geojson', data: EMPTY });
       const line = COLOURS[theme].ink;
@@ -35,12 +34,12 @@ export class InsightMap extends Chart {
       add({ id: 'in-lane', type: 'fill', filter: of('lane'), paint: { 'fill-color': '#0b6463', 'fill-opacity': 0.22 } } as never);
       add({ id: 'in-gap', type: 'line', filter: of('gap'), paint: { 'line-color': line, 'line-width': 2, 'line-dasharray': [2, 1.5] } } as never);
       add({ id: 'in-place', type: 'line', filter: of('place'), paint: { 'line-color': theme === 'dark' ? '#ffd98a' : '#7a4a00', 'line-width': 2.5 } } as never);
-      add({ id: 'in-stand', type: 'circle', filter: ['all', of('ship'), ['!', ['get', 'moving']]], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 12, 4.5], 'circle-color': '#10213a', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1 } } as never);
-      add({ id: 'in-move', type: 'symbol', filter: ['all', of('ship'), ['get', 'moving']], layout: { 'icon-image': 'insight-ship', 'icon-rotate': ['coalesce', ['get', 'course'], 0], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 12, 1] } } as never);
+      add({ id: 'in-stand', type: 'circle', filter: ['all', of('target'), ['!', ['get', 'moving']]], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 12, 4.5], 'circle-color': '#10213a', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1 } } as never);
+      add({ id: 'in-move', type: 'symbol', filter: ['all', of('target'), ['get', 'moving']], layout: { 'icon-image': 'insight-target', 'icon-rotate': ['coalesce', ['get', 'course'], 0], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 12, 1] } } as never);
       add({ id: 'in-lane-edge', type: 'line', filter: of('lane-line'), paint: { 'line-color': '#ffffff', 'line-width': 6 } } as never);
       add({ id: 'in-lane-line', type: 'line', filter: ['all', of('lane-line'), ['==', ['get', 'strength'], 'clear']], paint: { 'line-color': '#0b6463', 'line-width': 3.5 } } as never);
       add({ id: 'in-lane-maybe', type: 'line', filter: ['all', of('lane-line'), ['!=', ['get', 'strength'], 'clear']], paint: { 'line-color': '#0b6463', 'line-width': 3.5, 'line-dasharray': [2, 1.5] } } as never);
-      add({ id: 'in-lane-way', type: 'symbol', filter: of('lane-line'), layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'insight-ship', 'icon-rotate': 90, 'icon-allow-overlap': true } } as never);
+      add({ id: 'in-lane-way', type: 'symbol', filter: of('lane-line'), layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'insight-target', 'icon-rotate': 90, 'icon-allow-overlap': true } } as never);
       add({ id: 'in-lane-name', type: 'symbol', filter: of('lane-line'), layout: { 'symbol-placement': 'line-center', 'text-field': NAME, 'text-font': FONT, 'text-size': 14, 'text-offset': [0, -1.2], 'text-allow-overlap': true }, paint: HALO } as never);
       add({ id: 'in-place-name', type: 'symbol', filter: of('place'), layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true }, paint: HALO } as never);
       add({ id: 'in-gap-name', type: 'symbol', filter: of('gap'), minzoom: 9, layout: { 'symbol-placement': 'line-center', 'text-field': ['concat', ['to-string', ['/', ['round', ['/', ['get', 'metres'], 100]], 10]], ' km'], 'text-font': FONT, 'text-size': 12, 'text-offset': [0, -0.8] }, paint: HALO } as never);
@@ -55,10 +54,10 @@ export class InsightMap extends Chart {
     });
   }
 
-  /** Frames one ship, from far enough to see where in the area it is. */
-  point(ship: GeoJSON.Feature<GeoJSON.Point> | undefined) {
-    this.mark(ship);
-    if (ship) this.when(() => this.map.jumpTo({ center: ship.geometry.coordinates as [number, number], zoom: 9.5 }));
+  /** Frames one target, from far enough to see where in the area it is. */
+  point(target: GeoJSON.Feature<GeoJSON.Point> | undefined) {
+    this.mark(target);
+    if (target) this.when(() => this.map.jumpTo({ center: target.geometry.coordinates as [number, number], zoom: 9.5 }));
   }
 
   /** Colours the surface. Places with nothing stay clear, so that the map shows through. */
@@ -84,11 +83,11 @@ export class InsightMap extends Chart {
     });
   }
 
-  show({ lanes, places, ships, gaps }: Shown) {
+  show({ lanes, places, targets, gaps }: Shown) {
     this.when(() => {
       for (const [on, ids] of [
         [lanes, ['in-lane', 'in-lane-edge', 'in-lane-line', 'in-lane-maybe', 'in-lane-way', 'in-lane-name']],
-        [places, ['in-place', 'in-place-name']], [ships, ['in-stand', 'in-move']], [gaps, ['in-gap', 'in-gap-name']],
+        [places, ['in-place', 'in-place-name']], [targets, ['in-stand', 'in-move']], [gaps, ['in-gap', 'in-gap-name']],
       ] as const) for (const id of ids) this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     });
   }
@@ -101,7 +100,7 @@ export function colour(share: number, theme: 'light' | 'dark'): [number, number,
   return [0, 1, 2].map((k) => ramp[low]![k]! + (at - low) * (ramp[low + 1]![k]! - ramp[low]![k]!)) as [number, number, number];
 }
 
-/** A small ship that points up. */
+/** A small target that points up. */
 function arrow(): ImageData {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 40;

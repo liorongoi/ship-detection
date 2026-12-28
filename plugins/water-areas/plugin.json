@@ -1,0 +1,61 @@
+{
+  "name": "water-areas",
+  "title": {
+    "en": "Example: water areas",
+    "he": "דוגמה: שטחי מים"
+  },
+  "version": "1",
+  "where": "anywhere",
+  "shape": "area",
+  "classes": {
+    "water": {
+      "en": "Water",
+      "he": "מים"
+    }
+  },
+  "detectors": [
+    {
+      "satellites": [
+        "S2"
+      ],
+      "bands": [
+        "B03",
+        "B08"
+      ],
+      "tile_size": 1024,
+      "overlap": 64,
+      "cutoff": 0.5,
+      "smallest_m": 0,
+      "run": {
+        "kind": "model",
+        "file": "water.onnx",
+        "sha256": "ba3741f000a10e159cc0caf54e670b13d8bfa2b91d64f166dab21c68706ccbf1",
+        "output": "mask",
+        "activation": "sigmoid",
+        "threshold": 0.5
+      }
+    },
+    {
+      "satellites": [
+        "L8",
+        "L9"
+      ],
+      "bands": [
+        "B3",
+        "B5"
+      ],
+      "tile_size": 1024,
+      "overlap": 64,
+      "cutoff": 0.5,
+      "smallest_m": 0,
+      "run": {
+        "kind": "model",
+        "file": "water.onnx",
+        "sha256": "ba3741f000a10e159cc0caf54e670b13d8bfa2b91d64f166dab21c68706ccbf1",
+        "output": "mask",
+        "activation": "sigmoid",
+        "threshold": 0.5
+      }
+    }
+  ]
+}

@@ -4,29 +4,32 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import psutil
 import pytest
 import torch
-from shipdet_contracts.detector import Satellite
-from shipdet_worker import job
-from shipdet_worker.detect import _groups
-from shipdet_worker.device import DeviceChoice
-from shipdet_worker.products import recognise
-from shipdet_worker.readers import MOST, how_many, more_readers
-from shipdet_worker.scenes import open_scene
-from shipdet_worker.tiling import Tile, plan_tiles
+from visint_contracts.detector import Satellite
+from visint_worker import job
+from visint_worker.detect import _groups
+from visint_worker.device import DeviceChoice
+from visint_worker.products import recognise
+from visint_worker.readers import MOST, how_many, more_readers
+from visint_worker.scenes import open_scene
+from visint_worker.tiling import Tile, plan_tiles
 
 from .conftest import make_sentinel1
 
+BANDS = ("VV", "VH")
+
 
 class Plain:
-    """Takes the pixels as they are, and refuses every tile in the third column."""
+    """Refuses every tile in the third column."""
 
-    def prepare(self, pixels):
-        return torch.from_numpy(pixels.copy())
+    detector = SimpleNamespace(earlier_image=True)
 
-    def may_hold_ship(self, pixels):
+    def worth(self, pixels):
         return pixels[0, 0, 0] % 3 != 0
 
 
@@ -42,7 +45,7 @@ def pair(tmp_path):
 def test_more_readers_give_the_same_tiles_in_the_same_order(pair, with_earlier):
     now, before = pair[0], pair[1] if with_earlier else None
     products = [recognise(Path(path)) if path else None for path in (now, before)]
-    with open_scene(*products) as scene, more_readers(now, before, 2) as helpers:
+    with open_scene(*products, BANDS) as scene, more_readers(now, before, BANDS, 2) as helpers:
         tiles = plan_tiles(scene.width, scene.height, 32, 8)
         assert len(tiles) > 40
         alone = list(_groups([scene], Plain(), tiles, 4))
@@ -53,12 +56,12 @@ def test_more_readers_give_the_same_tiles_in_the_same_order(pair, with_earlier):
         assert tile == same_tile
         assert (right is None) == (pixels is None)
         left_out += right is None
-        assert right is None or torch.equal(right, pixels)
+        assert right is None or np.array_equal(right, pixels)
     assert 0 < left_out < len(tiles)
 
 
 def test_a_reader_that_dies_is_noticed(pair):
-    with more_readers(*pair, 1) as [helper]:
+    with more_readers(*pair, BANDS, 1) as [helper]:
         assert helper.look(Tile(0, 0, 32)).shape == (2, 32, 32)
         helper._process.kill()
         helper._process.wait()
@@ -69,9 +72,9 @@ def test_a_reader_that_dies_is_noticed(pair):
 def test_readers_end_with_the_job_even_if_it_is_killed(pair):
     code = (
         "import sys, time; "
-        "from shipdet_worker.readers import DistantScene; "
-        "from shipdet_worker.tiling import Tile; "
-        "scene = DistantScene(sys.argv[1], None); "
+        "from visint_worker.readers import DistantScene; "
+        "from visint_worker.tiling import Tile; "
+        "scene = DistantScene(sys.argv[1], None, ['VV', 'VH']); "
         "scene.look(Tile(0, 0, 32)); print(scene._process.pid, flush=True); time.sleep(60)"
     )
     owner = subprocess.Popen(
@@ -95,7 +98,7 @@ def test_the_operators_limit_counts(monkeypatch):
 
 def test_only_radar_images_on_a_graphics_card_get_helpers(pair, monkeypatch):
     monkeypatch.setattr(psutil, "cpu_count", lambda logical=True: 8)
-    order = job.Order(product="p", models="m")
+    order = job.Order(product="p", plugin="p")
     card, processor = (DeviceChoice(torch.device(kind), "") for kind in ("cuda", "cpu"))
     radar = recognise(Path(pair[0]))
     assert job._helpers(radar, order, card) == MOST - 1

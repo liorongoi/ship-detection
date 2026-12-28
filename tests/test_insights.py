@@ -12,13 +12,15 @@ import numpy as np
 import pytest
 import rasterio
 import shapefile
-from shipdet_service import insights, patterns, pdf, report, study
-from shipdet_service.insights import InsightsMaker, within
-from shipdet_service.jobs import JobProblem
-from shipdet_service.store import Store
-from shipdet_worker import align
-from shipdet_worker.area import inside
-from shipdet_worker.radar import Radar
+from visint_service import insights, patterns, pdf, report, study
+from visint_service.insights import InsightsMaker, within
+from visint_service.jobs import JobProblem
+from visint_service.store import Store
+from visint_worker import align
+from visint_worker.area import inside
+from visint_worker.radar import Radar
+
+from .conftest import Uses
 
 BOX = (56.0, 24.5, 57.0, 25.5)  # west, south, east, north
 KM_EAST = 1 / (111.32 * math.cos(math.radians(25)))  # degrees
@@ -30,12 +32,14 @@ def ring(west, south, east, north):
 
 
 class Sea:
-    """A library with images and ships, without the images themselves."""
+    """A library with images and targets, without the images themselves."""
 
     def __init__(self, folder):
         self.folder = folder
         self.store = Store(folder / "project.db")
-        self.maker = InsightsMaker(self.store, folder / "insights", folder / "area", ("missing",))
+        self.maker = InsightsMaker(
+            self.store, folder / "insights", folder / "area", ("missing",), Uses()
+        )
         self.dice = np.random.default_rng(7)
         self.compared = {}
         self.maker.compared = lambda pairs, middle: {
@@ -64,17 +68,17 @@ class Sea:
             )
         return number
 
-    def ship(self, image, lon, lat, course=None, speed=None, review="accepted", length=120.0):
+    def target(self, image, lon, lat, course=None, speed=None, review="accepted", length=120.0):
         moving = "standing" if course is None else "moving"
-        ship_id = str(uuid.uuid4())
+        target_id = str(uuid.uuid4())
         with self.store.transaction() as db:
             db.execute(
                 """INSERT INTO detection (id, image_id, job_id, source, lon, lat, score, length_m,
                       heading_deg, speed_kn, motion, motion_by, review, zone)
                    VALUES (?, ?, ?, 'auto', ?, ?, 0.9, ?, ?, ?, ?, 'model', ?, 'x')""",
-                (ship_id, image, image, lon, lat, length, course, speed, moving, review),
+                (target_id, image, image, lon, lat, length, course, speed, moving, review),
             )
-        return ship_id
+        return target_id
 
 
 @pytest.fixture
@@ -83,7 +87,7 @@ def sea(tmp_path):
 
 
 def busy(sea, days=6):
-    """Two opposite lanes 6 km apart, an anchorage and a few ships that sail anywhere."""
+    """Two opposite lanes 6 km apart, an anchorage and a few targets that sail anywhere."""
     images = [sea.image("S2" if n % 2 else "S1", n + 1) for n in range(days)]
     dice = sea.dice
     for image in images:
@@ -92,26 +96,26 @@ def busy(sea, days=6):
                 off = aside + dice.normal(0, 0.4)
                 sin, cos = math.sin(math.radians(135)), math.cos(math.radians(135))
                 east, north = along * sin + off * cos, along * cos - off * sin
-                sea.ship(
+                sea.target(
                     image, 56.5 + east * KM_EAST, 25 + north * KM_NORTH,
                     (course + dice.normal(0, 4)) % 360, 12.0,
                 )  # fmt: skip
         for _ in range(8):
             east, north = dice.normal(0, 1.2, 2)
-            sea.ship(image, 56.2 + east * KM_EAST, 24.7 + north * KM_NORTH, length=200.0)
+            sea.target(image, 56.2 + east * KM_EAST, 24.7 + north * KM_NORTH, length=200.0)
     return images
 
 
 def test_finds_the_lanes_and_the_anchorage(sea):
     busy(sea)
     found = sea.maker.make()
-    assert found.basis == "both" and found.ships == 6 * 18 and not found.withheld
+    assert found.basis == "both" and found.targets == 6 * 18 and not found.withheld
     assert all(check.passed for check in found.checks)
     assert sorted(round(lane.course_deg / 45) for lane in found.lanes) == [3, 7]
     for lane in found.lanes:
         assert lane.strength == "clear" and lane.images == 6
         assert lane.length_km > 40 and lane.width_km < 2
-        # 5 ships on 70 km at 12 knots: 5 / 70 * 12 * 1.852 * 24
+        # 5 targets on 70 km at 12 knots: 5 / 70 * 12 * 1.852 * 24
         assert lane.a_day_low < 38 < lane.a_day_high
     [place] = found.places
     assert math.hypot((place.lon - 56.2) / KM_EAST, (place.lat - 24.7) / KM_NORTH) < 1
@@ -120,7 +124,7 @@ def test_finds_the_lanes_and_the_anchorage(sea):
 
 
 def test_chance_makes_no_pattern(sea):
-    """Ships anywhere, with any course: in forty such seas hardly a lane may appear."""
+    """Targets anywhere, with any course: in forty such seas hardly a lane may appear."""
     dice = np.random.default_rng(3)
     lanes = 0
     for _ in range(40):
@@ -157,51 +161,53 @@ def test_a_lane_through_a_busy_place_stays_found_with_more_images(days):
 def test_counts_only_where_both_kinds_looked_and_inside_the_area(sea):
     radar = sea.image("S1", 1, (56.0, 24.5, 56.6, 25.5))
     optical = sea.image("S2", 2, (56.3, 24.5, 57.0, 25.5))
-    kept = [sea.ship(radar, 56.4, 25), sea.ship(optical, 56.5, 25)]
-    sea.ship(radar, 56.1, 25)  # no optical image there
-    sea.ship(optical, 56.9, 25)
-    sea.ship(optical, 56.5, 24.6)  # outside the drawn area
-    sea.ship(optical, 56.45, 25.1, review="declined")
+    kept = [sea.target(radar, 56.4, 25), sea.target(optical, 56.5, 25)]
+    sea.target(radar, 56.1, 25)  # no optical image there
+    sea.target(optical, 56.9, 25)
+    sea.target(optical, 56.5, 24.6)  # outside the drawn area
+    sea.target(optical, 56.45, 25.1, review="declined")
     area = {"type": "Polygon", "coordinates": [ring(56.0, 24.8, 57.0, 25.5)]}
     found = sea.maker.make([radar, optical], area)
     shown = [
-        f["properties"]["id"] for f in found.shapes["features"] if f["properties"]["kind"] == "ship"
+        f["properties"]["id"]
+        for f in found.shapes["features"]
+        if f["properties"]["kind"] == "target"
     ]
-    assert sorted(shown) == sorted(kept) and found.ships == 2
-    assert found.water_km2 == pytest.approx(0.3 / KM_EAST * 0.7 / KM_NORTH, rel=0.03)
+    assert sorted(shown) == sorted(kept) and found.targets == 2
+    assert found.area_km2 == pytest.approx(0.3 / KM_EAST * 0.7 / KM_NORTH, rel=0.03)
 
 
 def test_the_area_of_the_job_limits_it_too(sea):
     area = ring(56.4, 24.8, 56.6, 25.2)
     images = [sea.image("S1", 1, area=area), sea.image("S2", 2)]
     for image in images:
-        sea.ship(image, 56.5, 25)
-        sea.ship(image, 56.7, 25)
+        sea.target(image, 56.5, 25)
+        sea.target(image, 56.7, 25)
     found = sea.maker.make()
     # The optical image searched more, but only the radar image's part is seen by both.
-    assert found.ships == 2 and found.limited
+    assert found.targets == 2 and found.limited
 
 
 def test_clouds_are_no_empty_sea(sea):
-    """The optical image sees half. Where it looked it has as many ships as the radar image."""
+    """The optical image sees half. Where it looked it has as many targets as the radar image."""
     cloud = {"type": "MultiPolygon", "coordinates": [[ring(56.5, 24.4, 57.1, 25.6)]]}
     images = [sea.image("S1", 1), sea.image("S2", 2), sea.image("S2", 3, hidden=cloud)]
     for image, lons in zip(images, [(56.2, 56.8)] * 2 + [(56.2,)], strict=True):
         for lon in lons:
             for n in range(6):
-                sea.ship(image, lon, 24.7 + n / 10)
+                sea.target(image, lon, 24.7 + n / 10)
     rates = [image.density for image in sea.maker.make().images]
     assert max(rates) == pytest.approx(min(rates), rel=0.03)
 
 
 def test_a_port_is_measured_finer(sea):
-    """Two rows of moored ships 1 km apart are two places on the map of a port, not one."""
+    """Two rows of moored targets 1 km apart are two places on the map of a port, not one."""
     images = [sea.image("S1", 1), sea.image("S2", 2)]
     lon, lat = 56.5, 25.0
     for image in images:
         for east in (-0.5, 0.5):
             for north in np.linspace(-0.2, 0.2, 5):
-                sea.ship(image, lon + east * KM_EAST, lat + north * KM_NORTH)
+                sea.target(image, lon + east * KM_EAST, lat + north * KM_NORTH)
     side = 1.5
     edges = ring(
         lon - side * KM_EAST, lat - side * KM_NORTH, lon + side * KM_EAST, lat + side * KM_NORTH
@@ -221,15 +227,15 @@ def test_a_port_is_measured_finer(sea):
 def test_waits_for_the_review(sea):
     images = [sea.image("S1", 1), sea.image("S2", 2)]
     for image in images:
-        sea.ship(image, 56.5, 25)
-    waiting = sea.ship(images[1], 56.6, 25, review="unreviewed")
+        sea.target(image, 56.5, 25)
+    waiting = sea.target(images[1], 56.6, 25, review="unreviewed")
     [group] = sea.maker.areas()
     assert group.to_review == {images[1]: 1} and (group.radar, group.optical) == (1, 1)
     found = sea.maker.make()
-    assert found.left_out == [images[1]] and found.basis == "single" and found.ships == 1
+    assert found.left_out == [images[1]] and found.basis == "single" and found.targets == 1
     with sea.store.transaction() as db:
         db.execute("UPDATE detection SET review = 'declined' WHERE id = ?", (waiting,))
-    assert sea.maker.make().ships == 2  # the earlier answer is not used again
+    assert sea.maker.make().targets == 2  # the earlier answer is not used again
     with sea.store.transaction() as db:
         db.execute("UPDATE detection SET review = 'unreviewed'")
     with pytest.raises(JobProblem, match="Review"):
@@ -240,7 +246,7 @@ def test_images_of_other_places_are_another_group(sea):
     near = [sea.image("S1", 1), sea.image("S2", 2)]
     far = sea.image("S2", 3, (34, 31, 35, 32))
     assert [set(g.image_ids) for g in sea.maker.areas()] == [set(near), {far}]
-    with pytest.raises(JobProblem, match="no water together"):
+    with pytest.raises(JobProblem, match="no place together"):
         sea.maker.make([near[0], far])
 
 
@@ -263,8 +269,8 @@ def test_each_job_has_its_own_areas(sea):
     assert [(a.within, a.group_id) for a in sea.maker.areas_by_group()] == [("group", "new")]
 
 
-def test_radar_ships_go_back_to_their_place(sea):
-    """Undoes the shift of a moving ship and the measured shift of the whole image."""
+def test_radar_targets_go_back_to_their_place(sea):
+    """Undoes the shift of a moving target and the measured shift of the whole image."""
     radar, optical = sea.image("S1", 1), sea.image("S2", 2)
     sea.compared[optical, radar] = {
         "east_m": 100.0, "north_m": -50.0, "doubt_m": 8.0, "squares": 30, "good": True,
@@ -274,13 +280,13 @@ def test_radar_ships_go_back_to_their_place(sea):
     assert abs(ahead) > 200
     east = 100 + ahead * math.sin(math.radians(view.track))
     north = -50 + ahead * math.cos(math.radians(view.track))
-    sea.ship(radar, 56.5 + east / 1000 * KM_EAST, 25 + north / 1000 * KM_NORTH, 90.0, 14.0)
-    sea.ship(optical, 56.5, 25.0, 90.0, 14.0)
-    sea.ship(radar, 56.8, 25.0, 90.0)  # no speed, so its shift is not known
+    sea.target(radar, 56.5 + east / 1000 * KM_EAST, 25 + north / 1000 * KM_NORTH, 90.0, 14.0)
+    sea.target(optical, 56.5, 25.0, 90.0, 14.0)
+    sea.target(radar, 56.8, 25.0, 90.0)  # no speed, so its shift is not known
     found = sea.maker.make()
     at = [
         f["geometry"]["coordinates"] for f in found.shapes["features"]
-        if f["properties"]["kind"] == "ship"
+        if f["properties"]["kind"] == "target"
     ]  # fmt: skip
     for lon, lat in (at[0], at[2]):
         assert math.hypot((lon - 56.5) / KM_EAST, (lat - 25) / KM_NORTH) < 0.012  # km
@@ -310,7 +316,7 @@ def test_a_failed_check_hides_what_rests_on_it(sea, monkeypatch):
     assert "traffic" in found.withheld and not found.lanes
     assert not any("Lane" in finding.text for finding in found.findings)
     kinds = {shape["properties"]["kind"] for shape in found.shapes["features"]}
-    assert "lane-line" not in kinds and "ship" in kinds
+    assert "lane-line" not in kinds and "target" in kinds
     assert "These parts are left out: " in report.page(found, sea.maker.area, datetime.now())
 
 
@@ -338,7 +344,7 @@ def test_the_report_holds_the_findings_and_layers(sea):
     # One file that needs nothing from outside and can be read by itself.
     assert "http" not in text and "<script" not in text and "nan" not in text.lower().split()
     with shapefile.Reader(str(folder / "lanes")) as lanes:
-        assert [r["SHIPS"] for r in lanes.records()] == [lane.ships for lane in found.lanes]
+        assert [r["TARGETS"] for r in lanes.records()] == [lane.targets for lane in found.lanes]
     with rasterio.open(folder / "crowding.tif") as file:
         assert file.descriptions == ("all", "moving", "standing", "occupied", "seen")
         assert file.read(5).max() == len(images)
@@ -349,27 +355,27 @@ def test_the_report_holds_the_findings_and_layers(sea):
 def test_something_at_the_same_spot_is_named(sea):
     images = [sea.image("S2" if n % 2 else "S1", n + 1) for n in range(5)]
     for image in images:
-        sea.ship(image, 56.5 + sea.dice.uniform(-20, 20) / 1000 * KM_EAST, 25.0)
+        sea.target(image, 56.5 + sea.dice.uniform(-20, 20) / 1000 * KM_EAST, 25.0)
     found = sea.maker.make()
     assert [odd.why for odd in found.odd].count("same_spot") == 1
 
 
-def test_one_thing_at_one_spot_is_no_place_where_ships_gather(sea):
+def test_one_thing_at_one_spot_is_no_place_where_targets_gather(sea):
     for image in busy(sea):
-        sea.ship(image, 56.8, 25.3)
+        sea.target(image, 56.8, 25.3)
     found = sea.maker.make()
-    assert len(found.places) == 1 and "same_spot" in {ship.why for ship in found.odd}
+    assert len(found.places) == 1 and "same_spot" in {target.why for target in found.odd}
 
 
-def test_a_ship_in_one_of_two_crossing_ways_is_not_against_the_other(sea):
+def test_a_target_in_one_of_two_crossing_ways_is_not_against_the_other(sea):
     for image in [sea.image("S2" if n % 2 else "S1", n + 1) for n in range(6)]:
         for along in np.linspace(-20, 20, 6) + sea.dice.uniform(-2, 2, 6):
             for course in (90, 270):  # both on the same line
                 aside = sea.dice.normal(0, 0.4)
-                sea.ship(image, 56.5 + along * KM_EAST, 25 + aside * KM_NORTH, course, 12.0)
+                sea.target(image, 56.5 + along * KM_EAST, 25 + aside * KM_NORTH, course, 12.0)
     found = sea.maker.make()
     assert len(found.lanes) == 2
-    assert not [ship for ship in found.odd if ship.why == "against_lane"]
+    assert not [target for target in found.odd if target.why == "against_lane"]
 
 
 def test_facts_are_small_and_plain(sea):
@@ -470,8 +476,8 @@ def test_pictures_that_come_later_are_used(sea):
 
 def test_images_of_one_place_are_not_all_compared(sea, monkeypatch):
     compared = []
-    real = insights._share_water
-    monkeypatch.setattr(insights, "_share_water", lambda a, b: compared.append(1) or real(a, b))
+    real = insights._share_ground
+    monkeypatch.setattr(insights, "_share_ground", lambda a, b: compared.append(1) or real(a, b))
     for n in range(40):
         sea.image("S1", n % 28 + 1)
     sea.image("S2", 1, box=(60, 24, 61, 25))

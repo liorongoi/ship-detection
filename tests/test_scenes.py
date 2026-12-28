@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
+import rasterio
 from rasterio.control import GroundControlPoint
-from shipdet_worker.products import ProductError, recognise
-from shipdet_worker.scenes import at_sea_level, footprint, open_scene
-from shipdet_worker.tiling import Tile
+from visint_worker.picture import make_picture
+from visint_worker.products import ProductError, recognise
+from visint_worker.scenes import at_sea_level, footprint, open_scene
+from visint_worker.tiling import Tile
 
 from .conftest import make_sentinel1, ramp
 
@@ -83,3 +85,17 @@ def test_radar_points_on_mountains_are_moved_to_sea_level(eastwards):
     moved = at_sea_level(points, width)
     np.testing.assert_allclose([(p.x, p.y) for p in moved], sea, atol=1e-9)
     assert abs(points[4].x - sea[4][0]) > 60e-4
+
+
+@pytest.mark.parametrize(
+    ("image", "views"),
+    [("sentinel1", {"vv", "vh"}), ("sentinel2", {"true", "nir"}), ("landsat", {"true", "nir"})],
+)
+def test_each_satellite_gets_its_pictures_for_the_map(image, views, tmp_path, request):
+    """They need bands of their own, whatever the algorithm reads."""
+    make_picture(recognise(request.getfixturevalue(image)), tmp_path / "pictures")
+    files = {path.stem: path for path in (tmp_path / "pictures").glob("*.tif")}
+    assert files.keys() == views
+    for path in files.values():
+        with rasterio.open(path) as file:
+            assert file.read(1).any()

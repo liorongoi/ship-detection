@@ -126,7 +126,7 @@ export interface paths {
         put?: never;
         /**
          * Export Training Data
-         * @description Reviewed ships with their pixels, for whoever improves the detectors (OUT-9).
+         * @description Reviewed targets with their pixels, for whoever improves the detectors (OUT-9).
          */
         post: operations["export_training_data_api_training_post"];
         delete?: never;
@@ -135,7 +135,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/detectors": {
+    "/api/algorithms": {
         parameters: {
             query?: never;
             header?: never;
@@ -143,52 +143,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Own Training
-         * @description What the detectors can learn from, and the versions that they learned (DET-9).
+         * Algorithms
+         * @description The plug-ins that came with the app, and which one this library uses.
          */
-        get: operations["own_training_api_detectors_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/detectors/training": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Train
-         * @description Trains on the reviewed ships. Images wait in the queue until it ends.
-         */
-        post: operations["train_api_detectors_training_post"];
-        /** Stop Training */
-        delete: operations["stop_training_api_detectors_training_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/detectors/in-use": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Use Version
-         * @description Counts for images that are processed from now on.
-         */
-        put: operations["use_version_api_detectors_in_use_put"];
+        get: operations["algorithms_api_algorithms_get"];
+        /** Choose Algorithm */
+        put: operations["choose_algorithm_api_algorithms_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -207,7 +167,7 @@ export interface paths {
         put?: never;
         /**
          * Run Self Test
-         * @description Finds the ships in the test images again, and compares (REL-4).
+         * @description Finds the targets in the test images again, and compares (REL-4).
          */
         post: operations["run_self_test_api_self_test_post"];
         delete?: never;
@@ -246,7 +206,7 @@ export interface paths {
         get?: never;
         /**
          * Switch Extra Shapefiles
-         * @description Files with the outlines and the wakes, beside each shapefile (OUT-8).
+         * @description Files with the outlines, beside each shapefile (OUT-8).
          */
         put: operations["switch_extra_shapefiles_api_extra_shapefiles_put"];
         post?: never;
@@ -496,7 +456,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ais/ships": {
+    "/api/ais/targets": {
         parameters: {
             query?: never;
             header?: never;
@@ -504,10 +464,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Ais Ships
-         * @description Where the AIS ships should be in the images, as GeoJSON for the map.
+         * Ais Targets
+         * @description Where the AIS targets should be in the images, as GeoJSON for the map.
          */
-        get: operations["ais_ships_api_ais_ships_get"];
+        get: operations["ais_targets_api_ais_targets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -516,7 +476,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ships/{ship_id}/ais": {
+    "/api/targets/{target_id}/ais": {
         parameters: {
             query?: never;
             header?: never;
@@ -524,9 +484,9 @@ export interface paths {
             cookie?: never;
         };
         /** Ais Candidates */
-        get: operations["ais_candidates_api_ships__ship_id__ais_get"];
+        get: operations["ais_candidates_api_targets__target_id__ais_get"];
         /** Choose Ais */
-        put: operations["choose_ais_api_ships__ship_id__ais_put"];
+        put: operations["choose_ais_api_targets__target_id__ais_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -792,7 +752,7 @@ export interface paths {
         get?: never;
         /**
          * Move Images
-         * @description Puts images in a group, in a new one, or in none. Their ships stay as they are.
+         * @description Puts images in a group, in a new one, or in none. Their targets stay as they are.
          */
         put: operations["move_images_api_images_group_put"];
         post?: never;
@@ -823,7 +783,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ships": {
+    "/api/targets": {
         parameters: {
             query?: never;
             header?: never;
@@ -831,39 +791,39 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Ships On Map
-         * @description Every ship as GeoJSON points, with only what the map needs to draw them.
+         * Targets On Map
+         * @description Every target as GeoJSON points, with only what the map needs to draw them.
          */
-        get: operations["ships_on_map_api_ships_get"];
+        get: operations["targets_on_map_api_targets_get"];
         put?: never;
-        /** Draw Ship */
-        post: operations["draw_ship_api_ships_post"];
+        /** Draw Target */
+        post: operations["draw_target_api_targets_post"];
         delete?: never;
         options?: never;
         head?: never;
         /** Decide */
-        patch: operations["decide_api_ships_patch"];
+        patch: operations["decide_api_targets_patch"];
         trace?: never;
     };
-    "/api/ships/{ship_id}": {
+    "/api/targets/{target_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Ship */
-        get: operations["ship_api_ships__ship_id__get"];
+        /** Target */
+        get: operations["target_api_targets__target_id__get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Change Ship */
-        patch: operations["change_ship_api_ships__ship_id__patch"];
+        /** Change Target */
+        patch: operations["change_target_api_targets__target_id__patch"];
         trace?: never;
     };
-    "/api/ships/motion": {
+    "/api/targets/motion": {
         parameters: {
             query?: never;
             header?: never;
@@ -872,7 +832,7 @@ export interface paths {
         };
         get?: never;
         /** Correct Motion */
-        put: operations["correct_motion_api_ships_motion_put"];
+        put: operations["correct_motion_api_targets_motion_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -880,7 +840,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ships/motion/before": {
+    "/api/targets/motion/before": {
         parameters: {
             query?: never;
             header?: never;
@@ -889,7 +849,7 @@ export interface paths {
         };
         get?: never;
         /** Take Motion Back */
-        put: operations["take_motion_back_api_ships_motion_before_put"];
+        put: operations["take_motion_back_api_targets_motion_before_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -914,7 +874,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ships/{ship_id}/crop": {
+    "/api/targets/{target_id}/crop": {
         parameters: {
             query?: never;
             header?: never;
@@ -923,9 +883,9 @@ export interface paths {
         };
         /**
          * Crop
-         * @description The ship in the middle of a small picture.
+         * @description The target in the middle of a small picture.
          */
-        get: operations["crop_api_ships__ship_id__crop_get"];
+        get: operations["crop_api_targets__target_id__crop_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -934,7 +894,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ships/{ship_id}/fixed": {
+    "/api/targets/{target_id}/fixed": {
         parameters: {
             query?: never;
             header?: never;
@@ -944,24 +904,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Set Fixed */
-        post: operations["set_fixed_api_ships__ship_id__fixed_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/wakes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Wakes */
-        get: operations["wakes_api_wakes_get"];
-        put?: never;
-        post?: never;
+        post: operations["set_fixed_api_targets__target_id__fixed_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1023,7 +966,7 @@ export interface paths {
         put?: never;
         /**
          * Make Insights
-         * @description What the reviewed ships tell about an area. The first time it compares the images.
+         * @description What the reviewed targets tell about an area. The first time it compares the images.
          */
         post: operations["make_insights_api_insights_post"];
         delete?: never;
@@ -1178,7 +1121,7 @@ export interface components {
             };
             /**
              * Corrected
-             * @description Radar image to the metres east and north that its ships were moved
+             * @description Radar image to the metres east and north that its targets were moved
              */
             corrected: {
                 [key: string]: [
@@ -1236,7 +1179,7 @@ export interface components {
         };
         /**
          * AisCandidate
-         * @description An AIS ship that a detection could be (AIS-11).
+         * @description An AIS target that a detection could be (AIS-11).
          */
         AisCandidate: {
             /** Mmsi */
@@ -1334,8 +1277,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Ships */
-            ships: number;
+            /** Targets */
+            targets: number;
             /** Positions */
             positions: number;
             /**
@@ -1359,8 +1302,72 @@ export interface components {
             day_first: boolean;
         };
         /**
+         * Algorithm
+         * @description What an installed plug-in looks for, as far as the page needs to know it.
+         */
+        Algorithm: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: string;
+            /** Satellites */
+            satellites: components["schemas"]["Satellite"][];
+            /**
+             * Where
+             * @enum {string}
+             */
+            where: "sea" | "land" | "anywhere";
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "box" | "area";
+            /** Classes */
+            classes: components["schemas"]["Named"][];
+            /** Features */
+            features: ("motion" | "ais")[];
+            /**
+             * Compares
+             * @description Whether it looks at an earlier radar image too
+             */
+            compares: boolean;
+            /**
+             * Kinds
+             * @description How it runs. The app cannot check what python and command do
+             */
+            kinds: ("python" | "model" | "command")[];
+        };
+        /** AlgorithmChoice */
+        AlgorithmChoice: {
+            /** Name */
+            name: string;
+        };
+        /** Algorithms */
+        Algorithms: {
+            now: components["schemas"]["Algorithm"] | null;
+            /**
+             * Ready
+             * @description Whether the one in use is installed
+             */
+            ready: boolean;
+            /**
+             * May Change
+             * @description Only while the library has no results
+             */
+            may_change: boolean;
+            /** Installed */
+            installed: components["schemas"]["Algorithm"][];
+            /**
+             * Problems
+             * @description Plug-ins that cannot be used, and why
+             */
+            problems: string[];
+        };
+        /**
          * AreaImages
-         * @description Searched images that show the same water.
+         * @description Searched images that show the same place.
          */
         AreaImages: {
             /**
@@ -1376,7 +1383,7 @@ export interface components {
             image_ids: string[];
             /**
              * To Review
-             * @description Images with ships that wait for a decision
+             * @description Images with targets that wait for a decision
              */
             to_review: {
                 [key: string]: number;
@@ -1425,8 +1432,8 @@ export interface components {
             options?: string[];
             /** Lookups */
             lookups: components["schemas"]["ChatLookup"][];
-            /** Ships */
-            ships: components["schemas"]["ChatShip"][];
+            /** Targets */
+            targets: components["schemas"]["ChatTarget"][];
             /**
              * Tables
              * @description What it compared. The first one matters most
@@ -1442,7 +1449,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "overview" | "count_ships" | "list_ships" | "ship_details" | "list_images" | "area_insights" | "guide" | "calculate" | "not_in_data";
+            name: "overview" | "count_targets" | "list_targets" | "target_details" | "list_images" | "area_insights" | "guide" | "calculate" | "not_in_data";
             /**
              * Choices
              * @description What it asked for, only what it chose itself
@@ -1452,7 +1459,7 @@ export interface components {
             };
             /**
              * Found
-             * @description How many ships or images fit
+             * @description How many targets or images fit
              */
             found?: number | null;
         };
@@ -1467,16 +1474,6 @@ export interface components {
              * @description The image that is open, for “this image”
              */
             image_id?: string | null;
-        };
-        /**
-         * ChatShip
-         * @description A ship in an answer, to show it on the map.
-         */
-        ChatShip: {
-            /** Id */
-            id: string;
-            /** Image Id */
-            image_id: string;
         };
         /**
          * ChatStep
@@ -1521,6 +1518,16 @@ export interface components {
             note: string;
         };
         /**
+         * ChatTarget
+         * @description A target in an answer, to show it on the map.
+         */
+        ChatTarget: {
+            /** Id */
+            id: string;
+            /** Image Id */
+            image_id: string;
+        };
+        /**
          * ChatTurn
          * @description One question or answer that was already on the page.
          */
@@ -1532,16 +1539,6 @@ export interface components {
             by: "operator" | "assistant";
             /** Text */
             text: string;
-        };
-        /**
-         * CheckedShips
-         * @description How a detector did on images that were kept apart, at its cut-off.
-         */
-        CheckedShips: {
-            /** Found */
-            found: number;
-            /** False */
-            false: number;
         };
         /** Choice */
         Choice: {
@@ -1562,7 +1559,7 @@ export interface components {
             background: boolean;
             /**
              * Models
-             * @description Satellites whose detector is installed
+             * @description Satellites that the algorithm in use can read
              */
             models: components["schemas"]["Satellite"][];
         };
@@ -1576,7 +1573,7 @@ export interface components {
         };
         /**
          * Decisions
-         * @description One decision for several ships (REV-4).
+         * @description One decision for several targets (REV-4).
          */
         Decisions: {
             /** Ids */
@@ -1615,7 +1612,7 @@ export interface components {
              * Topic
              * @enum {string}
              */
-            topic: "area" | "crowding" | "traffic" | "standing" | "spacing" | "time" | "ships";
+            topic: "area" | "crowding" | "traffic" | "standing" | "spacing" | "time" | "targets";
             /** Text */
             text: string;
             /**
@@ -1631,7 +1628,7 @@ export interface components {
         };
         /**
          * FixedChange
-         * @description Whether something that is not a ship always stands where a detection is (FLT-2).
+         * @description Whether something that is not a target always stands where a detection is (FLT-2).
          */
         FixedChange: {
             /** Fixed */
@@ -1669,7 +1666,7 @@ export interface components {
         };
         /**
          * Gaps
-         * @description Distances from ship to ship at the same moment, in metres.
+         * @description Distances from target to target at the same moment, in metres.
          */
         Gaps: {
             /** Count */
@@ -1732,7 +1729,7 @@ export interface components {
         };
         /**
          * Hidden
-         * @description What clouds hid, so that "no ships" differs from "could not see" (FLT-6).
+         * @description What clouds hid, so that "no targets" differs from "could not see" (FLT-6).
          */
         Hidden: {
             /**
@@ -1782,10 +1779,10 @@ export interface components {
              */
             state: "new" | "queued" | "running" | "paused" | "stopped" | "failed" | "needs_review" | "reviewed";
             /**
-             * Ships
-             * @description Ships that are not declined and not removed by a filter
+             * Targets
+             * @description Targets that are not declined and not removed by a filter
              */
-            ships: number;
+            targets: number;
             /** To Review */
             to_review: number;
             /**
@@ -1818,11 +1815,11 @@ export interface components {
              */
             cutoff?: number | null;
             /**
-             * Ais Ships
-             * @description AIS ships that should be inside it
+             * Ais Targets
+             * @description AIS targets that should be inside it
              * @default 0
              */
-            ais_ships: number;
+            ais_targets: number;
             /**
              * Ais Missed
              * @description Those that were not detected (AIS-9)
@@ -1858,7 +1855,7 @@ export interface components {
         };
         /**
          * Insights
-         * @description What the reviewed ships tell about an area.
+         * @description What the reviewed targets tell about an area.
          */
         Insights: {
             /**
@@ -1868,18 +1865,23 @@ export interface components {
              */
             basis: "both" | "repeat" | "single";
             /**
+             * Motion
+             * @description Whether targets can move; if not, all count as standing
+             */
+            motion: boolean;
+            /**
              * Limited
              * @description Whether a drawn area limits it
              */
             limited: boolean;
             /**
              * Coast Known
-             * @description If not, land was counted as water
+             * @description If not, land and water could not be told apart
              */
             coast_known: boolean;
             /**
              * Left Out
-             * @description Images with ships that still wait for a review
+             * @description Images with targets that still wait for a review
              */
             left_out: string[];
             /**
@@ -1899,27 +1901,27 @@ export interface components {
             days: number;
             /**
              * Per Km2
-             * @description The water that densities are for: 1 in a port, else 1000
+             * @description The ground that densities are for: 1 in a small area, else 1000
              */
             per_km2: number;
             /**
              * Near M
-             * @description How near a ship must be to make a place occupied
+             * @description How near a target must be to make a place occupied
              */
             near_m: number;
-            /** Water Km2 */
-            water_km2: number;
+            /** Area Km2 */
+            area_km2: number;
             /** Images */
             images: components["schemas"]["InsightsImage"][];
-            /** Ships */
-            ships: number;
+            /** Targets */
+            targets: number;
             /** Moving */
             moving: number;
             /** Standing */
             standing: number;
             /**
              * Not Corrected
-             * @description Moving radar ships whose shift is not known, for want of a speed or heading
+             * @description Moving radar targets whose shift is not known, for want of a speed or heading
              */
             not_corrected: number;
             /** Findings */
@@ -1940,7 +1942,7 @@ export interface components {
             standing_gaps: components["schemas"]["Gaps"] | null;
             /**
              * Courses
-             * @description Moving ships for each of 16 directions, from north
+             * @description Moving targets for each of 16 directions, from north
              */
             courses: components["schemas"]["Bar"][];
             /** Speeds */
@@ -1952,11 +1954,11 @@ export interface components {
             /** Ais */
             ais: components["schemas"]["Bar"][];
             /** Odd */
-            odd: components["schemas"]["OddShip"][];
+            odd: components["schemas"]["OddTarget"][];
             grid: components["schemas"]["InsightsGrid"];
             /**
              * Shapes
-             * @description GeoJSON: area, lanes, places, ships and gaps
+             * @description GeoJSON: area, lanes, places, targets and gaps
              */
             shapes: {
                 [key: string]: unknown;
@@ -1964,7 +1966,7 @@ export interface components {
         };
         /**
          * InsightsGrid
-         * @description Values on the map's grid, row by row from the north-west. Empty: no water, or not seen.
+         * @description Values on the map's grid, row by row from the north-west. Empty: outside, or not seen.
          */
         InsightsGrid: {
             /** West */
@@ -1983,7 +1985,7 @@ export interface components {
             cell_m: number;
             /**
              * All
-             * @description Ships on `per_km2` at any moment
+             * @description Targets on `per_km2` at any moment
              */
             all: (number | null)[];
             /** Moving */
@@ -1992,7 +1994,7 @@ export interface components {
             standing: (number | null)[];
             /**
              * Occupied
-             * @description Share of images with a ship within `near_m`
+             * @description Share of images with a target within `near_m`
              */
             occupied: (number | null)[];
             /**
@@ -2021,23 +2023,23 @@ export interface components {
             satellite: components["schemas"]["Satellite"];
             /**
              * Seen Km2
-             * @description Water that it shows inside the area
+             * @description Ground that it shows inside the area
              */
             seen_km2: number;
             /**
              * Seen Share
-             * @description Of all water in the area, from 0 to 1
+             * @description Of all ground in the area, from 0 to 1
              */
             seen_share: number;
-            /** Ships */
-            ships: number;
+            /** Targets */
+            targets: number;
             /** Moving */
             moving: number;
             /** Standing */
             standing: number;
             /**
              * Density
-             * @description Ships on `per_km2` of water; empty if it shows too little water
+             * @description Targets on `per_km2`; empty if it shows too little
              */
             density: number | null;
         };
@@ -2061,14 +2063,14 @@ export interface components {
             length_km: number;
             /**
              * Width Km
-             * @description Holds 80 % of its ships
+             * @description Holds 80 % of its targets
              */
             width_km: number;
-            /** Ships */
-            ships: number;
+            /** Targets */
+            targets: number;
             /**
              * Images
-             * @description Images with a ship in it
+             * @description Images with a target in it
              */
             images: number;
             /**
@@ -2085,12 +2087,12 @@ export interface components {
             speeds_known: number;
             /**
              * Length M
-             * @description Median length of its ships
+             * @description Median length of its targets
              */
             length_m: number | null;
             /**
              * A Day
-             * @description Ships that pass in a day, an estimate
+             * @description Targets that pass in a day, an estimate
              */
             a_day: number | null;
             /** A Day Low */
@@ -2099,7 +2101,7 @@ export interface components {
             a_day_high: number | null;
             /**
              * Gap Km
-             * @description Median distance from a ship to the one ahead
+             * @description Median distance from a target to the one ahead
              */
             gap_km: number | null;
             /** Gaps */
@@ -2112,7 +2114,7 @@ export interface components {
         };
         /**
          * InsightsPlace
-         * @description Where ships lie still together.
+         * @description Where targets lie still together.
          */
         InsightsPlace: {
             /** Name */
@@ -2127,10 +2129,10 @@ export interface components {
              */
             near_shore: boolean;
             /**
-             * Ships
+             * Targets
              * @description Counted again in each image
              */
-            ships: number;
+            targets: number;
             /** Images */
             images: number;
             /** Images Seen */
@@ -2148,7 +2150,7 @@ export interface components {
             length_m: number | null;
             /**
              * Gap M
-             * @description Median distance to the next standing ship
+             * @description Median distance to the next standing target
              */
             gap_m: number | null;
         };
@@ -2186,8 +2188,8 @@ export interface components {
             seconds_used: number;
             /** Seconds Left */
             seconds_left: number | null;
-            /** Ships So Far */
-            ships_so_far: number;
+            /** Targets So Far */
+            targets_so_far: number;
             /** Detector */
             detector: string;
             /** Whole Image */
@@ -2257,16 +2259,16 @@ export interface components {
         };
         /**
          * Line
-         * @description Drawn along a ship, from its stern to its bow. Gives place, length and heading.
+         * @description Drawn along a target, from its start to its end. Gives place, length and heading.
          */
         Line: {
-            /** Stern */
-            stern: [
+            /** Start */
+            start: [
                 number,
                 number
             ];
-            /** Bow */
-            bow: [
+            /** End */
+            end: [
                 number,
                 number
             ];
@@ -2300,10 +2302,10 @@ export interface components {
          * MotionBasis
          * @enum {string}
          */
-        MotionBasis: "wake" | "no_wake" | "no_search" | "bands" | "model" | "ais" | "operator";
+        MotionBasis: "no_search" | "model" | "ais" | "operator";
         /**
          * MotionBefore
-         * @description What `Motions` replaced in one ship, to take it back.
+         * @description What `Motions` replaced in one target, to take it back.
          */
         MotionBefore: {
             /** Id */
@@ -2316,7 +2318,7 @@ export interface components {
         };
         /**
          * Motions
-         * @description Whether several ships sail, as the operator sees it.
+         * @description Whether several targets move, as the operator sees it.
          */
         Motions: {
             /** Ids */
@@ -2324,13 +2326,33 @@ export interface components {
             motion: components["schemas"]["Motion"];
         };
         /**
-         * NewShip
-         * @description A ship that the detector missed (REV-7).
+         * Named
+         * @description Something that a plug-in names itself, in the operator's language.
          */
-        NewShip: {
+        Named: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * NewTarget
+         * @description A target that the detector missed (REV-7).
+         */
+        NewTarget: {
             /** Image Id */
             image_id: string;
-            line: components["schemas"]["Line"];
+            line?: components["schemas"]["Line"] | null;
+            /**
+             * Outline
+             * @description In place of the line, for areas
+             */
+            outline?: [
+                number,
+                number
+            ][] | null;
+            /** Target Type */
+            target_type?: string | null;
         };
         /**
          * Now
@@ -2341,24 +2363,23 @@ export interface components {
             jobs: components["schemas"]["Job"][];
             /**
              * Library
-             * @description Goes up when images or ships changed, so fetch them again
+             * @description Goes up when images or targets changed, so fetch them again
              */
             library: number;
             /** Making Pictures */
             making_pictures: number;
             /** Downloads */
             downloads: components["schemas"]["Download"][];
-            training?: components["schemas"]["TrainingProgress"] | null;
             /**
              * Locked Shapefiles
              * @description Images whose shapefile another program holds open (OUT-6)
              */
             locked_shapefiles: string[];
         };
-        /** OddShip */
-        OddShip: {
-            /** Ship Id */
-            ship_id: string;
+        /** OddTarget */
+        OddTarget: {
+            /** Target Id */
+            target_id: string;
             /** Image Id */
             image_id: string;
             /** Lon */
@@ -2392,80 +2413,6 @@ export interface components {
         OrthophotoRequest: {
             /** Path */
             path: string;
-        };
-        /** OwnDetector */
-        OwnDetector: {
-            /** @description L8 stands for both Landsat satellites */
-            satellite: components["schemas"]["Satellite"];
-            /** Ships */
-            ships: number;
-            /** Others */
-            others: number;
-            /** Images */
-            images: number;
-            /**
-             * Missing
-             * @description Why a training cannot begin yet
-             */
-            missing: string | null;
-            /** Versions */
-            versions: components["schemas"]["OwnVersion"][];
-        };
-        /** OwnTraining */
-        OwnTraining: {
-            /** Detectors */
-            detectors: components["schemas"]["OwnDetector"][];
-            /**
-             * Problem
-             * @description Why the last training failed
-             */
-            problem: string | null;
-        };
-        /**
-         * OwnVersion
-         * @description A detector that learned from the operator's own reviewed ships (DET-9).
-         */
-        OwnVersion: {
-            /** Id */
-            id: string;
-            /** Number */
-            number: number;
-            /**
-             * Made Utc
-             * Format: date-time
-             */
-            made_utc: string;
-            /**
-             * Ships
-             * @description Ships that it learned from
-             */
-            ships: number;
-            /**
-             * Others
-             * @description Declined detections that it learned from
-             */
-            others: number;
-            /**
-             * Lost Images
-             * @description Reviewed images that could not be read
-             */
-            lost_images: number;
-            /**
-             * Cutoff
-             * @description Its own score cut-off, with which it finds as many ships
-             */
-            cutoff: number;
-            /**
-             * Checked
-             * @description Reviewed ships that were kept apart for the comparison
-             */
-            checked: number;
-            /** @description The published detector on those */
-            before: components["schemas"]["CheckedShips"];
-            /** @description This version on those */
-            after: components["schemas"]["CheckedShips"];
-            /** In Use */
-            in_use: boolean;
         };
         /** PdfRequest */
         PdfRequest: {
@@ -2557,78 +2504,6 @@ export interface components {
             /** Passed */
             passed: boolean;
         };
-        /** Ship */
-        Ship: {
-            /** Id */
-            id: string;
-            /** Image Id */
-            image_id: string;
-            /** Lon */
-            lon: number;
-            /** Lat */
-            lat: number;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "auto" | "manual";
-            /** Score */
-            score: number | null;
-            /** Confidence */
-            confidence: number | null;
-            /** Length M */
-            length_m: number | null;
-            /** Width M */
-            width_m: number | null;
-            /** Heading Deg */
-            heading_deg: number | null;
-            /** Speed Kn */
-            speed_kn: number | null;
-            /** Ship Type */
-            ship_type: string | null;
-            motion: components["schemas"]["Motion"];
-            motion_by: components["schemas"]["MotionBasis"];
-            review: components["schemas"]["Review"];
-            /** Ais Status */
-            ais_status: ("matched" | "ambiguous" | "no_match" | "unreliable" | "no_coverage") | null;
-            /** Mmsi */
-            mmsi: string | null;
-            /** Ais Distance M */
-            ais_distance_m: number | null;
-            /** Ais By Operator */
-            ais_by_operator: boolean;
-            /** Flags */
-            flags: string[];
-            /** Filter Reason */
-            filter_reason: string | null;
-            /** Zone */
-            zone: string;
-            /** Note */
-            note: string | null;
-        };
-        /**
-         * ShipChange
-         * @description What an operator can change. Empty fields stay as they are.
-         */
-        ShipChange: {
-            line?: components["schemas"]["Line"] | null;
-            /** Note */
-            note?: string | null;
-            review?: components["schemas"]["Review"] | null;
-            /** Lon */
-            lon?: number | null;
-            /** Lat */
-            lat?: number | null;
-            /** Length M */
-            length_m?: number | null;
-            /** Width M */
-            width_m?: number | null;
-            /** Heading Deg */
-            heading_deg?: number | null;
-            motion?: components["schemas"]["Motion"] | null;
-            /** Ship Type */
-            ship_type?: string | null;
-        };
         /** Status */
         Status: {
             /** Version */
@@ -2662,7 +2537,7 @@ export interface components {
             language: "en" | "he";
             /**
              * Extra Shapefiles
-             * @description Whether outlines and wakes get files too
+             * @description Whether outlines get files too
              */
             extra_shapefiles: boolean;
             /**
@@ -2671,6 +2546,8 @@ export interface components {
              */
             self_test: "none" | "running" | "passed" | "failed";
             packages: components["schemas"]["Coverage"];
+            /** @description The one in use */
+            algorithm: components["schemas"]["Algorithm"] | null;
             /**
              * Chat
              * @description Whether questions can be asked (NVIDIA version only)
@@ -2688,29 +2565,96 @@ export interface components {
             /** On */
             on: boolean;
         };
-        /** TrainRequest */
-        TrainRequest: {
-            satellite: components["schemas"]["Satellite"];
+        /** Target */
+        Target: {
+            /** Id */
+            id: string;
+            /** Image Id */
+            image_id: string;
+            /** Lon */
+            lon: number;
+            /** Lat */
+            lat: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "auto" | "manual";
+            /** Score */
+            score: number | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Length M */
+            length_m: number | null;
+            /** Width M */
+            width_m: number | null;
+            /** Area M2 */
+            area_m2: number | null;
+            /** Heading Deg */
+            heading_deg: number | null;
+            /** Speed Kn */
+            speed_kn: number | null;
+            /** Target Type */
+            target_type: string | null;
+            motion: components["schemas"]["Motion"];
+            motion_by: components["schemas"]["MotionBasis"];
+            review: components["schemas"]["Review"];
+            /** Ais Status */
+            ais_status: ("matched" | "ambiguous" | "no_match" | "unreliable" | "no_coverage") | null;
+            /** Mmsi */
+            mmsi: string | null;
+            /** Ais Distance M */
+            ais_distance_m: number | null;
+            /** Ais By Operator */
+            ais_by_operator: boolean;
+            /** Flags */
+            flags: string[];
+            /** Filter Reason */
+            filter_reason: string | null;
+            /** Zone */
+            zone: string;
+            /** Note */
+            note: string | null;
+        };
+        /**
+         * TargetChange
+         * @description What an operator can change. Empty fields stay as they are.
+         */
+        TargetChange: {
+            line?: components["schemas"]["Line"] | null;
+            /** Outline */
+            outline?: [
+                number,
+                number
+            ][] | null;
+            /** Note */
+            note?: string | null;
+            review?: components["schemas"]["Review"] | null;
+            /** Lon */
+            lon?: number | null;
+            /** Lat */
+            lat?: number | null;
+            /** Length M */
+            length_m?: number | null;
+            /** Width M */
+            width_m?: number | null;
+            /** Heading Deg */
+            heading_deg?: number | null;
+            motion?: components["schemas"]["Motion"] | null;
+            /** Target Type */
+            target_type?: string | null;
         };
         /** TrainingExport */
         TrainingExport: {
             /** Folder */
             folder: string;
-            /** Ships */
-            ships: number;
+            /** Targets */
+            targets: number;
             /**
              * Left Out
-             * @description Ships whose image files are not there any more
+             * @description Targets whose image files are not there any more
              */
             left_out: number;
-        };
-        /** TrainingProgress */
-        TrainingProgress: {
-            satellite: components["schemas"]["Satellite"];
-            /** Stage */
-            stage: string;
-            /** Progress */
-            progress?: number | null;
         };
         /** TrainingRequest */
         TrainingRequest: {
@@ -2732,15 +2676,6 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
-        };
-        /** VersionChoice */
-        VersionChoice: {
-            satellite: components["schemas"]["Satellite"];
-            /**
-             * Id
-             * @description Nothing goes back to the published detector
-             */
-            id: string | null;
         };
     };
     responses: never;
@@ -3174,7 +3109,7 @@ export interface operations {
             };
         };
     };
-    own_training_api_detectors_get: {
+    algorithms_api_algorithms_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3189,7 +3124,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OwnTraining"];
+                    "application/json": components["schemas"]["Algorithms"];
                 };
             };
             /** @description Forbidden */
@@ -3230,7 +3165,7 @@ export interface operations {
             };
         };
     };
-    train_api_detectors_training_post: {
+    choose_algorithm_api_algorithms_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -3239,128 +3174,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TrainRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    stop_training_api_detectors_training_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    use_version_api_detectors_in_use_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VersionChoice"];
+                "application/json": components["schemas"]["AlgorithmChoice"];
             };
         };
         responses: {
@@ -4504,7 +4318,7 @@ export interface operations {
             };
         };
     };
-    ais_ships_api_ais_ships_get: {
+    ais_targets_api_ais_targets_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4560,12 +4374,12 @@ export interface operations {
             };
         };
     };
-    ais_candidates_api_ships__ship_id__ais_get: {
+    ais_candidates_api_targets__target_id__ais_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                ship_id: string;
+                target_id: string;
             };
             cookie?: never;
         };
@@ -4627,12 +4441,12 @@ export interface operations {
             };
         };
     };
-    choose_ais_api_ships__ship_id__ais_put: {
+    choose_ais_api_targets__target_id__ais_put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                ship_id: string;
+                target_id: string;
             };
             cookie?: never;
         };
@@ -4648,7 +4462,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ship"];
+                    "application/json": components["schemas"]["Target"];
                 };
             };
             /** @description Forbidden */
@@ -5886,7 +5700,7 @@ export interface operations {
             };
         };
     };
-    ships_on_map_api_ships_get: {
+    targets_on_map_api_targets_get: {
         parameters: {
             query?: {
                 image?: string | null;
@@ -5955,7 +5769,7 @@ export interface operations {
             };
         };
     };
-    draw_ship_api_ships_post: {
+    draw_target_api_targets_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5964,7 +5778,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewShip"];
+                "application/json": components["schemas"]["NewTarget"];
             };
         };
         responses: {
@@ -5974,7 +5788,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ship"];
+                    "application/json": components["schemas"]["Target"];
                 };
             };
             /** @description Forbidden */
@@ -6024,7 +5838,7 @@ export interface operations {
             };
         };
     };
-    decide_api_ships_patch: {
+    decide_api_targets_patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -6091,12 +5905,12 @@ export interface operations {
             };
         };
     };
-    ship_api_ships__ship_id__get: {
+    target_api_targets__target_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                ship_id: string;
+                target_id: string;
             };
             cookie?: never;
         };
@@ -6108,7 +5922,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ship"];
+                    "application/json": components["schemas"]["Target"];
                 };
             };
             /** @description Forbidden */
@@ -6158,18 +5972,18 @@ export interface operations {
             };
         };
     };
-    change_ship_api_ships__ship_id__patch: {
+    change_target_api_targets__target_id__patch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                ship_id: string;
+                target_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShipChange"];
+                "application/json": components["schemas"]["TargetChange"];
             };
         };
         responses: {
@@ -6179,7 +5993,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ship"];
+                    "application/json": components["schemas"]["Target"];
                 };
             };
             /** @description Forbidden */
@@ -6229,7 +6043,7 @@ export interface operations {
             };
         };
     };
-    correct_motion_api_ships_motion_put: {
+    correct_motion_api_targets_motion_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -6298,7 +6112,7 @@ export interface operations {
             };
         };
     };
-    take_motion_back_api_ships_motion_before_put: {
+    take_motion_back_api_targets_motion_before_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -6434,14 +6248,14 @@ export interface operations {
             };
         };
     };
-    crop_api_ships__ship_id__crop_get: {
+    crop_api_targets__target_id__crop_get: {
         parameters: {
             query?: {
                 metres?: number;
             };
             header?: never;
             path: {
-                ship_id: string;
+                target_id: string;
             };
             cookie?: never;
         };
@@ -6501,12 +6315,12 @@ export interface operations {
             };
         };
     };
-    set_fixed_api_ships__ship_id__fixed_post: {
+    set_fixed_api_targets__target_id__fixed_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                ship_id: string;
+                target_id: string;
             };
             cookie?: never;
         };
@@ -6522,7 +6336,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ship"];
+                    "application/json": components["schemas"]["Target"];
                 };
             };
             /** @description Forbidden */
@@ -6559,62 +6373,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    wakes_api_wakes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description Internal Server Error */

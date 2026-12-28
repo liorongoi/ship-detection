@@ -43,18 +43,18 @@ export function GroupHead({ head, images: listed, children }: { head: Group | nu
 }
 
 const rename = (app: App, group: Group) => app.confirm({
-  title: t`Rename the job`, about: t`Its images and ships stay as they are.`, yes: t`Save`, name: group.name,
+  title: t`Rename the job`, about: t`Its images and targets stay as they are.`, yes: t`Save`, name: group.name,
   step: ({ name }) => api.renameGroup(group.id, name),
 });
 
 function remove(app: App, group: Group, images: Image[]) {
-  const found = images.reduce((sum, i) => sum + i.ships + i.removed, 0);
+  const found = images.reduce((sum, i) => sum + i.targets + i.removed, 0);
   const along = ['nothing', 'runs', 'images'] as const;
   app.confirm({
     title: t`Delete the job ${group.name}?`,
     about: images.length ? t`It holds ${many(images.length, 'image')} with ${many(found, 'detection')}. Your original image files always stay.` : t`It holds no images.`,
     yes: t`Delete`,
-    choices: images.length ? [t`Only the job. Its images and ships stay in the library`, t`The job and its runs, with their ships, your review and the shapefiles. The images stay`, t`Everything: the job, its runs, and its images in the library`] : undefined,
+    choices: images.length ? [t`Only the job. Its images and targets stay in the library`, t`The job and its runs, with their targets, your review and the shapefiles. The images stay`, t`Everything: the job, its runs, and its images in the library`] : undefined,
     step: ({ choice }) => api.deleteGroup(group.id, along[choice]!),
   });
 }

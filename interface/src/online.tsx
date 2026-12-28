@@ -49,7 +49,7 @@ export function SearchPanel({ draw, show, extra }: { draw: () => void; show: (ar
     const ids = [...ticked];
     const started = await app.attempt(async () => {
       await api.download(ids);
-      // The older radar image of the same place helps to tell platforms from ships (SRC-10).
+      // The older radar image of the same place helps to tell platforms from targets (SRC-10).
       const missing = [];
       for (const id of ids.filter((i) => i.startsWith('S1'))) {
         const older = await api.earlier(id).catch(() => null);

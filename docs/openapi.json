@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Ship detection",
+    "title": "VISINT baseline",
     "version": "1"
   },
   "paths": {
@@ -371,7 +371,7 @@
     "/api/training": {
       "post": {
         "summary": "Export Training Data",
-        "description": "Reviewed ships with their pixels, for whoever improves the detectors (OUT-9).",
+        "description": "Reviewed targets with their pixels, for whoever improves the detectors (OUT-9).",
         "operationId": "export_training_data_api_training_post",
         "requestBody": {
           "content": {
@@ -447,18 +447,18 @@
         }
       }
     },
-    "/api/detectors": {
+    "/api/algorithms": {
       "get": {
-        "summary": "Own Training",
-        "description": "What the detectors can learn from, and the versions that they learned (DET-9).",
-        "operationId": "own_training_api_detectors_get",
+        "summary": "Algorithms",
+        "description": "The plug-ins that came with the app, and which one this library uses.",
+        "operationId": "algorithms_api_algorithms_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OwnTraining"
+                  "$ref": "#/components/schemas/Algorithms"
                 }
               }
             }
@@ -499,144 +499,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/detectors/training": {
-      "post": {
-        "summary": "Train",
-        "description": "Trains on the reviewed ships. Images wait in the queue until it ends.",
-        "operationId": "train_api_detectors_training_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TrainRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
           }
         }
       },
-      "delete": {
-        "summary": "Stop Training",
-        "operationId": "stop_training_api_detectors_training_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/detectors/in-use": {
       "put": {
-        "summary": "Use Version",
-        "description": "Counts for images that are processed from now on.",
-        "operationId": "use_version_api_detectors_in_use_put",
+        "summary": "Choose Algorithm",
+        "operationId": "choose_algorithm_api_algorithms_put",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VersionChoice"
+                "$ref": "#/components/schemas/AlgorithmChoice"
               }
             }
           },
@@ -702,7 +578,7 @@
     "/api/self-test": {
       "post": {
         "summary": "Run Self Test",
-        "description": "Finds the ships in the test images again, and compares (REL-4).",
+        "description": "Finds the targets in the test images again, and compares (REL-4).",
         "operationId": "run_self_test_api_self_test_post",
         "responses": {
           "204": {
@@ -826,7 +702,7 @@
     "/api/extra-shapefiles": {
       "put": {
         "summary": "Switch Extra Shapefiles",
-        "description": "Files with the outlines and the wakes, beside each shapefile (OUT-8).",
+        "description": "Files with the outlines, beside each shapefile (OUT-8).",
         "operationId": "switch_extra_shapefiles_api_extra_shapefiles_put",
         "requestBody": {
           "content": {
@@ -1936,11 +1812,11 @@
         }
       }
     },
-    "/api/ais/ships": {
+    "/api/ais/targets": {
       "get": {
-        "summary": "Ais Ships",
-        "description": "Where the AIS ships should be in the images, as GeoJSON for the map.",
-        "operationId": "ais_ships_api_ais_ships_get",
+        "summary": "Ais Targets",
+        "description": "Where the AIS targets should be in the images, as GeoJSON for the map.",
+        "operationId": "ais_targets_api_ais_targets_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1993,18 +1869,18 @@
         }
       }
     },
-    "/api/ships/{ship_id}/ais": {
+    "/api/targets/{target_id}/ais": {
       "get": {
         "summary": "Ais Candidates",
-        "operationId": "ais_candidates_api_ships__ship_id__ais_get",
+        "operationId": "ais_candidates_api_targets__target_id__ais_get",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -2018,7 +1894,7 @@
                   "items": {
                     "$ref": "#/components/schemas/AisCandidate"
                   },
-                  "title": "Response Ais Candidates Api Ships  Ship Id  Ais Get"
+                  "title": "Response Ais Candidates Api Targets  Target Id  Ais Get"
                 }
               }
             }
@@ -2077,15 +1953,15 @@
       },
       "put": {
         "summary": "Choose Ais",
-        "operationId": "choose_ais_api_ships__ship_id__ais_put",
+        "operationId": "choose_ais_api_targets__target_id__ais_put",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -2105,7 +1981,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -3434,7 +3310,7 @@
     "/api/images/group": {
       "put": {
         "summary": "Move Images",
-        "description": "Puts images in a group, in a new one, or in none. Their ships stay as they are.",
+        "description": "Puts images in a group, in a new one, or in none. Their targets stay as they are.",
         "operationId": "move_images_api_images_group_put",
         "requestBody": {
           "content": {
@@ -3671,11 +3547,11 @@
         }
       }
     },
-    "/api/ships": {
+    "/api/targets": {
       "get": {
-        "summary": "Ships On Map",
-        "description": "Every ship as GeoJSON points, with only what the map needs to draw them.",
-        "operationId": "ships_on_map_api_ships_get",
+        "summary": "Targets On Map",
+        "description": "Every target as GeoJSON points, with only what the map needs to draw them.",
+        "operationId": "targets_on_map_api_targets_get",
         "parameters": [
           {
             "name": "image",
@@ -3702,7 +3578,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Ships On Map Api Ships Get"
+                  "title": "Response Targets On Map Api Targets Get"
                 }
               }
             }
@@ -3760,14 +3636,14 @@
         }
       },
       "post": {
-        "summary": "Draw Ship",
-        "operationId": "draw_ship_api_ships_post",
+        "summary": "Draw Target",
+        "operationId": "draw_target_api_targets_post",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewShip"
+                "$ref": "#/components/schemas/NewTarget"
               }
             }
           }
@@ -3778,7 +3654,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -3837,7 +3713,7 @@
       },
       "patch": {
         "summary": "Decide",
-        "operationId": "decide_api_ships_patch",
+        "operationId": "decide_api_targets_patch",
         "requestBody": {
           "required": true,
           "content": {
@@ -3905,18 +3781,18 @@
         }
       }
     },
-    "/api/ships/{ship_id}": {
+    "/api/targets/{target_id}": {
       "get": {
-        "summary": "Ship",
-        "operationId": "ship_api_ships__ship_id__get",
+        "summary": "Target",
+        "operationId": "target_api_targets__target_id__get",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -3926,7 +3802,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -3984,16 +3860,16 @@
         }
       },
       "patch": {
-        "summary": "Change Ship",
-        "operationId": "change_ship_api_ships__ship_id__patch",
+        "summary": "Change Target",
+        "operationId": "change_target_api_targets__target_id__patch",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -4002,7 +3878,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ShipChange"
+                "$ref": "#/components/schemas/TargetChange"
               }
             }
           }
@@ -4013,7 +3889,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -4071,10 +3947,10 @@
         }
       }
     },
-    "/api/ships/motion": {
+    "/api/targets/motion": {
       "put": {
         "summary": "Correct Motion",
-        "operationId": "correct_motion_api_ships_motion_put",
+        "operationId": "correct_motion_api_targets_motion_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4095,7 +3971,7 @@
                     "$ref": "#/components/schemas/MotionBefore"
                   },
                   "type": "array",
-                  "title": "Response Correct Motion Api Ships Motion Put"
+                  "title": "Response Correct Motion Api Targets Motion Put"
                 }
               }
             }
@@ -4153,10 +4029,10 @@
         }
       }
     },
-    "/api/ships/motion/before": {
+    "/api/targets/motion/before": {
       "put": {
         "summary": "Take Motion Back",
-        "operationId": "take_motion_back_api_ships_motion_before_put",
+        "operationId": "take_motion_back_api_targets_motion_before_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4311,19 +4187,19 @@
         }
       }
     },
-    "/api/ships/{ship_id}/crop": {
+    "/api/targets/{target_id}/crop": {
       "get": {
         "summary": "Crop",
-        "description": "The ship in the middle of a small picture.",
-        "operationId": "crop_api_ships__ship_id__crop_get",
+        "description": "The target in the middle of a small picture.",
+        "operationId": "crop_api_targets__target_id__crop_get",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           },
           {
@@ -4396,18 +4272,18 @@
         }
       }
     },
-    "/api/ships/{ship_id}/fixed": {
+    "/api/targets/{target_id}/fixed": {
       "post": {
         "summary": "Set Fixed",
-        "operationId": "set_fixed_api_ships__ship_id__fixed_post",
+        "operationId": "set_fixed_api_targets__target_id__fixed_post",
         "parameters": [
           {
-            "name": "ship_id",
+            "name": "target_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Ship Id"
+              "title": "Target Id"
             }
           }
         ],
@@ -4427,7 +4303,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ship"
+                  "$ref": "#/components/schemas/Target"
                 }
               }
             }
@@ -4478,62 +4354,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/wakes": {
-      "get": {
-        "summary": "Wakes",
-        "operationId": "wakes_api_wakes_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4745,7 +4565,7 @@
       },
       "post": {
         "summary": "Make Insights",
-        "description": "What the reviewed ships tell about an area. The first time it compares the images.",
+        "description": "What the reviewed targets tell about an area. The first time it compares the images.",
         "operationId": "make_insights_api_insights_post",
         "requestBody": {
           "content": {
@@ -5445,7 +5265,7 @@
             },
             "type": "object",
             "title": "Corrected",
-            "description": "Radar image to the metres east and north that its ships were moved"
+            "description": "Radar image to the metres east and north that its targets were moved"
           },
           "not_measured": {
             "items": {
@@ -5601,7 +5421,7 @@
           "speed_kn"
         ],
         "title": "AisCandidate",
-        "description": "An AIS ship that a detection could be (AIS-11)."
+        "description": "An AIS target that a detection could be (AIS-11)."
       },
       "AisChoice": {
         "properties": {
@@ -5808,9 +5628,9 @@
             "type": "string",
             "title": "Name"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "positions": {
             "type": "integer",
@@ -5847,7 +5667,7 @@
         "required": [
           "id",
           "name",
-          "ships",
+          "targets",
           "positions",
           "first_utc",
           "last_utc"
@@ -5883,6 +5703,161 @@
           "path"
         ],
         "title": "AisLook"
+      },
+      "Algorithm": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "satellites": {
+            "items": {
+              "$ref": "#/components/schemas/Satellite"
+            },
+            "type": "array",
+            "title": "Satellites"
+          },
+          "where": {
+            "type": "string",
+            "enum": [
+              "sea",
+              "land",
+              "anywhere"
+            ],
+            "title": "Where"
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "box",
+              "area"
+            ],
+            "title": "Shape"
+          },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array",
+            "title": "Classes"
+          },
+          "features": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "motion",
+                "ais"
+              ]
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "compares": {
+            "type": "boolean",
+            "title": "Compares",
+            "description": "Whether it looks at an earlier radar image too"
+          },
+          "kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "python",
+                "model",
+                "command"
+              ]
+            },
+            "type": "array",
+            "title": "Kinds",
+            "description": "How it runs. The app cannot check what python and command do"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "version",
+          "satellites",
+          "where",
+          "shape",
+          "classes",
+          "features",
+          "compares",
+          "kinds"
+        ],
+        "title": "Algorithm",
+        "description": "What an installed plug-in looks for, as far as the page needs to know it."
+      },
+      "AlgorithmChoice": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AlgorithmChoice"
+      },
+      "Algorithms": {
+        "properties": {
+          "now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Whether the one in use is installed"
+          },
+          "may_change": {
+            "type": "boolean",
+            "title": "May Change",
+            "description": "Only while the library has no results"
+          },
+          "installed": {
+            "items": {
+              "$ref": "#/components/schemas/Algorithm"
+            },
+            "type": "array",
+            "title": "Installed"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Plug-ins that cannot be used, and why"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "now",
+          "ready",
+          "may_change",
+          "installed",
+          "problems"
+        ],
+        "title": "Algorithms"
       },
       "AreaImages": {
         "properties": {
@@ -5921,7 +5896,7 @@
             },
             "type": "object",
             "title": "To Review",
-            "description": "Images with ships that wait for a decision"
+            "description": "Images with targets that wait for a decision"
           },
           "radar": {
             "type": "integer",
@@ -5941,7 +5916,7 @@
           "optical"
         ],
         "title": "AreaImages",
-        "description": "Searched images that show the same water."
+        "description": "Searched images that show the same place."
       },
       "AreaRequest": {
         "properties": {
@@ -6027,12 +6002,12 @@
             "type": "array",
             "title": "Lookups"
           },
-          "ships": {
+          "targets": {
             "items": {
-              "$ref": "#/components/schemas/ChatShip"
+              "$ref": "#/components/schemas/ChatTarget"
             },
             "type": "array",
-            "title": "Ships"
+            "title": "Targets"
           },
           "tables": {
             "items": {
@@ -6049,7 +6024,7 @@
           "text",
           "basis",
           "lookups",
-          "ships"
+          "targets"
         ],
         "title": "ChatAnswer"
       },
@@ -6059,9 +6034,9 @@
             "type": "string",
             "enum": [
               "overview",
-              "count_ships",
-              "list_ships",
-              "ship_details",
+              "count_targets",
+              "list_targets",
+              "target_details",
               "list_images",
               "area_insights",
               "guide",
@@ -6086,7 +6061,7 @@
               }
             ],
             "title": "Found",
-            "description": "How many ships or images fit"
+            "description": "How many targets or images fit"
           }
         },
         "additionalProperties": false,
@@ -6133,26 +6108,6 @@
           "text"
         ],
         "title": "ChatQuestion"
-      },
-      "ChatShip": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "image_id": {
-            "type": "string",
-            "title": "Image Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "image_id"
-        ],
-        "title": "ChatShip",
-        "description": "A ship in an answer, to show it on the map."
       },
       "ChatStep": {
         "properties": {
@@ -6261,6 +6216,26 @@
         "title": "ChatTable",
         "description": "Numbers behind an answer, straight from the app's records."
       },
+      "ChatTarget": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "image_id": {
+            "type": "string",
+            "title": "Image Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "image_id"
+        ],
+        "title": "ChatTarget",
+        "description": "A target in an answer, to show it on the map."
+      },
       "ChatTurn": {
         "properties": {
           "by": {
@@ -6286,26 +6261,6 @@
         ],
         "title": "ChatTurn",
         "description": "One question or answer that was already on the page."
-      },
-      "CheckedShips": {
-        "properties": {
-          "found": {
-            "type": "integer",
-            "title": "Found"
-          },
-          "false": {
-            "type": "integer",
-            "title": "False"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "found",
-          "false"
-        ],
-        "title": "CheckedShips",
-        "description": "How a detector did on images that were kept apart, at its cut-off."
       },
       "Choice": {
         "properties": {
@@ -6348,7 +6303,7 @@
             },
             "type": "array",
             "title": "Models",
-            "description": "Satellites whose detector is installed"
+            "description": "Satellites that the algorithm in use can read"
           }
         },
         "additionalProperties": false,
@@ -6400,7 +6355,7 @@
           "review"
         ],
         "title": "Decisions",
-        "description": "One decision for several ships (REV-4)."
+        "description": "One decision for several targets (REV-4)."
       },
       "Download": {
         "properties": {
@@ -6491,7 +6446,7 @@
               "standing",
               "spacing",
               "time",
-              "ships"
+              "targets"
             ],
             "title": "Topic"
           },
@@ -6536,7 +6491,7 @@
           "fixed"
         ],
         "title": "FixedChange",
-        "description": "Whether something that is not a ship always stands where a detection is (FLT-2)."
+        "description": "Whether something that is not a target always stands where a detection is (FLT-2)."
       },
       "FoundImage": {
         "properties": {
@@ -6636,7 +6591,7 @@
           "bars"
         ],
         "title": "Gaps",
-        "description": "Distances from ship to ship at the same moment, in metres."
+        "description": "Distances from target to target at the same moment, in metres."
       },
       "Group": {
         "properties": {
@@ -6762,7 +6717,7 @@
           "outline"
         ],
         "title": "Hidden",
-        "description": "What clouds hid, so that \"no ships\" differs from \"could not see\" (FLT-6)."
+        "description": "What clouds hid, so that \"no targets\" differs from \"could not see\" (FLT-6)."
       },
       "Image": {
         "properties": {
@@ -6833,10 +6788,10 @@
             ],
             "title": "State"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships",
-            "description": "Ships that are not declined and not removed by a filter"
+            "title": "Targets",
+            "description": "Targets that are not declined and not removed by a filter"
           },
           "to_review": {
             "type": "integer",
@@ -6906,10 +6861,10 @@
             "title": "Cutoff",
             "description": "Score cut-off of its last run (DET-7)"
           },
-          "ais_ships": {
+          "ais_targets": {
             "type": "integer",
-            "title": "Ais Ships",
-            "description": "AIS ships that should be inside it",
+            "title": "Ais Targets",
+            "description": "AIS targets that should be inside it",
             "default": 0
           },
           "ais_missed": {
@@ -6929,7 +6884,7 @@
           "time_utc",
           "footprint",
           "state",
-          "ships",
+          "targets",
           "to_review",
           "removed",
           "in_library",
@@ -7014,6 +6969,11 @@
             "title": "Basis",
             "description": "Where it looks: seen by radar and optical images, by two images, or by one"
           },
+          "motion": {
+            "type": "boolean",
+            "title": "Motion",
+            "description": "Whether targets can move; if not, all count as standing"
+          },
           "limited": {
             "type": "boolean",
             "title": "Limited",
@@ -7022,7 +6982,7 @@
           "coast_known": {
             "type": "boolean",
             "title": "Coast Known",
-            "description": "If not, land was counted as water"
+            "description": "If not, land and water could not be told apart"
           },
           "left_out": {
             "items": {
@@ -7030,7 +6990,7 @@
             },
             "type": "array",
             "title": "Left Out",
-            "description": "Images with ships that still wait for a review"
+            "description": "Images with targets that still wait for a review"
           },
           "first_utc": {
             "type": "string",
@@ -7050,16 +7010,16 @@
           "per_km2": {
             "type": "integer",
             "title": "Per Km2",
-            "description": "The water that densities are for: 1 in a port, else 1000"
+            "description": "The ground that densities are for: 1 in a small area, else 1000"
           },
           "near_m": {
             "type": "number",
             "title": "Near M",
-            "description": "How near a ship must be to make a place occupied"
+            "description": "How near a target must be to make a place occupied"
           },
-          "water_km2": {
+          "area_km2": {
             "type": "number",
-            "title": "Water Km2"
+            "title": "Area Km2"
           },
           "images": {
             "items": {
@@ -7068,9 +7028,9 @@
             "type": "array",
             "title": "Images"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "moving": {
             "type": "integer",
@@ -7083,7 +7043,7 @@
           "not_corrected": {
             "type": "integer",
             "title": "Not Corrected",
-            "description": "Moving radar ships whose shift is not known, for want of a speed or heading"
+            "description": "Moving radar targets whose shift is not known, for want of a speed or heading"
           },
           "findings": {
             "items": {
@@ -7150,7 +7110,7 @@
             },
             "type": "array",
             "title": "Courses",
-            "description": "Moving ships for each of 16 directions, from north"
+            "description": "Moving targets for each of 16 directions, from north"
           },
           "speeds": {
             "items": {
@@ -7182,7 +7142,7 @@
           },
           "odd": {
             "items": {
-              "$ref": "#/components/schemas/OddShip"
+              "$ref": "#/components/schemas/OddTarget"
             },
             "type": "array",
             "title": "Odd"
@@ -7194,13 +7154,14 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Shapes",
-            "description": "GeoJSON: area, lanes, places, ships and gaps"
+            "description": "GeoJSON: area, lanes, places, targets and gaps"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "basis",
+          "motion",
           "limited",
           "coast_known",
           "left_out",
@@ -7209,9 +7170,9 @@
           "days",
           "per_km2",
           "near_m",
-          "water_km2",
+          "area_km2",
           "images",
-          "ships",
+          "targets",
           "moving",
           "standing",
           "not_corrected",
@@ -7233,7 +7194,7 @@
           "shapes"
         ],
         "title": "Insights",
-        "description": "What the reviewed ships tell about an area."
+        "description": "What the reviewed targets tell about an area."
       },
       "InsightsGrid": {
         "properties": {
@@ -7278,7 +7239,7 @@
             },
             "type": "array",
             "title": "All",
-            "description": "Ships on `per_km2` at any moment"
+            "description": "Targets on `per_km2` at any moment"
           },
           "moving": {
             "items": {
@@ -7321,7 +7282,7 @@
             },
             "type": "array",
             "title": "Occupied",
-            "description": "Share of images with a ship within `near_m`"
+            "description": "Share of images with a target within `near_m`"
           },
           "seen": {
             "items": {
@@ -7356,7 +7317,7 @@
           "seen"
         ],
         "title": "InsightsGrid",
-        "description": "Values on the map's grid, row by row from the north-west. Empty: no water, or not seen."
+        "description": "Values on the map's grid, row by row from the north-west. Empty: outside, or not seen."
       },
       "InsightsImage": {
         "properties": {
@@ -7380,16 +7341,16 @@
           "seen_km2": {
             "type": "number",
             "title": "Seen Km2",
-            "description": "Water that it shows inside the area"
+            "description": "Ground that it shows inside the area"
           },
           "seen_share": {
             "type": "number",
             "title": "Seen Share",
-            "description": "Of all water in the area, from 0 to 1"
+            "description": "Of all ground in the area, from 0 to 1"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "moving": {
             "type": "integer",
@@ -7409,7 +7370,7 @@
               }
             ],
             "title": "Density",
-            "description": "Ships on `per_km2` of water; empty if it shows too little water"
+            "description": "Targets on `per_km2`; empty if it shows too little"
           }
         },
         "additionalProperties": false,
@@ -7421,7 +7382,7 @@
           "satellite",
           "seen_km2",
           "seen_share",
-          "ships",
+          "targets",
           "moving",
           "standing",
           "density"
@@ -7459,16 +7420,16 @@
           "width_km": {
             "type": "number",
             "title": "Width Km",
-            "description": "Holds 80 % of its ships"
+            "description": "Holds 80 % of its targets"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "images": {
             "type": "integer",
             "title": "Images",
-            "description": "Images with a ship in it"
+            "description": "Images with a target in it"
           },
           "images_seen": {
             "type": "integer",
@@ -7501,7 +7462,7 @@
               }
             ],
             "title": "Length M",
-            "description": "Median length of its ships"
+            "description": "Median length of its targets"
           },
           "a_day": {
             "anyOf": [
@@ -7513,7 +7474,7 @@
               }
             ],
             "title": "A Day",
-            "description": "Ships that pass in a day, an estimate"
+            "description": "Targets that pass in a day, an estimate"
           },
           "a_day_low": {
             "anyOf": [
@@ -7547,7 +7508,7 @@
               }
             ],
             "title": "Gap Km",
-            "description": "Median distance from a ship to the one ahead"
+            "description": "Median distance from a target to the one ahead"
           },
           "gaps": {
             "type": "integer",
@@ -7580,7 +7541,7 @@
           "towards",
           "length_km",
           "width_km",
-          "ships",
+          "targets",
           "images",
           "images_seen",
           "speed_kn",
@@ -7614,9 +7575,9 @@
             "title": "Near Shore",
             "description": "Most lie less than 1 km from shore"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships",
+            "title": "Targets",
             "description": "Counted again in each image"
           },
           "images": {
@@ -7661,7 +7622,7 @@
               }
             ],
             "title": "Gap M",
-            "description": "Median distance to the next standing ship"
+            "description": "Median distance to the next standing target"
           }
         },
         "additionalProperties": false,
@@ -7671,7 +7632,7 @@
           "lon",
           "lat",
           "near_shore",
-          "ships",
+          "targets",
           "images",
           "images_seen",
           "at_once",
@@ -7681,7 +7642,7 @@
           "gap_m"
         ],
         "title": "InsightsPlace",
-        "description": "Where ships lie still together."
+        "description": "Where targets lie still together."
       },
       "InsightsRequest": {
         "properties": {
@@ -7775,9 +7736,9 @@
             ],
             "title": "Seconds Left"
           },
-          "ships_so_far": {
+          "targets_so_far": {
             "type": "integer",
-            "title": "Ships So Far"
+            "title": "Targets So Far"
           },
           "detector": {
             "type": "string",
@@ -7823,7 +7784,7 @@
           "progress",
           "seconds_used",
           "seconds_left",
-          "ships_so_far",
+          "targets_so_far",
           "detector",
           "whole_image"
         ],
@@ -7954,7 +7915,7 @@
       },
       "Line": {
         "properties": {
-          "stern": {
+          "start": {
             "prefixItems": [
               {
                 "type": "number",
@@ -7970,9 +7931,9 @@
             "type": "array",
             "maxItems": 2,
             "minItems": 2,
-            "title": "Stern"
+            "title": "Start"
           },
-          "bow": {
+          "end": {
             "prefixItems": [
               {
                 "type": "number",
@@ -7988,17 +7949,17 @@
             "type": "array",
             "maxItems": 2,
             "minItems": 2,
-            "title": "Bow"
+            "title": "End"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "stern",
-          "bow"
+          "start",
+          "end"
         ],
         "title": "Line",
-        "description": "Drawn along a ship, from its stern to its bow. Gives place, length and heading."
+        "description": "Drawn along a target, from its start to its end. Gives place, length and heading."
       },
       "LoadedArea": {
         "properties": {
@@ -8039,10 +8000,7 @@
       "MotionBasis": {
         "type": "string",
         "enum": [
-          "wake",
-          "no_wake",
           "no_search",
-          "bands",
           "model",
           "ais",
           "operator"
@@ -8087,7 +8045,7 @@
           "review"
         ],
         "title": "MotionBefore",
-        "description": "What `Motions` replaced in one ship, to take it back."
+        "description": "What `Motions` replaced in one target, to take it back."
       },
       "Motions": {
         "properties": {
@@ -8111,26 +8069,95 @@
           "motion"
         ],
         "title": "Motions",
-        "description": "Whether several ships sail, as the operator sees it."
+        "description": "Whether several targets move, as the operator sees it."
       },
-      "NewShip": {
+      "Named": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "Named",
+        "description": "Something that a plug-in names itself, in the operator's language."
+      },
+      "NewTarget": {
         "properties": {
           "image_id": {
             "type": "string",
             "title": "Image Id"
           },
           "line": {
-            "$ref": "#/components/schemas/Line"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Line"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "maximum": 180.0,
+                      "minimum": -180.0
+                    },
+                    {
+                      "type": "number",
+                      "maximum": 90.0,
+                      "minimum": -90.0
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "minItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline",
+            "description": "In place of the line, for areas"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "image_id",
-          "line"
+          "image_id"
         ],
-        "title": "NewShip",
-        "description": "A ship that the detector missed (REV-7)."
+        "title": "NewTarget",
+        "description": "A target that the detector missed (REV-7)."
       },
       "Now": {
         "properties": {
@@ -8144,7 +8171,7 @@
           "library": {
             "type": "integer",
             "title": "Library",
-            "description": "Goes up when images or ships changed, so fetch them again"
+            "description": "Goes up when images or targets changed, so fetch them again"
           },
           "making_pictures": {
             "type": "integer",
@@ -8156,16 +8183,6 @@
             },
             "type": "array",
             "title": "Downloads"
-          },
-          "training": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TrainingProgress"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "locked_shapefiles": {
             "items": {
@@ -8188,11 +8205,11 @@
         "title": "Now",
         "description": "What the interface shows live. Sent again after every change."
       },
-      "OddShip": {
+      "OddTarget": {
         "properties": {
-          "ship_id": {
+          "target_id": {
             "type": "string",
-            "title": "Ship Id"
+            "title": "Target Id"
           },
           "image_id": {
             "type": "string",
@@ -8224,14 +8241,14 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "ship_id",
+          "target_id",
           "image_id",
           "lon",
           "lat",
           "why",
           "about"
         ],
-        "title": "OddShip"
+        "title": "OddTarget"
       },
       "Orthophoto": {
         "properties": {
@@ -8275,157 +8292,6 @@
           "path"
         ],
         "title": "OrthophotoRequest"
-      },
-      "OwnDetector": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite",
-            "description": "L8 stands for both Landsat satellites"
-          },
-          "ships": {
-            "type": "integer",
-            "title": "Ships"
-          },
-          "others": {
-            "type": "integer",
-            "title": "Others"
-          },
-          "images": {
-            "type": "integer",
-            "title": "Images"
-          },
-          "missing": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Missing",
-            "description": "Why a training cannot begin yet"
-          },
-          "versions": {
-            "items": {
-              "$ref": "#/components/schemas/OwnVersion"
-            },
-            "type": "array",
-            "title": "Versions"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite",
-          "ships",
-          "others",
-          "images",
-          "missing",
-          "versions"
-        ],
-        "title": "OwnDetector"
-      },
-      "OwnTraining": {
-        "properties": {
-          "detectors": {
-            "items": {
-              "$ref": "#/components/schemas/OwnDetector"
-            },
-            "type": "array",
-            "title": "Detectors"
-          },
-          "problem": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Problem",
-            "description": "Why the last training failed"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "detectors",
-          "problem"
-        ],
-        "title": "OwnTraining"
-      },
-      "OwnVersion": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "number": {
-            "type": "integer",
-            "title": "Number"
-          },
-          "made_utc": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Made Utc"
-          },
-          "ships": {
-            "type": "integer",
-            "title": "Ships",
-            "description": "Ships that it learned from"
-          },
-          "others": {
-            "type": "integer",
-            "title": "Others",
-            "description": "Declined detections that it learned from"
-          },
-          "lost_images": {
-            "type": "integer",
-            "title": "Lost Images",
-            "description": "Reviewed images that could not be read"
-          },
-          "cutoff": {
-            "type": "number",
-            "title": "Cutoff",
-            "description": "Its own score cut-off, with which it finds as many ships"
-          },
-          "checked": {
-            "type": "integer",
-            "title": "Checked",
-            "description": "Reviewed ships that were kept apart for the comparison"
-          },
-          "before": {
-            "$ref": "#/components/schemas/CheckedShips",
-            "description": "The published detector on those"
-          },
-          "after": {
-            "$ref": "#/components/schemas/CheckedShips",
-            "description": "This version on those"
-          },
-          "in_use": {
-            "type": "boolean",
-            "title": "In Use"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "number",
-          "made_utc",
-          "ships",
-          "others",
-          "lost_images",
-          "cutoff",
-          "checked",
-          "before",
-          "after",
-          "in_use"
-        ],
-        "title": "OwnVersion",
-        "description": "A detector that learned from the operator's own reviewed ships (DET-9)."
       },
       "PdfRequest": {
         "properties": {
@@ -8623,7 +8489,140 @@
         "title": "SelfCheck",
         "description": "A number that was worked out twice, in two ways."
       },
-      "Ship": {
+      "Status": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "air_gapped": {
+            "type": "boolean",
+            "title": "Air Gapped"
+          },
+          "can_go_online": {
+            "type": "boolean",
+            "title": "Can Go Online",
+            "description": "Whether the operator may switch the internet on"
+          },
+          "free_disk_gb": {
+            "type": "number",
+            "title": "Free Disk Gb"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "processor": {
+            "type": "string",
+            "enum": [
+              "all",
+              "half",
+              "quarter"
+            ],
+            "title": "Processor"
+          },
+          "graphics_card": {
+            "type": "string",
+            "title": "Graphics Card",
+            "description": "What the self-test found, or empty before it ran"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "he"
+            ],
+            "title": "Language",
+            "description": "Of the page, its messages and the report (UI-10)"
+          },
+          "extra_shapefiles": {
+            "type": "boolean",
+            "title": "Extra Shapefiles",
+            "description": "Whether outlines get files too"
+          },
+          "self_test": {
+            "type": "string",
+            "enum": [
+              "none",
+              "running",
+              "passed",
+              "failed"
+            ],
+            "title": "Self Test"
+          },
+          "packages": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "algorithm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one in use"
+          },
+          "chat": {
+            "type": "string",
+            "enum": [
+              "none",
+              "no_card",
+              "ready"
+            ],
+            "title": "Chat",
+            "description": "Whether questions can be asked (NVIDIA version only)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "air_gapped",
+          "can_go_online",
+          "free_disk_gb",
+          "folder",
+          "processor",
+          "graphics_card",
+          "language",
+          "extra_shapefiles",
+          "self_test",
+          "packages",
+          "algorithm",
+          "chat"
+        ],
+        "title": "Status"
+      },
+      "SupportRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SupportRequest"
+      },
+      "Switch": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "title": "Switch"
+      },
+      "Target": {
         "properties": {
           "id": {
             "type": "string",
@@ -8693,6 +8692,17 @@
             ],
             "title": "Width M"
           },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2"
+          },
           "heading_deg": {
             "anyOf": [
               {
@@ -8715,7 +8725,7 @@
             ],
             "title": "Speed Kn"
           },
-          "ship_type": {
+          "target_type": {
             "anyOf": [
               {
                 "type": "string"
@@ -8724,7 +8734,7 @@
                 "type": "null"
               }
             ],
-            "title": "Ship Type"
+            "title": "Target Type"
           },
           "motion": {
             "$ref": "#/components/schemas/Motion"
@@ -8825,9 +8835,10 @@
           "confidence",
           "length_m",
           "width_m",
+          "area_m2",
           "heading_deg",
           "speed_kn",
-          "ship_type",
+          "target_type",
           "motion",
           "motion_by",
           "review",
@@ -8840,9 +8851,9 @@
           "zone",
           "note"
         ],
-        "title": "Ship"
+        "title": "Target"
       },
-      "ShipChange": {
+      "TargetChange": {
         "properties": {
           "line": {
             "anyOf": [
@@ -8853,6 +8864,36 @@
                 "type": "null"
               }
             ]
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "maximum": 180.0,
+                      "minimum": -180.0
+                    },
+                    {
+                      "type": "number",
+                      "maximum": 90.0,
+                      "minimum": -90.0
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "minItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline"
           },
           "note": {
             "anyOf": [
@@ -8906,7 +8947,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 600.0,
+                "maximum": 100000.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -8919,7 +8960,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 100.0,
+                "maximum": 100000.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -8951,7 +8992,7 @@
               }
             ]
           },
-          "ship_type": {
+          "target_type": {
             "anyOf": [
               {
                 "type": "string",
@@ -8961,147 +9002,13 @@
                 "type": "null"
               }
             ],
-            "title": "Ship Type"
+            "title": "Target Type"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "ShipChange",
+        "title": "TargetChange",
         "description": "What an operator can change. Empty fields stay as they are."
-      },
-      "Status": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version"
-          },
-          "air_gapped": {
-            "type": "boolean",
-            "title": "Air Gapped"
-          },
-          "can_go_online": {
-            "type": "boolean",
-            "title": "Can Go Online",
-            "description": "Whether the operator may switch the internet on"
-          },
-          "free_disk_gb": {
-            "type": "number",
-            "title": "Free Disk Gb"
-          },
-          "folder": {
-            "type": "string",
-            "title": "Folder"
-          },
-          "processor": {
-            "type": "string",
-            "enum": [
-              "all",
-              "half",
-              "quarter"
-            ],
-            "title": "Processor"
-          },
-          "graphics_card": {
-            "type": "string",
-            "title": "Graphics Card",
-            "description": "What the self-test found, or empty before it ran"
-          },
-          "language": {
-            "type": "string",
-            "enum": [
-              "en",
-              "he"
-            ],
-            "title": "Language",
-            "description": "Of the page, its messages and the report (UI-10)"
-          },
-          "extra_shapefiles": {
-            "type": "boolean",
-            "title": "Extra Shapefiles",
-            "description": "Whether outlines and wakes get files too"
-          },
-          "self_test": {
-            "type": "string",
-            "enum": [
-              "none",
-              "running",
-              "passed",
-              "failed"
-            ],
-            "title": "Self Test"
-          },
-          "packages": {
-            "$ref": "#/components/schemas/Coverage"
-          },
-          "chat": {
-            "type": "string",
-            "enum": [
-              "none",
-              "no_card",
-              "ready"
-            ],
-            "title": "Chat",
-            "description": "Whether questions can be asked (NVIDIA version only)"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "version",
-          "air_gapped",
-          "can_go_online",
-          "free_disk_gb",
-          "folder",
-          "processor",
-          "graphics_card",
-          "language",
-          "extra_shapefiles",
-          "self_test",
-          "packages",
-          "chat"
-        ],
-        "title": "Status"
-      },
-      "SupportRequest": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "path"
-        ],
-        "title": "SupportRequest"
-      },
-      "Switch": {
-        "properties": {
-          "on": {
-            "type": "boolean",
-            "title": "On"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "on"
-        ],
-        "title": "Switch"
-      },
-      "TrainRequest": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite"
-        ],
-        "title": "TrainRequest"
       },
       "TrainingExport": {
         "properties": {
@@ -9109,53 +9016,24 @@
             "type": "string",
             "title": "Folder"
           },
-          "ships": {
+          "targets": {
             "type": "integer",
-            "title": "Ships"
+            "title": "Targets"
           },
           "left_out": {
             "type": "integer",
             "title": "Left Out",
-            "description": "Ships whose image files are not there any more"
+            "description": "Targets whose image files are not there any more"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "folder",
-          "ships",
+          "targets",
           "left_out"
         ],
         "title": "TrainingExport"
-      },
-      "TrainingProgress": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite"
-          },
-          "stage": {
-            "type": "string",
-            "title": "Stage"
-          },
-          "progress": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Progress"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite",
-          "stage"
-        ],
-        "title": "TrainingProgress"
       },
       "TrainingRequest": {
         "properties": {
@@ -9211,32 +9089,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "VersionChoice": {
-        "properties": {
-          "satellite": {
-            "$ref": "#/components/schemas/Satellite"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id",
-            "description": "Nothing goes back to the published detector"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "satellite",
-          "id"
-        ],
-        "title": "VersionChoice"
       }
     }
   }

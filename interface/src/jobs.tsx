@@ -19,7 +19,7 @@ export function JobButtons({ image }: { image: Image }) {
     app.confirm({
       title: t`Delete this run?`,
       about: (job?.state === 'done'
-        ? t`This removes the run, ${many(image.ships + image.removed, 'detection')} with your review, and the shapefile.`
+        ? t`This removes the run, ${many(image.targets + image.removed, 'detection')} with your review, and the shapefile.`
         : t`This removes the run and what it found so far.`) + (active ? ` ${t`The image itself stays.`}` : ''),
       yes: t`Delete`,
       also: active ? undefined : t`Also remove the image from the library. Your original file stays`,
@@ -45,17 +45,17 @@ export function note(image: Image, job: Job | undefined): string {
   const percent = `${Math.floor((job?.progress ?? 0) * 100)}%`;
   switch (image.state) {
     case 'running': {
-      if (!job || job.stage !== 'Finding ships') return `${word(job?.stage ?? 'Starting')}…`;
+      if (!job || job.stage !== 'Finding targets') return `${word(job?.stage ?? 'Starting')}…`;
       const left = job.seconds_left ? t`, about ${duration(job.seconds_left)} left` : '';
-      return t`Finding ships, ${percent}${left}. ${many(job.ships_so_far, 'ship')} so far`;
+      return t`Finding targets, ${percent}${left}. ${many(job.targets_so_far, 'target')} so far`;
     }
     case 'paused': return t`Paused at ${percent}. Nothing is lost`;
     case 'queued': return t`Waiting for its turn`;
-    case 'stopped': return t`Stopped at ${percent}. ${many(image.ships, 'ship')} found, marked incomplete`;
+    case 'stopped': return t`Stopped at ${percent}. ${many(image.targets, 'target')} found, marked incomplete`;
     case 'failed': return job?.error ?? t`Failed`;
-    case 'needs_review': return t`${many(image.to_review, 'ship')} to review`;
-    case 'reviewed': return image.ships ? t`${many(image.ships, 'ship')}, all reviewed` : t`No ships found`;
-    case 'new': return t`Not searched for ships yet`;
+    case 'needs_review': return t`${many(image.to_review, 'target')} to review`;
+    case 'reviewed': return image.targets ? t`${many(image.targets, 'target')}, all reviewed` : t`No targets found`;
+    case 'new': return t`Not searched for targets yet`;
   }
 }
 

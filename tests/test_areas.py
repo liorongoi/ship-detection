@@ -6,8 +6,8 @@ from contextlib import closing
 import pyproj
 import pytest
 import shapefile
-from shipdet_service.areas import load, open_geopackage
-from shipdet_service.jobs import JobProblem
+from visint_service.areas import load, open_geopackage
+from visint_service.jobs import JobProblem
 
 SQUARE = [(56.0, 24.0), (56.0, 25.0), (57.0, 25.0), (57.0, 24.0), (56.0, 24.0)]
 

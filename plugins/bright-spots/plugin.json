@@ -1,0 +1,33 @@
+{
+  "name": "bright-spots",
+  "title": { "en": "Example: bright spots", "he": "דוגמה: נקודות בהירות" },
+  "version": "1",
+  "where": "anywhere",
+  "shape": "box",
+  "detectors": [
+    {
+      "satellites": ["S2"],
+      "bands": ["B04"],
+      "tile_size": 1024,
+      "overlap": 64,
+      "cutoff": 0.6,
+      "run": { "kind": "python", "file": "plugin.py" }
+    },
+    {
+      "satellites": ["L8", "L9"],
+      "bands": ["B8"],
+      "tile_size": 1024,
+      "overlap": 64,
+      "cutoff": 0.6,
+      "run": { "kind": "python", "file": "plugin.py" }
+    },
+    {
+      "satellites": ["S1"],
+      "bands": ["VV"],
+      "tile_size": 1024,
+      "overlap": 64,
+      "cutoff": 0.7,
+      "run": { "kind": "python", "file": "plugin.py" }
+    }
+  ]
+}

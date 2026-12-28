@@ -27,9 +27,9 @@ export function Home() {
   const found = app.images.filter((image) => image.state === 'needs_review' || image.state === 'reviewed').length;
   const steps = [
     { name: t`Load`, about: t`Add images: choose files or drop them in the window`, go: app.add },
-    { name: t`Find`, about: fresh ? t`Find ships in ${many(fresh, 'new image')}` : t`No new images`, go: () => app.go('map'), off: !app.images.length },
-    { name: t`Analyze`, about: left ? t`Review ${many(left, 'ship')} in ${many(app.images.filter((i) => i.to_review).length, 'image')}` : t`Nothing to review`, go: () => app.go('gallery'), off: !left },
-    { name: t`Insight`, about: t`Traffic, lanes and routines, and answers to your questions`, go: () => app.go('insights'), off: !found },
+    { name: t`Find`, about: fresh ? t`Find targets in ${many(fresh, 'new image')}` : t`No new images`, go: () => app.go('map'), off: !app.images.length },
+    { name: t`Analyze`, about: left ? t`Review ${many(left, 'target')} in ${many(app.images.filter((i) => i.to_review).length, 'image')}` : t`Nothing to review`, go: () => app.go('gallery'), off: !left },
+    { name: t`Insight`, about: app.moves ? t`Traffic, lanes and routines` : t`Where targets gather, and what changes`, go: () => app.go('insights'), off: !found },
     { name: t`Report`, about: t`Write it from the insights`, go: () => app.go('insights'), off: !found },
   ];
   /** Where the work goes on: what was found comes before what is new. */
