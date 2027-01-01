@@ -20,9 +20,9 @@ def bench(tmp_path):
     bench.service.close()
 
 
-def review(bench, *ships_of_images: int) -> None:
+def review(bench, *ships_of_images: int, first: int = 0) -> None:
     with bench.service.store.transaction() as db:
-        for number, count in enumerate(ships_of_images):
+        for number, count in enumerate(ships_of_images, first):
             image = f"{number:032x}"
             db.execute(INSERT_IMAGE, (image, image, f"/images/{number}"))
             for n in range(count):
@@ -137,6 +137,45 @@ def test_unreviewed_detections_are_marked_and_other_images_left_out(bench):
     labels = json.dumps([ship["label"] for ship in images[0]["ships"]])
     assert labels.count("unknown") == 1 and labels.count("other") == 1
     assert [image["check"] for image in images] == [True, False, False, False]
+
+
+def apart(bench) -> list[int]:
+    """The images that the next training keeps apart."""
+    about = next(d for d in trainer_module.DESCRIPTIONS if d.name == "skylight-s2")
+    return [int(i["id"], 16) for i in bench.service.trainer._images(about) if i["check"]]
+
+
+def test_the_same_images_are_kept_apart_when_the_library_grows(bench):
+    review(bench, 40, 40, 40, 40, first=5)
+    assert apart(bench) == [5]
+    [version] = trained(bench)
+    review(bench, 40, first=1)  # comes before the others, and would be the first choice
+    bench.service.close()
+    bench.open()
+    assert apart(bench) == [5]
+    assert [v.checked for v in trained(bench)] == [version.checked] * 2
+
+    # With 40 of 620 ships they say too little. Others join them, and they stay.
+    review(bench, *[60] * 7, first=10)
+    assert apart(bench) == [1, 5, 6, 7]
+    trained(bench)
+    assert apart(bench) == [1, 5, 6, 7]
+
+
+def test_images_are_chosen_anew_if_the_old_ones_are_gone_or_too_many(bench):
+    review(bench, 40, 40, 40, 40, first=5)
+    trained(bench)
+    with bench.service.store.transaction() as db:
+        db.execute("DELETE FROM image WHERE id = ?", (f"{5:032x}",))
+    review(bench, 40, first=9)
+    assert apart(bench) == [6]
+    (bench.service.trainer.folder / "kept-apart.json").write_text(
+        json.dumps({"skylight-s2": [f"{n:032x}" for n in (7, 8, 9)]})
+    )
+    assert apart(bench) == [6]
+    for damaged in ("[]", '{"skylight', '{"skylight-s2": 5}'):
+        (bench.service.trainer.folder / "kept-apart.json").write_text(damaged)
+        assert apart(bench) == [6]
 
 
 def test_a_job_with_an_unknown_version_fails_without_loading_it(bench, large_image):

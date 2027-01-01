@@ -63,7 +63,9 @@ without a graphics card, put `llama-server` in `D:\chat\llama`, the two files of
 `trainer.py` gathers the reviewed ships, keeps about a fifth apart in whole images, and starts the
 worker with `learn` while the queue waits (`JobManager.hold`). `worker/learn.py` always begins from
 the published detector and lets only the pyramid and the two networks after it learn. It leaves
-`learned.safetensors` in `trained/<number>`, and `trainer.py` adds `about.json`. A job stores the
+`learned.safetensors` in `trained/<number>`, and `trainer.py` adds `about.json`. It also writes the
+images that were kept apart to `trained/kept-apart.json`, so that the next version is compared on the
+same ones. Others join them only when they hold less than a tenth of the ships. A job stores the
 number of the version it uses, and gets the file and its checksum from `trainer.py` when it runs.
 A new version of a published detector starts without trained versions, because they do not fit it.
 

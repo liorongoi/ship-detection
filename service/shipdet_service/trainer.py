@@ -36,6 +36,7 @@ KEPT_APART, AT_LEAST, AT_MOST = 0.2, 0.1, 0.4
 DOUBTFUL_ABOVE = 0.3  # score; most detections below are waves, which nobody has to review
 FREE_BYTES = 18 * 10**9
 IN_USE = "in-use.json"
+APART = "kept-apart.json"  # the images that the versions of each detector are compared on
 NOT_SHOWN = ("detector", "sha256")
 
 REVIEWED = """
@@ -227,19 +228,45 @@ class Trainer:
         reviewed = sum(any(s["label"] != "unknown" for s in image["ships"]) for image in images)
         if missing := _missing(ships, reviewed):
             raise JobProblem(missing)
-        # The numbers of the images are random, and stay. So the same images are kept apart
-        # every time, and the versions can be compared.
-        apart = 0
+        # The images of the last version are kept apart again, so that the versions can be compared.
+        kept = self._kept_apart().get(about.name, [])
         for image in images:
-            mine = _ships(image)
-            image["check"] = apart < KEPT_APART * ships and 0 < apart + mine <= AT_MOST * ships
-            apart += mine if image["check"] else 0
+            image["check"] = image["id"] in kept
+        apart = sum(_ships(image) for image in images if image["check"])
+        if apart > AT_MOST * ships:  # too little would be left to learn from
+            for image in images:
+                image["check"] = False
+            apart = 0
+        if apart < AT_LEAST * ships:  # the first time, or the library grew: others join them
+            for image in images:
+                mine = _ships(image)
+                if (
+                    not image["check"]
+                    and apart < KEPT_APART * ships
+                    and 0 < apart + mine <= AT_MOST * ships
+                ):
+                    image["check"] = True
+                    apart += mine
         if apart < AT_LEAST * ships:
             raise JobProblem(
                 "Most of the reviewed ships are in one image. Review ships in more images, so that "
                 "some can be kept apart to check the result."
             )
         return images
+
+    def _kept_apart(self) -> dict[str, list[str]]:
+        """For each detector, the numbers of the images that its last version was checked on."""
+        path = self.folder / APART
+        if not path.is_file():
+            return {}
+        try:
+            kept = json.loads(path.read_text("utf-8"))
+            if not all(isinstance(images, list) for images in kept.values()):
+                raise ValueError("not lists of images")
+        except (OSError, ValueError, AttributeError) as error:
+            log.error("the images that were kept apart are not known any more: %s", error)
+            return {}
+        return kept
 
     def stop(self) -> None:
         with self._lock:
@@ -315,6 +342,11 @@ class Trainer:
             "before": result["before"],
             "after": result["after"],
         }
+        order = json.loads((folder / "order.json").read_text("utf-8"))
+        kept = {about.name: [image["id"] for image in order["images"] if image["check"]]}
+        new = self.folder / f"{APART}.new"
+        new.write_text(json.dumps(self._kept_apart() | kept), "utf-8")
+        new.replace(self.folder / APART)
         # Holds the places of ships, which no version needs.
         (folder / "order.json").unlink()
         new = folder / "about.json.new"
@@ -343,7 +375,9 @@ def _missing(ships: int, images: int) -> str | None:
 def _by_image(rows: list[sqlite3.Row]) -> list[dict]:
     images: dict[str, dict] = {}
     for row in rows:
-        image = images.setdefault(row["image"], {"path": row["path"], "earlier": None, "ships": []})
+        image = images.setdefault(
+            row["image"], {"id": row["image"], "path": row["path"], "earlier": None, "ships": []}
+        )
         image["earlier"] = image["earlier"] or row["earlier"]  # a drawn ship has no job
         image["ships"].append({"lon": row["lon"], "lat": row["lat"], "label": row["label"]})
     return list(images.values())
