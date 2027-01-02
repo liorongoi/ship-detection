@@ -35,6 +35,8 @@ export function AddDialog({ dropped, close }: { dropped: Dropped[] | null; close
   const [busy, setBusy] = useState('');
   const [answers, setAnswers] = useState<ImportResult[] | null>(null);
   const begun = useRef(false);
+  /** The job that is open in Review takes what is added there. */
+  const job = app.screen === 'review' ? app.groups.find((g) => g.id === app.jobId) : undefined;
 
   const run = async (step: () => Promise<ImportResult[] | null>) => {
     await app.attempt(async () => {
@@ -43,6 +45,7 @@ export function AddDialog({ dropped, close }: { dropped: Dropped[] | null; close
         setAnswers(result);
         const added = result.filter((a) => a.image && !a.already_added).map((a) => a.image!.id);
         app.tick(added, true);
+        if (job && added.length) await api.moveImages(added, { id: job.id });
       }
     });
     setBusy('');
@@ -100,6 +103,7 @@ export function AddDialog({ dropped, close }: { dropped: Dropped[] | null; close
     <div className="ask">
       <h2>{t`Add images`}</h2>
       <p>{t`Sentinel-1 GRD and Sentinel-2 Level-1C as a .SAFE folder or .zip, Landsat 8 and 9 Level-1 as a folder or .tar. A folder that holds several of them works too.`}</p>
+      {job && <p>{t`They go into the job ${job.name}.`}</p>}
       <div className="drop">
         {busy ? <p role="status">{busy}</p> : <p>{t`Drop them anywhere in this window, or`}</p>}
         <div className="row wrap centre">

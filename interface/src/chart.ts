@@ -495,8 +495,8 @@ export class Chart {
   }
 
   /** Shows the wakes of one image or of one target, or with null all. */
-  onlyWakesOf(id: string | null, of: 'image' | 'target' = 'image') {
-    this.when(() => this.map.setFilter('wakes', id === null ? null : ['==', ['get', of], id]));
+  onlyWakesOf(ids: string[] | null, of: 'image' | 'target' = 'image') {
+    this.when(() => this.map.setFilter('wakes', ids && ['in', ['get', of], ['literal', ids]]));
   }
 
   loadFixed() {
@@ -565,6 +565,15 @@ export class Chart {
       const padding = { top: top + 40, right: right + 40, bottom: 60, left: 40 };
       const room = top > 0 && clientWidth - right > 400 && clientHeight - top > 300;
       this.map.fitBounds(bounds(image), { padding: room ? padding : 40, animate: false });
+    });
+  }
+
+  /** All these images in sight. */
+  showImages(images: Image[]) {
+    this.when(() => {
+      const all = images.map(bounds);
+      const edge = (i: 0 | 1 | 2 | 3) => (i < 2 ? Math.min : Math.max)(...all.map((one) => one[i]));
+      this.map.fitBounds([edge(0), edge(1), edge(2), edge(3)], { padding: 40, animate: false });
     });
   }
 

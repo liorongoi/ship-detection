@@ -161,6 +161,7 @@ def test_what_another_job_holds_stays_there(bench, watched):
 
 
 def test_it_goes_on_after_the_app_was_closed(bench, watched):
+    bench.slow(0.25)
     new = large_sentinel2(watched, 21)
     number = begin(bench, folder=str(watched), existing=True)
     wait(lambda: states(bench, number) == {new.name: "searching"})
@@ -413,6 +414,7 @@ def settled(bench, number, seconds=0.6):
 
 
 def test_an_older_run_says_nothing_about_a_new_one_that_failed(bench, watched):
+    bench.slow(0.25)
     image = large_sentinel2(watched, 21)
     [image_id] = bench.add(image)
     [first] = bench.begin(image_id)
@@ -510,6 +512,7 @@ def test_a_file_that_was_taken_away_is_forgotten(bench, watched, monkeypatch):
     number = begin(bench, mode="history", folder=str(watched))
     wait(lambda: states(bench, number) == {image.name: "arriving"})
     shutil.rmtree(image)
+    monkeypatch.setattr(sources, "SETTLE_S", 0)
     wait(lambda: one(bench, number).state == "ended")
     assert states(bench, number) == {}
 
@@ -533,6 +536,7 @@ def test_a_count_does_not_look_into_the_future(bench, archive):
 
 
 def test_runs_go_on_with_their_job(bench, watched):
+    bench.slow(0.25)
     image = large_sentinel2(watched, 21)
     number = begin(bench, folder=str(watched), existing=True)
     wait(lambda: states(bench, number) == {image.name: "searching"})

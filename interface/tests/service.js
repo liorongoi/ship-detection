@@ -162,7 +162,7 @@ export async function serve(data = records()) {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
-    if (request.method !== 'GET') asked.push(`${request.method} ${path.slice(5)}${body && body.length < 300 ? ` ${body}` : ''}`);
+    if (request.method !== 'GET') asked.push(`${request.method} ${path.slice(5)}${body && body.length < 900 ? ` ${body}` : ''}`);
     if (request.method === 'DELETE' && request.url.includes('?')) queries.push(request.url.slice(5));
     const call = `${request.method} ${path}`;
     if (call === 'PUT /api/language') { data.language = JSON.parse(body).language; return json({ language: data.language }); }

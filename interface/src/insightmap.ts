@@ -46,11 +46,12 @@ export class InsightMap extends Chart {
     });
   }
 
-  setInsights(found: Insights) {
+  /** Goes to the area too, unless the numbers of the same area were only brought up to date. */
+  setInsights(found: Insights, go = true) {
     this.when(() => {
       this.source('insights').setData(found.shapes as unknown as GeoJSON.FeatureCollection);
       const { west, south, east, north } = found.grid;
-      this.map.fitBounds([west, south, east, north], { padding: { top: 70, bottom: 60, left: 30, right: 30 }, animate: false });
+      if (go) this.map.fitBounds([west, south, east, north], { padding: { top: 70, bottom: 60, left: 30, right: 30 }, animate: false });
     });
   }
 

@@ -83,6 +83,7 @@ def test_a_version_is_used_only_when_chosen_and_kept_for_its_jobs(bench, large_i
 
 
 def test_images_wait_until_the_training_ends_or_is_stopped(bench, large_image):
+    bench.slow(0.25)
     review(bench, 40, 40, 40, 40)
     trainer = bench.service.trainer
     trainer.folder.mkdir(exist_ok=True)

@@ -3,7 +3,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Source, type Target, type Status, type Workflow } from './api';
 import { many, t, word } from './language';
 
-export type Screen = 'home' | 'jobs' | 'catalog' | 'map' | 'gallery' | 'insights' | 'settings';
+export type Screen = 'home' | 'jobs' | 'catalog' | 'review' | 'insights' | 'settings';
+/** How Review shows its targets: as small pictures, or in their image on the map. */
+export type View = 'gallery' | 'map';
 export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
@@ -21,9 +23,8 @@ export interface App {
   groups: Group[];
   /** What jobs do by themselves, the newest first. */
   workflows: Workflow[];
-  /** The job that is open on the Jobs screen. */
-  groupId: string | null;
-  openJob: (id: string | null) => void;
+  /** Opens a job on the Jobs screen. */
+  openJob: (id: string, byItself?: boolean) => void;
   /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
   folded: Set<string>;
   fold: (id: string, away: boolean) => void;
@@ -35,6 +36,18 @@ export interface App {
   /** Where AIS targets should be in the images. */
   ais: Targets;
   screen: Screen;
+  /** The job that Jobs, Review and Insights are about. Null for all of them, and empty for the images in none. */
+  jobId: string | null;
+  /** Its images. */
+  jobImages: Image[];
+  setJob: (id: string | null) => void;
+  view: View;
+  /** Opens Review, also for another job. */
+  review: (view?: View, jobId?: string | null) => void;
+  /** Whether the gallery shows only the chosen image, and not its whole job. */
+  single: boolean;
+  /** Chooses an image in Review, or with null its whole job. */
+  pick: (imageId: string | null) => void;
   imageId: string | null;
   targetId: string | null;
   ticked: Set<string>;
@@ -48,8 +61,8 @@ export interface App {
   theme: Theme;
   jobOf: (imageId: string) => Job | undefined;
   go: (screen: Screen) => void;
-  /** Opens an image on the map, and perhaps one of its targets. */
-  show: (imageId: string, targetId?: string) => void;
+  /** Opens an image on the map, and perhaps one of its targets. From within Review the job stays as it was chosen. */
+  show: (imageId: string, targetId?: string, within?: boolean) => void;
   /** Saves a decision for targets at once, and remembers how to undo it. */
   decide: (ids: string[], review: Target['review']) => void;
   /** Corrects whether these targets move, which also counts as a review. */
@@ -57,6 +70,9 @@ export interface App {
   undo: () => void;
   canUndo: boolean;
   setTarget: (id: string | null) => void;
+  /** Whether the window about the image is open on the map. Choosing an image opens it again. */
+  card: boolean;
+  setCard: (open: boolean) => void;
   /** Whether the boxes of the targets are shown. Ctrl switches them, on every screen. */
   boxes: boolean;
   /** Whether the marks are shown. They may cover a small target. */
@@ -120,12 +136,16 @@ export function useLive(say: (message: string) => void) {
   const [status, setStatus] = useState<Status | null>(null);
   const [lost, setLost] = useState(false);
   const newest = useRef(0);
+  const failed = useRef(0); // tries since the last answer
+  const again = useRef(0);
 
   const refresh = useCallback(async () => {
     const turn = ++newest.current;
+    clearTimeout(again.current);
     try {
       const [images, groups, targets, orthophotos, status, aisLayers, ais, sources, workflows] = await Promise.all([api.images(), api.groups(), api.targets(), api.orthophotos(), api.status(), api.aisLayers(), api.aisTargets(), api.sources(), api.workflows()]);
       if (turn !== newest.current) return; // a later answer is on its way
+      failed.current = 0;
       setImages(images);
       setGroups(groups);
       setWorkflows(workflows);
@@ -136,9 +156,14 @@ export function useLive(say: (message: string) => void) {
       setAisLayers(aisLayers);
       setAis(ais);
     } catch (error) {
-      if (turn === newest.current) say((error as Error).message);
+      if (turn !== newest.current) return;
+      if (!failed.current) say((error as Error).message); // once, and not at each new try
+      failed.current += 1;
+      // Without another try the lists would stay as they are until something changes in the service.
+      again.current = window.setTimeout(() => void refresh(), Math.min(1000 * 2 ** (failed.current - 1), 30_000));
     }
   }, [say]);
+  useEffect(() => () => { newest.current += 1; clearTimeout(again.current); }, []);
 
   const latest = useRef(targets);
   latest.current = targets;
@@ -159,6 +184,7 @@ export function useLive(say: (message: string) => void) {
     };
     setTargets(latest.current);
     newest.current += 1; // an answer that is under way does not know this decision
+    clearTimeout(again.current); // the list is read again after the decision
     line.current = line.current.then(async () => {
       try {
         for (const review of new Set(wanted.values())) await api.decide([...wanted].filter(([, r]) => r === review).map(([id]) => id), review);

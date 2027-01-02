@@ -140,6 +140,7 @@ def test_a_search_that_is_owed_begins_with_the_next_start(bench, images):
 
 def test_an_image_has_one_use_at_a_time(bench, images):
     service, image = bench.service, images[0]
+    bench.slow()
     [job] = bench.begin(image)
     bench.under_way(job)
     service.jobs.act(job, JobAction.STOP)
@@ -159,6 +160,7 @@ def test_an_image_has_one_use_at_a_time(bench, images):
 def test_a_failed_run_begins_again_if_the_image_was_moved(bench, images, monkeypatch):
     """Its saved progress holds targets at the old place."""
     service, image = bench.service, images[0]
+    bench.slow()
     [job] = bench.begin(image)
     bench.under_way(job)
     service.jobs.act(job, JobAction.PAUSE)
@@ -173,6 +175,7 @@ def test_a_failed_run_begins_again_if_the_image_was_moved(bench, images, monkeyp
 
 
 def test_partial_targets_of_the_old_place_are_not_shown(bench, images):
+    bench.slow()
     [job] = bench.begin(images[0])
     bench.under_way(job)
     folder = bench.folder / "jobs" / job

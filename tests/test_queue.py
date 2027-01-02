@@ -56,6 +56,13 @@ class Bench:
         assert [a.problem for a in answers] == [None] * len(answers)
         return [a.image.id for a in answers]
 
+    def slow(self, seconds: float = 1) -> None:
+        """A search takes seconds from now on, so that it cannot end before a test interrupts it."""
+        code = self.plugins / "bright-test" / "plugin.py"
+        text = code.read_text("utf-8")
+        assert "SLOWLY = 0.03" in text
+        code.write_text(text.replace("SLOWLY = 0.03", f"SLOWLY = {seconds}"), "utf-8")
+
     def begin(self, *image_ids: str) -> list[str]:
         return [j.id for j in self.service.jobs.add(JobRequest(image_ids=image_ids))]
 
@@ -91,6 +98,7 @@ def bench(tmp_path):
 
 
 def test_pause_resume_and_the_result(bench, large_image):
+    bench.slow(0.25)
     [image] = bench.add(large_image)
     assert bench.image().state == "new"
     [job] = bench.begin(image)
@@ -158,6 +166,7 @@ def test_stop_keeps_what_was_found_but_writes_no_shapefile(bench, large_image):
 
 
 def test_delete_removes_results_and_keeps_the_image(bench, large_image, tmp_path):
+    bench.slow(0.25)
     before = sorted((p, p.stat().st_size, p.stat().st_mtime_ns) for p in large_image.rglob("*"))
     other = large_sentinel2(tmp_path / "second", 11)
     ids = bench.add(large_image, other)
@@ -202,6 +211,7 @@ def test_a_failed_image_does_not_stop_the_others(bench, large_image, tmp_path):
 
 
 def test_after_a_crash_the_job_waits_and_carries_on(bench, large_image):
+    bench.slow(0.25)
     [image] = bench.add(large_image)
     [job] = bench.begin(image)
     bench.under_way(job)
@@ -220,6 +230,7 @@ def test_after_a_crash_the_job_waits_and_carries_on(bench, large_image):
 
 
 def test_a_worker_that_dies_is_explained_with_details(bench, large_image):
+    bench.slow(0.25)
     [image] = bench.add(large_image)
     [job] = bench.begin(image)
     bench.under_way(job)
@@ -230,6 +241,7 @@ def test_a_worker_that_dies_is_explained_with_details(bench, large_image):
 
 
 def test_order_of_the_queue(bench, large_image, tmp_path):
+    bench.slow(0.25)
     jobs = bench.service.jobs
     ids = bench.add(
         large_image, large_sentinel2(tmp_path / "2", 11), large_sentinel2(tmp_path / "3", 12)
@@ -294,6 +306,7 @@ def test_moved_files_are_found_again_when_added_again(bench, large_image, tmp_pa
 
 
 def test_the_processor_limit_reaches_the_worker_and_is_kept(bench, large_image, monkeypatch):
+    bench.slow(0.25)
     monkeypatch.setattr("psutil.cpu_count", lambda logical=True: 8)
     jobs = bench.service.jobs
     assert jobs.processor == "all" and jobs.threads is None

@@ -38,8 +38,8 @@
 <h1>In short</h1>
 <ol>
 <li><b>Add images.</b> Press Load on Home, or drop them in the window. The app recognises the satellite.</li>
-<li><b>Find targets.</b> On the Map screen, tick the images and press the button below the list.</li>
-<li><b>Review.</b> On the Review screen, press <kbd>A</kbd> to accept a target and <kbd>D</kbd> to decline it.</li>
+<li><b>Find targets.</b> In the list on the Review screen, tick the images and press the button below it.</li>
+<li><b>Review.</b> Choose an image, then press <kbd>A</kbd> to accept a target and <kbd>D</kbd> to decline it.</li>
 <li><b>Take the shapefile.</b> It is made by itself, has the name of the image, and follows every decision within seconds. Click the image on the map to see where it is.</li>
 </ol>
 <p>You can close the browser window while images are searched. The work goes on, and the icon opens the window again. To end the app itself, use Settings, Close the app.</p>
@@ -96,7 +96,7 @@
 <li><b>Imports are saved there.</b> From then on, every image you add, drop or download is copied into the catalog folder, by satellite and month, and listed. An image that is there already is not copied again.</li>
 <li><b>Find an image.</b> Choose the satellite, dates, most cloud or part of the name. Press Draw area for the images of one place.</li>
 <li><b>On the map.</b> The button with the two squares, below the list, shows the outlines of everything in the list while it is pressed in, and otherwise only the chosen image. Press an outline to find its image in the list.</li>
-<li><b>Use images.</b> Tick them and press Add to the library. They are then on the Map screen, ready for Find targets.</li>
+<li><b>Use images.</b> Tick them and press Add to the library. They are then in the list on the Review screen, ready for Find targets.</li>
 <li><b>More folders.</b> Press Folders to add one, also on a network, or to mark another one for imports. The app looks for new and removed images every 5 minutes, or when you press Check now.</li>
 <li><b>Take a folder out.</b> Press ✕ beside it. Only the list forgets it. The files stay.</li>
 </ul>
@@ -104,7 +104,7 @@
 </section>
 <section id="find">
 <h1>Find targets</h1>
-<p>Tick images in the list on the Map screen and press Find targets. They wait in a queue and run one after another. To search only a part, press Draw area first: drag a rectangle, or click corner by corner and double-click to finish.</p>
+<p>Tick images in the list on the Review screen and press Find targets. They wait in a queue and run one after another. To search only a part, press Draw area on the map first: drag a rectangle, or click corner by corner and double-click to finish.</p>
 <table>
 <tr><th>Button</th><th>What it does</th></tr>
 <tr><td>Pause, Resume</td><td>Stops within a moment and goes on later from the same place, also after the computer was off.</td></tr>
@@ -116,13 +116,13 @@
 </section>
 <section id="jobs">
 <h1>Group runs in jobs</h1>
-<p>A job holds the runs that belong together, such as one port or one week. The library, Home and Insights are then grouped by job. Without jobs, everything stays in one list.</p>
+<p>A job holds the runs that belong together, such as one port or one week. Home, Review and Insights are then arranged by job. Without jobs, everything stays in one list.</p>
 <ul>
-<li><b>Start a run in a job.</b> Tick images on the Map screen. Above the button, choose a job, New job or No job.</li>
+<li><b>Start a run in a job.</b> Tick images on the Review screen. Above the button, choose a job, New job or No job.</li>
 <li><b>Move images without a new run.</b> Tick them, choose the job and press Only move. For one image, choose the job on its card.</li>
 <li><b>Fold a job away.</b> Click its name in the list. The box before the name ticks all its images.</li>
 <li><b>Rename or delete it</b> with the two small buttons beside its name. You choose what is deleted: only the job, its runs and targets as well, or also its images in the library. Your original image files always stay.</li>
-<li><b>Look at one job.</b> Choose it at the top of Insights, or in the list of images on the Review screen. All jobs in Insights puts all images together.</li>
+<li><b>Look at one job.</b> Press it in the list on the Review screen: its images open, and Insights then shows the same job. All jobs leads back to the list.</li>
 </ul>
 <p>An image has one result, so it is in one job at a time. If you run it again in another job, it moves there with its targets and your review.</p>
 </section>
@@ -150,7 +150,7 @@
 </section>
 <section id="map">
 <h1>Read the map</h1>
-<p>The small button with the two squares, below the list of images, chooses what the map shows: the outlines and targets of all images, or only those of the image you choose in the list. It works for the outlines of an online search too.</p>
+<p>On the Review screen, press Map to see the image on the map with its targets. The small button with one or two squares chooses what the map shows: only the image you choose in the list, or all images of the job. It works for the outlines of an online search too.</p>
 <table>
 <tr><td>White square</td><td>A target that waits for your decision</td></tr>
 <tr><td>Green circle</td><td>A target that you accepted or changed</td></tr>
@@ -167,13 +167,13 @@
 </section>
 <section id="compare">
 <h1>See a target clearly</h1>
-<p>Choose an image or a target, and a second row of buttons appears. <b>Map</b> and <b>Orthophoto</b> change what lies under the satellite image, and <b>See through</b> sets how much of it shows through. If you have no orthophoto of the place, the online satellite map takes its part, if online maps are allowed. <b>Entire image</b> shows the image from edge to edge, and <b>Target</b> goes back.</p>
+<p>Choose an image or a target, and a second row of buttons appears. <b>Map</b> and <b>Orthophoto</b> change what lies under the satellite image, and <b>See through</b> sets how much of it shows through. If you have no orthophoto of the place, the online satellite map takes its part, if online maps are allowed. <b>Entire image</b> shows the image from edge to edge, and <b>Target</b> goes back. The cross or <kbd>Esc</kbd> closes the small window, and a press on the image opens it again.</p>
 <p><b>Marks</b>, or the key <kbd>H</kbd>, hides the marks when they cover a target, and shows them again. <kbd>[</kbd> zooms out and <kbd>]</kbd> zooms in. Both work in the closer look too.</p>
 <p><b>Boxes:</b> press <kbd>Ctrl</kbd> once, in the review or on the map, and each target has a box turned to its heading, with its length and width and a little room. They stay until you press <kbd>Ctrl</kbd> again. A dashed box means that one of these is not known. A small picture and the closer look mark only their own target.</p>
 </section>
 <section id="review">
 <h1>Review the targets</h1>
-<p>The Review screen shows every target as a small picture, the most doubtful first. Choose above which ones: to review, accepted, declined, or removed by a filter; one image; moving or standing. The last menu makes the pictures larger, or smaller to see more rows.</p>
+<p>On the left are the jobs. Press one to open its images, and press an image to review only that one. A job with a workflow gets its new images there by itself. <b>Gallery</b> shows every target as a small picture, the most doubtful first, and <b>Map</b> shows them in their image. Choose above which ones: to review, accepted, declined, or removed by a filter; moving or standing. The last menu makes the pictures larger, or smaller to see more rows.</p>
 <table>
 <tr><td><kbd>A</kbd></td><td>Accept</td><td><kbd>D</kbd></td><td>Decline. The target leaves the shapefile</td></tr>
 <tr><td><kbd>U</kbd></td><td>Undo</td><td><kbd>M</kbd></td><td>Show on the map, and back</td></tr>
@@ -266,9 +266,9 @@
 </section>
 <section id="insights">
 <h1>Learn about an area</h1>
-<p>The Insights screen puts all reviewed images of the same place together. Review their targets first: it counts only targets that you kept.</p>
+<p>The Insights screen puts the reviewed images of the job you chose together, or of the same place without a job. It counts only targets that you kept, and adds new images once you reviewed them.</p>
 <table>
-<tr><td>Crowding</td><td>Where targets are, on a coloured map. Choose above the map what the colours show. For a port, press Draw area on the Map screen and draw around it: below 20 km the map is finer and counts targets on 1 km² instead of 1,000 km²</td></tr>
+<tr><td>Crowding</td><td>Where targets are, on a coloured map. Choose above the map what the colours show. For a port, press Draw area on the map in Review and draw around it: below 20 km the map is finer and counts targets on 1 km² instead of 1,000 km²</td></tr>
 <tr><td>Lanes</td><td>Streams of moving targets, with width and speed, and targets a day where the lane is clear. A dashed lane is only possible</td></tr>
 <tr><td>Standing</td><td>Places where targets lie still, and how many at a time</td></tr>
 <tr><td>Spacing</td><td>How far targets are from the next one</td></tr>
@@ -285,7 +285,7 @@
 <h1>Search online</h1>
 <p>Only on a computer with internet. Switch it on in Settings, Internet. On an air-gapped computer this stays off, and the app then contacts nothing outside.</p>
 <ol>
-<li>On the Map screen press Search online.</li>
+<li>On the Review screen press Search online.</li>
 <li>Draw the area, or take it from a shapefile, GeoPackage, GeoJSON or KML.</li>
 <li>Choose the dates, the satellites and the most cloud, and press Search.</li>
 <li>Tick images and press Download. An interrupted download goes on where it stopped.</li>
