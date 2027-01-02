@@ -507,7 +507,7 @@ def test_a_lost_drive_costs_no_image(bench, watched, monkeypatch):
 
 
 def test_a_file_that_was_taken_away_is_forgotten(bench, watched, monkeypatch):
-    monkeypatch.setattr(sources, "SETTLE_S", 600)  # until it was seen, and taken away
+    monkeypatch.setattr(sources, "SETTLE_S", 3600)  # it stays in this state
     image = large_sentinel2(watched, 21)
     number = begin(bench, mode="history", folder=str(watched))
     wait(lambda: states(bench, number) == {image.name: "arriving"})
