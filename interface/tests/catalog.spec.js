@@ -109,19 +109,30 @@ test('images are found, ticked and added to the library', async ({ page }) => {
 test('the map shows all outlines, or only the chosen image', async ({ page }) => {
   await open(page);
   await expect(items(page).first()).toBeVisible();
-  const button = (name) => page.locator('.catalog').getByRole('button', { name, exact: true });
-  await expect(button('All footprints')).toHaveAttribute('aria-pressed', 'true');
+  const all = page.getByRole('button', { name: 'All footprints' });
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
   const box = await page.locator('.catalog canvas').boundingBox();
   await items(page).first().locator('.name').click();
   await page.waitForTimeout(700); // the map has moved to the images
   const picture = () => page.screenshot({ clip: box });
-  const all = await picture();
-  await button('Only the chosen image').click();
-  await expect(button('Only the chosen image')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => (await picture()).equals(all)).toBe(false);
+  const before = await picture();
+  await all.click();
+  await expect(all).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await picture()).equals(before)).toBe(false);
   await page.reload(); // the choice stays
   await page.click('nav button:has-text("Catalog")');
-  await expect(button('Only the chosen image')).toHaveAttribute('aria-pressed', 'true');
+  await expect(all).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a connection that fails once leaves no list empty', async ({ page }) => {
+  const left = new Set(['/api/workflows', '/api/catalog/folders', '/api/catalog/search']);
+  await page.route('**/api/**', (route) => (left.delete(new URL(route.request().url()).pathname) ? route.abort('connectionfailed') : route.fallback()));
+  await open(page);
+  await expect(items(page).first()).toBeVisible();
+  await expect(page.locator('.catalog .side h2 ~ button .wrong')).toBeVisible(); // a folder has a problem
+  expect(left.size).toBe(0);
+  await page.click('nav button:has-text("Map")');
+  await expect(page.locator('.item').first()).toBeVisible();
 });
 
 test('a tick goes when its image leaves the list', async ({ page }) => {
