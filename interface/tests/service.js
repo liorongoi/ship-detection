@@ -28,6 +28,8 @@ const NOUNS = { ships: { en: ['ship', 'ships'], he: ['ספינה', 'ספינות
 const PLAIN = { en: ['target', 'targets'], he: ['מטרה', 'מטרות', 'מטרת'] };
 const STATES = ['running', 'queued', 'paused', 'failed', 'stopped', 'needs_review', 'reviewed', 'new'];
 
+export const REGISTERED = { state: 'done', reference: 'Office map server', heights: 'DTM 10 m', moved_m: 41.6, bearing_deg: 52, before_m: 44, check_m: 7.2, places: 14, target_m: 20, note: null, pictures: 3, applied: true };
+
 export function records(count = 24) {
   const images = Array.from({ length: count }, (_, i) => {
     const [west, north] = [50 + (i % 6) * 1.5, 26 - Math.floor(i / 6) * 1.5];
@@ -58,6 +60,14 @@ export function records(count = 24) {
     satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-${10 + (i % 20)}T14:23:50Z`, cloud: i % 2 ? 12.3 : null, covered: 0.87, in_library: i === 3, footprint: images[i].footprint,
   }));
   const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
+  const sources = [
+    ...orthophotos.map((o) => ({ id: o.id, purpose: 'map', kind: 'file', name: o.name, place: '', layer: '', local: true, built_in: false, problem: null, credit: '' })),
+    { id: 'm1', purpose: 'map', kind: 'wms', name: 'National orthophoto 25 cm', place: 'maps.example.com', layer: 'Orthophoto 2025', local: false, built_in: false, deepest: 20, problem: 'It needs the internet, which is switched off in Settings.', credit: '' },
+    { id: 'm2', purpose: 'map', kind: 'wmts', name: 'Office map server', place: '10.20.0.15:8080', layer: 'Coast and harbours', local: true, built_in: false, problem: null, credit: '', deepest: 17 },
+    { id: 'sentinel2', purpose: 'map', kind: 'online', name: 'Sentinel-2 map of the world', place: 'tiles.maps.eox.at', layer: '', local: false, built_in: true, problem: 'It needs the internet, which is switched off in Settings.', credit: 'Sentinel-2 cloudless by EOX' },
+    { id: 'h1', purpose: 'heights', kind: 'folder', name: 'DTM 10 m', place: 'D:\\Maps\\DTM 10 m', layer: '', local: true, built_in: false, problem: null, credit: '' },
+    { id: 'copernicus', purpose: 'heights', kind: 'online', name: 'Copernicus heights, 90 m', place: 'copernicus-dem-90m.s3.amazonaws.com', layer: '', local: false, built_in: true, problem: 'It needs the internet, which is switched off in Settings.', credit: '' },
+  ];
   const ais = targets.filter((s) => !s.properties.id.endsWith('0')).map((s, i) => ({
     type: 'Feature', geometry: { type: 'Point', coordinates: [s.geometry.coordinates[0] + 0.1, s.geometry.coordinates[1]] },
     properties: { image: s.properties.image, mmsi: `47000000${i}`, speed: 11.2, course: 215, length: 183, state: 'missed', why: null },
@@ -70,7 +80,7 @@ export function records(count = 24) {
     ] },
     { satellite: 'L8', targets: 12, others: 3, images: 2, missing: 'Needs 100 reviewed targets in 4 images or more. There are 12 in 2.', versions: [] },
   ];
-  return { algorithm: ALGORITHMS.tanks, training: null, detectors, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, found, online: false, downloads: [], chat: 'ready' };
+  return { algorithm: ALGORITHMS.tanks, training: null, detectors, ais, aisLayers, groups: [], images, jobs, targets, orthophotos, sources: count ? sources : sources.filter((s) => s.built_in), found, online: false, downloads: [], chat: 'ready' };
 }
 
 /** The same library in two jobs, with some images in none. */
@@ -130,7 +140,7 @@ export async function serve(data = records()) {
   const open = new Set();
   let library = 1;
   let catalog = 1;
-  const now = () => JSON.stringify({ jobs: data.jobs, library, catalog, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const now = () => JSON.stringify({ jobs: data.jobs, library, catalog, making_pictures: 3, registering: data.images.some((i) => i.registration?.state === 'running') ? 'Comparing with the map' : null, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
   const change = () => { library += 1; catalog += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
 
   const server = createServer(async (request, answer) => {
@@ -177,6 +187,31 @@ export async function serve(data = records()) {
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'GET /api/groups') return json(data.groups);
+    if (call === 'PUT /api/online') {
+      data.online = JSON.parse(body).on;
+      for (const s of data.sources) s.problem = s.local || data.online ? null : 'It needs the internet, which is switched off in Settings.';
+      change();
+    }
+    if (call === 'GET /api/sources') return json(data.sources);
+    if (call === 'POST /api/sources/look') {
+      const { purpose, address } = JSON.parse(body);
+      if (address.includes('nothing')) { answer.statusCode = 409; return json({ message: 'The map service does not answer. Try again later.' }); }
+      return json({ kind: purpose === 'map' ? 'wms' : 'wcs', title: 'Map server of the harbour', local: address.includes('//10.'), layers: [{ name: 'ortho', title: 'Orthophoto 2026' }, { name: 'chart', title: 'Coastline' }] });
+    }
+    if (call === 'POST /api/sources') {
+      const { purpose, name, layer } = JSON.parse(body);
+      data.sources.splice(2, 0, { id: 'new', purpose, kind: 'wms', name, place: '10.20.0.16', layer, local: true, built_in: false, problem: null, credit: '', deepest: purpose === 'map' ? 20 : null });
+      change();
+      return json(data.sources[2]);
+    }
+    if (call.startsWith('POST /api/sources/') && path.endsWith('/check')) return json({ seconds: 0.4, picture: data.picture ?? null, about: 'It answers.' });
+    if (call.startsWith('DELETE /api/sources/')) { data.sources = data.sources.filter((s) => !path.endsWith(s.id)); change(); }
+    if (call === 'POST /api/registrations') {
+      for (const id of JSON.parse(body).image_ids) data.images.find((i) => i.id === id).registration = { ...REGISTERED, state: 'running', moved_m: null, check_m: null, pictures: 0, applied: false };
+      change();
+    }
+    if (call.startsWith('DELETE /api/registrations/')) { data.images.find((i) => path.endsWith(`/${i.id}`)).registration = null; change(); }
+    if (call.startsWith('GET /api/registrations/')) { answer.setHeader('content-type', 'image/webp'); return answer.end(data.pictures?.(path) ?? ''); }
     if (call === 'GET /api/workflows') return json(data.workflows ?? []);
     if (path.endsWith('/items')) return json(data.items ?? []);
     if (call === 'POST /api/workflows/preview') return json({ images: 46, first_utc: '2026-12-01T02:10:00Z', last_utc: '2026-12-31T02:10:00Z' });
@@ -213,7 +248,6 @@ export async function serve(data = records()) {
       if (request.method === 'DELETE') data.folders = data.folders.filter((f) => f.id !== id);
       change();
     }
-    if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
     if (call === 'POST /api/search') return json(data.found);
     if (call.endsWith('/size')) return json(812.4);
     if (call.endsWith('/earlier')) return json({ ...data.found[0], id: 'S1C_IW_GRDH_1SDV_20261012T142350_x' });

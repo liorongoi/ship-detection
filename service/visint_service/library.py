@@ -17,7 +17,9 @@ from pathlib import Path
 from visint_contracts.api import Image, ImportResult
 
 from .catalog import Catalog
-from .jobs import UNFINISHED, JobProblem, _earlier_image, now
+from .image_use import refuse_registered, refuse_searched
+from .jobs import JobProblem, _earlier_image, now
+from .moves import shown
 from .plugins import Plugins
 from .processes import QUIET, WORKER, inspect
 from .shapefiles import file_name, free_name, remove
@@ -163,6 +165,7 @@ class Library:
             earlier_image_id=_earlier_image(db, row, None, self.plugins.detector(row["satellite"])),
             shapefile=str(saved) if (row["finished"] or row["drawn"]) and saved.is_file() else None,
             cutoff=row["cutoff"],
+            registration=shown(db, row["id"]),
             ais_targets=row["ais_targets"],
             ais_missed=row["ais_missed"],
             hidden=json.loads(row["usable_area"]) if row["usable_area"] else None,
@@ -305,11 +308,8 @@ class Library:
             row = db.execute("SELECT * FROM image WHERE id = ?", (image_id,)).fetchone()
             if row is None:
                 return
-            if db.execute(
-                "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
-                (image_id, *UNFINISHED),
-            ).fetchone():
-                raise JobProblem("This image is being processed. Stop the run first.")
+            refuse_searched(db, image_id)
+            refuse_registered(db, image_id)
             try:
                 remove(self.output, row["name"])
             except OSError as error:

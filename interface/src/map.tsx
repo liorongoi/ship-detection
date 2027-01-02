@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Algorithm, type Image, type Line, type Ring, type Target } from './api';
+import { api, jobRequest, type Algorithm, type Image, type Line, type Ring, type Target } from './api';
 import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
 import { SearchPanel } from './online';
 import { Bar, imageName, JobButtons, note, stateText } from './jobs';
 import { GroupHead, GroupOf, lines, useGroupChoice } from './groups';
 import { Pages } from './pages';
+import { Position, useRegistrationFirst } from './registration';
 import { type Targets, useApp, useKept } from './state';
 import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, kindOf, metres, percent, REMOVED, REVIEW, SATELLITE, surface, time, VIEW } from './text';
 import { finds, many, t, word } from './language';
@@ -47,12 +48,16 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [auto, setAuto] = useKept<'on' | 'off'>('auto', 'off');
   const [adjusting, setAdjusting] = useState(false);
   const [adjustment, setAdjustment] = useState(PLAIN);
-  const [base, setBase] = useKept<Base>('base', 'plain');
+  const [base, setBase] = useKept<string>('base', 'plain');
   const back = (event: KeyboardEvent) => { if (!event.repeat) app.go('gallery'); };
   const choose = (next: Tool) => { setTool(next); setCorrecting(null); };
   const online = app.status?.air_gapped === false;
   const switchMarks = () => app.setMarks(!app.marks);
   useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), ...(tool !== 'move' && { Escape: () => choose('move') }) });
+  /** A map service of the operator as the background. One in the own network works without the internet. */
+  const services = app.sources.filter((s) => typeof s.deepest === 'number' && s.kind !== 'online' && !s.problem);
+  const service = services.find((s) => s.id === base);
+  const known = online && base in BASE && base !== 'plain' ? base as 'satellite' | 'streets' : null;
   const searching = online && app.search.open;
   const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'all');
   const [place, setPlace] = useState({ lat: 0, lng: 0, metres: 1 });
@@ -134,7 +139,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   }, [dark]);
 
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
-  useEffect(() => chart?.setOnlineMaps(online && base !== 'plain' ? base : null, online && layers.seamarks.on), [chart, online, base, layers.seamarks.on, app.orthophotos]);
+  useEffect(() => chart?.setOnlineMaps(service ? { source: service.id, deepest: service.deepest! } : known, online && layers.seamarks.on), [chart, service?.id, known, online, layers.seamarks.on, app.orthophotos]);
   useEffect(() => chart?.setFound(foundOutlined, app.search.ticked, app.search.pointed), [chart, foundOutlined, app.search.ticked, app.search.pointed]);
   useEffect(() => chart?.setImages(outlined, app.imageId, (id) => {
     const job = app.jobOf(id);
@@ -143,7 +148,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.setAuto(auto === 'on'), [chart, auto]);
   useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
   // After the picture, which is a new layer for each image.
-  useEffect(() => chart?.setLayers(layers, app.marks), [chart, layers, app.marks, shown, image?.id, app.orthophotos, online, base]);
+  useEffect(() => chart?.setLayers(layers, app.marks), [chart, layers, app.marks, shown, image, app.orthophotos, online, service?.id, known]);
   useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
   useEffect(() => chart?.setTargets(targets, app.targetId), [chart, targets, app.targetId]);
   useEffect(() => { if (!app.targetId) chart?.mark(ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, targets, ais, app.targetId, aisAt]);
@@ -188,17 +193,19 @@ export function MapScreen({ dark }: { dark: boolean }) {
 
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
   const into = useGroupChoice();
+  const first = useRegistrationFirst();
   const help = (tool: Tool) => (tool === 'target' && areas ? OUTLINE : HELP[tool]);
   const listed = useMemo(() => lines(app.images, [...app.groups, null], app.folded), [app.images, app.groups, app.folded]);
   const start = async () => {
     const ids = [...app.ticked];
-    if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier, into.choice))) {
-      app.say(t`${many(ids.length, 'image')} added to the queue.`);
+    const run = jobRequest(ids, app.area, app.earlier, into.choice);
+    if (await app.attempt(() => (first.options ? api.register({ image_ids: ids, options: first.options, run }) : api.startJobs(run)))) {
+      app.say(first.options ? t`${many(ids.length, 'image')} will be geo-registered, and then searched.` : t`${many(ids.length, 'image')} added to the queue.`);
       app.tick(ids, false);
       into.clear();
     }
   };
-  const credit = [CREDIT, online && base !== 'plain' && BASE[base].credit, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
+  const credit = [CREDIT, known ? BASE[known].credit : service?.credit || service?.name, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
   const switchOutlines = () => {
     setOutlines(alone ? 'all' : 'one');
     setLayers((l) => ({ ...l, footprints: { ...l.footprints, on: true } }));
@@ -241,6 +248,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
         </Pages>
         <div className="begin">
           {app.area && <div className="row"><span>{t`Only inside the drawn area`}</span><button className="plain" onClick={() => app.setArea(null)}>{t`Whole image`}</button></div>}
+          {app.ticked.size > 0 && first.field}
           {app.ticked.size > 0 && into.field}
           <button className="main" disabled={!app.ticked.size || into.unnamed} onClick={start}>
             {app.ticked.size ? t`Find targets in ${many(app.ticked.size, 'image')}` : t`Tick images to start`}
@@ -289,9 +297,10 @@ export function MapScreen({ dark }: { dark: boolean }) {
                   onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
               </div>
             ))}
-            {online && (
-              <select aria-label={t`Map background`} value={base} onChange={(e) => setBase(e.target.value as Base)}>
-                {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+            {(online || services.length > 0) && (
+              <select aria-label={t`Map background`} value={service || known ? base : 'plain'} onChange={(e) => setBase(e.target.value)}>
+                {Object.entries(BASE).filter(([id]) => online || id === 'plain').map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+                {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             )}
           </div>
@@ -321,8 +330,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
 const targetsOf = (targets: Targets, image: string | null): Targets => (image === null ? targets : { ...targets, features: targets.features.filter((f) => f.properties!.image === image) });
 
 const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
-type Base = 'plain' | 'satellite' | 'streets';
-const BASE: Record<Base, { name: string; credit: string }> = {
+const BASE: Record<'plain' | 'satellite' | 'streets', { name: string; credit: string }> = {
   plain: { name: t`Plain map (offline)`, credit: '' },
   satellite: { name: t`Satellite map (online)`, credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
   streets: { name: t`Street map (online)`, credit: '© OpenStreetMap contributors' },
@@ -366,6 +374,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
       <GroupOf image={image} />
+      <Position image={image} busy={active} />
       {!active && app.algorithm && <span className="soft wide">{app.algorithm.satellites.includes(image.satellite) ? t`Algorithm: ${app.algorithm.title}` : t`${app.algorithm.title} cannot read images of this satellite`}</span>}
       {compares && (
         <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so fixed objects may be reported as targets`}</span>

@@ -33,6 +33,10 @@ export type ChatAnswer = Schemas['ChatAnswer'];
 export type ChatTable = Schemas['ChatTable'];
 export type Algorithm = Schemas['Algorithm'];
 export type Algorithms = Schemas['Algorithms'];
+export type Source = Schemas['Source'];
+export type SourceOffer = Schemas['SourceOffer'];
+export type SourceCheck = Schemas['SourceCheck'];
+export type RegistrationOptions = Schemas['RegistrationOptions'];
 export type OwnDetector = Schemas['OwnDetector'];
 export type OwnTraining = Schemas['OwnTraining'];
 /** Longitudes and latitudes of the corners, without the first one again. */
@@ -74,6 +78,9 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
   return answer.status === 204 ? (undefined as T) : answer.json();
 }
 
+export const jobRequest = (image_ids: string[], area: Polygon | null, earlier: Record<string, string>, group: GroupChoice | null = null): Schemas['JobRequest'] =>
+  ({ image_ids, area, earlier_image_ids: Object.fromEntries(Object.entries(earlier).filter(([id]) => image_ids.includes(id))), group });
+
 const name = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 export const api = {
@@ -82,15 +89,26 @@ export const api = {
   addImages: (paths: string[], copy: boolean) =>
     call<ImportResult[]>('POST', 'images', { paths, copy_to_library: copy }),
   removeImage: (id: string) => call<void>('DELETE', `images/${id}`),
-  choose: (kind: 'files' | 'folder' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log' | 'new_pdf') => call<string[]>('POST', 'choose', { kind }),
+  choose: (kind: 'files' | 'folder' | 'heights' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log' | 'new_pdf') => call<string[]>('POST', 'choose', { kind }),
   orthophotos: () => call<Orthophoto[]>('GET', 'orthophotos'),
   addOrthophoto: (path: string) => call<void>('POST', 'orthophotos', { path }),
   removeOrthophoto: (id: string) => call<void>('DELETE', `orthophotos/${id}`),
+  sources: () => call<Source[]>('GET', 'sources'),
+  lookAtSource: (request: Schemas['SourceLook']) => call<SourceOffer>('POST', 'sources/look', request),
+  addSource: (request: Schemas['SourceAdd']) => call<Source>('POST', 'sources', request),
+  addHeights: (path: string) => call<Source>('POST', 'sources/folder', { path }),
+  checkSource: (id: string) => call<SourceCheck>('POST', `sources/${id}/check`),
+  removeSource: (id: string) => call<void>('DELETE', `sources/${id}`),
+  register: (request: Schemas['RegistrationRequest']) => call<void>('POST', 'registrations', request),
+  undoRegistration: (id: string) => call<void>('DELETE', `registrations/${id}`),
+  /** As an address for an <img>. Whoever asks must release it. */
+  /** Does nothing if it was done just before. */
+  stopRegistration: (id: string) => call<void>('DELETE', `registrations/${id}?only_stop=true`),
+  registrationPicture: (id: string, place: number, when: 'before' | 'after', signal: AbortSignal) => pictureAddress(`registrations/${id}/${place}/${when}`, signal),
   beginDrop: () => call<string>('POST', 'drops'),
   dropFile: (batch: string, path: string, file: File) => call<void>('PUT', `drops/${batch}/${name(path)}`, file),
   endDrop: (batch: string) => call<ImportResult[]>('POST', `drops/${batch}`),
-  startJobs: (image_ids: string[], area: Polygon | null, earlier: Record<string, string>, group: GroupChoice | null = null) =>
-    call<Job[]>('POST', 'jobs', { image_ids, area, earlier_image_ids: Object.fromEntries(Object.entries(earlier).filter(([id]) => image_ids.includes(id))), group }),
+  startJobs: (request: Schemas['JobRequest']) => call<Job[]>('POST', 'jobs', request),
   changeJob: (id: string, action: JobAction) => call<void>('POST', `jobs/${id}/${action}`),
   moveJob: (id: string, place: number) => call<void>('PUT', `jobs/${id}/place`, { place }),
   deleteJob: (id: string) => call<void>('DELETE', `jobs/${id}`),
@@ -218,8 +236,10 @@ export function follow(hear: (now: Now) => void, lost: (yes: boolean) => void): 
 }
 
 /** A picture of a target, as an address for an <img>. Whoever asks must release it. */
-export async function cropAddress(id: string, at: number[], signal: AbortSignal): Promise<string> {
-  const answer = await fetch(`/api/targets/${id}/crop?at=${at.join()}`, { headers: SIGNED, signal });
+export const cropAddress = (id: string, at: number[], signal: AbortSignal) => pictureAddress(`targets/${id}/crop?at=${at.join()}`, signal);
+
+async function pictureAddress(path: string, signal: AbortSignal): Promise<string> {
+  const answer = await fetch(`/api/${path}`, { headers: SIGNED, signal });
   if (!answer.ok || answer.status === 204) throw new Problem('no picture');
   return URL.createObjectURL(await answer.blob());
 }

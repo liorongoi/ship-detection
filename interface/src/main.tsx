@@ -65,6 +65,12 @@ function Whole() {
   const dark = useDark(theme);
   const unseen = live.workflows.reduce((sum, one) => sum + one.counts.unseen, 0);
 
+  // A popover lies above a dialog that is open, where a problem would not be seen otherwise.
+  const toast = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    toast.current!.hidePopover();
+    if (message || live.lost) toast.current!.showPopover();
+  }, [message, live.lost]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   }, [dark]);
@@ -149,7 +155,7 @@ function Whole() {
           <Ask question={question} close={() => setQuestion(null)} yes={(answer) => { void attempt(() => question.step(answer)); setQuestion(null); }} />
         </Dialog>
       )}
-      <div id="toast" role="status" className={message || live.lost ? 'on' : ''}>
+      <div id="toast" ref={toast} popover="manual" role="status" className={message || live.lost ? 'on' : ''}>
         {live.lost ? t`The app is closed or does not answer. Open it again from its icon.` : message}
       </div>
     </AppContext>

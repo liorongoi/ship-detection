@@ -29,6 +29,7 @@ from visint_worker.align import VIEWS
 
 from . import pdf, report
 from .jobs import JobProblem, _ring
+from .moves import move_of
 from .plugins import Plugins
 from .processes import QUIET, WORKER
 from .store import Store, own, safe_parts
@@ -307,10 +308,18 @@ class InsightsMaker:
             except (subprocess.SubprocessError, ValueError) as error:
                 self._failed = True
                 log.warning("the images could not be compared: %s", getattr(error, "stderr", error))
-        return {
-            (a.id, b.id): known.get(f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}")
-            for a, b in pairs
-        }
+        # The pictures were compared as their files say. Geo-registration may have moved them since.
+        with self.store.transaction() as db:
+            moves = {look.id: move_of(db, look.id) for pair in pairs for look in pair}
+        answers = {}
+        for a, b in pairs:
+            shift = known.get(f"{a.id} {b.id} {middle[0]:.1f} {middle[1]:.1f}")
+            if shift:
+                (e1, n1), (e2, n2) = moves[a.id], moves[b.id]
+                east, north = shift["east_m"] + e2 - e1, shift["north_m"] + n2 - n1
+                shift = shift | {"east_m": east, "north_m": north}
+            answers[a.id, b.id] = shift
+        return answers
 
 
 def _areas(rows: Sequence[sqlite3.Row]) -> list[AreaImages]:

@@ -61,6 +61,7 @@ class Order:
     threads: int | None = None
     allow_gpu: bool = True
     learned: dict | None = None  # the operator's own training of the detector
+    move: Sequence[float] = (0, 0)  # by geo-registration, metres to the east and to the north
 
     @classmethod
     def read(cls, folder: Path) -> Order:
@@ -253,7 +254,7 @@ def run_job(folder: Path, say: Callable[[dict], None], paused: threading.Event) 
         learned=_learned(order),
     )
     about = runner.detector
-    with open_scene(product, earlier, about.bands) as scene:
+    with open_scene(product, earlier, about.bands, order.move) as scene:
         clouds = read_clouds(product, scene)
         plan = plan_tiles(scene.width, scene.height, about.tile_size, about.overlap)
         tiles = _useful(scene, plan, order, clouds, runner.plugin.where)
@@ -376,7 +377,7 @@ def finish_early(folder: Path) -> bool:
     order, progress = Order.read(folder), Progress(folder)
     product, plugin = recognise(Path(order.product)), read_plugin(Path(order.plugin))
     total = progress.about["tiles"] if progress.about else 0
-    with open_scene(product) as scene:
+    with open_scene(product, move=order.move) as scene:
         joined = join(plugin, plugin.detector(product.satellite), progress.found)
         targets = _keep_inside(in_order(scene, joined), order)
         clouds = read_clouds(product, scene)

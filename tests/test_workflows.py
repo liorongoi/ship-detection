@@ -203,7 +203,7 @@ def test_a_folder_that_is_gone_is_told_and_tried_again(bench, watched):
         ({"source": "online", "mode": "history", "area": area(HERE)}, "first date"),
         ({"source": "online", "mode": "monitor", "area": area(HERE), "minutes": 5}, "15 minutes"),
         ({"radar": False, "optical": False}, "cannot read"),
-        ({"georegister": True}, "not in this version"),
+        ({"georegister": True}, "needs the coastline"),
     ],
 )
 def test_what_cannot_work_is_refused(bench, watched, plan, words):
@@ -494,7 +494,8 @@ def test_a_lost_drive_costs_no_image(bench, watched, monkeypatch):
         sources, "inspect", lambda paths, _: [{"path": str(paths[0]), "problem": "x"}]
     )
     number = begin(bench, mode="history", folder=str(watched))
-    wait(lambda: one(bench, number).counts.waiting == 1)
+    # The first try has ended, so that it writes nothing after the folder is gone.
+    wait(lambda: [i.note for i in bench.service.workflows.items(number)] == ["x"])
     watched.rename(watched.with_name("away"))
     sql(bench, "UPDATE workflow_item SET after_utc = NULL, tries = 0, state = 'found'")
     assert settled(bench, number) == {waiting.name: "found"}
@@ -712,7 +713,10 @@ def test_a_library_of_the_first_version_gets_the_tables(tmp_path):
     path = tmp_path / "project.db"
     Store(path)
     with closing(sqlite3.connect(path)) as db:
-        db.executescript("DROP TABLE workflow_item; DROP TABLE workflow; PRAGMA user_version = 1;")
+        db.executescript(
+            "DROP TABLE registration; DROP TABLE workflow_item; DROP TABLE workflow;"
+            "PRAGMA user_version = 1;"
+        )
     Store(path)
     Store(tmp_path / "new.db")
 

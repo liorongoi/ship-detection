@@ -18,6 +18,7 @@ async function open(page, change = () => undefined) {
   service = await serve(data);
   await page.goto(service.address);
   await page.click(`nav button:has-text("${data.language === 'he' ? HEBREW.Catalog : 'Catalog'}")`);
+  await expect(page.locator('.catalog .side .item, .results.start').first()).toBeVisible({ timeout: 15_000 }); // the map is drawn first
 }
 test.beforeEach(({ page }) => {
   [errors, asked] = [[], []];
@@ -86,6 +87,7 @@ test('the first folder is where imports are saved', async ({ page }) => {
 });
 
 test('images are found, ticked and added to the library', async ({ page }) => {
+  test.slow(); // two maps, drawn without a graphics card
   await open(page);
   await expect(items(page).first()).toBeVisible();
   await expect(items(page).nth(1).locator('input')).toBeDisabled(); // in the library already

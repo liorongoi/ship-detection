@@ -9,6 +9,7 @@ looked at, and one that names another file is refused.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,12 @@ MOST_BANDS = 3  # the cloud map of Sentinel-2; every other band has a file of it
 IMAGES = ("GTiff", "JP2OpenJPEG")
 # Larger than any Sentinel or Landsat band. A block is unpacked whole.
 MOST_PIXELS, MOST_IN_BLOCK = 60_000**2, 150 * 10**6  # bytes
+
+# PROJ opens files as well: grids that a map projection names, at any address that it gives.
+FILE_IN_CRS = re.compile(
+    r"\b(init|file|geoidgrids)=|grids=(?!@null[\s\"])|PARAMETERFILE|PROJ4_GRIDS(?!\",\"@null\")",
+    re.IGNORECASE,
+)
 
 # For everything that GDAL does in this program. The address leads nowhere.
 for name, value in {
@@ -62,6 +69,9 @@ def _check(source: rasterio.DatasetReader, most_pixels: int, most_bands: int) ->
     tags = [source.tags(band, ns="OVERVIEWS") for band in (0, *source.indexes)]
     if any(tags) or source.tags(ns="GEOLOCATION"):
         raise RasterioIOError("This image names another file.")
+    for crs in (source.crs, source.gcps[1]):
+        if crs and FILE_IN_CRS.search(crs.to_wkt()):
+            raise RasterioIOError("The map projection of this image names another file.")
     if source.width * source.height > most_pixels:
         raise RasterioIOError("This image has too many pixels.")
     height, width = source.block_shapes[0]

@@ -39,7 +39,7 @@ def export(images: Iterable[dict], folder: Path) -> tuple[int, int]:
             try:
                 product = recognise(Path(image["path"]))
                 earlier = recognise(Path(image["earlier"])) if image["earlier"] else None
-                with open_scene(product, earlier) as scene:
+                with open_scene(product, earlier, move=image.get("move", (0, 0))) as scene:
                     bands = [*scene.bands, *(f"earlier {band}" for band in scene.bands)]
                     for target in image["targets"]:
                         column, row = scene.pixel(target["lon"], target["lat"])

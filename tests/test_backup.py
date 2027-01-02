@@ -140,7 +140,7 @@ def test_settings_cannot_lead_the_worker_elsewhere(restore, tmp_path):
     away = {key: "//else.example/s" for key in ("product", "plugin", "land", "earlier")}
     settings = json.dumps(json.loads(SETTINGS) | away)
     service = restore((IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, settings)))
-    row = {"settings": settings, "path": "/images/x", "earlier_path": None}
+    row = {"settings": settings, "path": "/images/x", "earlier_path": None, "image_id": A}
     for _ in range(2):  # the second time it finds an order from before
         service.jobs._write_order(row, tmp_path / "job")
         assert "else.example" not in (tmp_path / "job" / "order.json").read_text()
@@ -279,3 +279,22 @@ def test_a_backup_goes_only_to_its_own_algorithm(navalytics, restore, tmp_path):
     other = read_plugin(PLUGINS / "bright-test")
     with pytest.raises(JobProblem, match="belongs to the algorithm bright-test"):
         restore(("INSERT INTO plugin VALUES (?, ?)", (other.name, other.model_dump_json())))
+
+
+def test_no_registration_begins_by_itself_after_a_restore(restore):
+    asked = """INSERT INTO registration (image_id, state, reference, options, run, result, east_m,
+                                         asked_utc)
+               VALUES (?, ?, 'Map', ?, ?, ?, 12, 't')"""
+    options, run = '{"reference": "sentinel2"}', json.dumps({"image_ids": [A]})
+    result = '{"before_m": 40, "check_m": 9, "places": 8, "pictures": 3}'
+    image = (IMAGE, (A, SHAPE, DISK))
+    found = restore(image, (asked, (A, "running", options, run, result))).library.images()[0]
+    assert found.registration.state == "failed" and found.registration.applied
+    service = restore(image, (asked, (A, "done", options, run, result)))
+    found = service.library.images()[0].registration
+    assert (found.check_m, found.places, found.pictures) == (9, 8, 0)
+    with service.jobs.store.transaction() as db:
+        assert db.execute("SELECT run FROM registration").fetchone()["run"] is None
+    for bad in ((options, "[1]"), ('{"reference": 5}', result), (options, '{"check_m": "x"}')):
+        with pytest.raises(JobProblem):
+            restore(image, (asked, (A, "done", bad[0], run, bad[1])))

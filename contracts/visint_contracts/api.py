@@ -135,6 +135,105 @@ class Status(Record):
     catalog_folder: str | None = Field(description="Where imported images are saved, if chosen")
 
 
+class RegistrationOptions(Record):
+    """How an image is put in its right place on the map (GEO-1)."""
+
+    reference: str = Field(max_length=40, description="The map that it is compared with")
+    heights: str | None = Field(
+        None, max_length=40, description="Heights of the land, which move it in a radar image"
+    )
+    target_m: float = Field(
+        30, ge=5, le=100, description="The error that is accepted, for 90 percent of the places"
+    )
+
+
+class Registration(Record):
+    """What the last geo-registration of an image came to (GEO-4)."""
+
+    state: Literal["waiting", "running", "done", "failed"]
+    reference: str = Field(description="Name of the map")
+    heights: str | None = Field(None, description="Name of the heights, if any were used")
+    moved_m: float | None = Field(None, description="How far the image was moved")
+    bearing_deg: float | None = Field(None, description="Where to, clockwise from north")
+    before_m: float | None = Field(
+        None, description="Error for 90 percent of the check places, before"
+    )
+    check_m: float | None = Field(None, description="The same after it was moved")
+    places: int = Field(0, description="Check places, which the fit did not use")
+    target_m: float
+    note: str | None = Field(None, description="Why it failed, or what to know about it")
+    pictures: int = Field(0, description="Places to look at, before and after")
+    applied: bool = Field(False, description="Whether the image now has a corrected position")
+
+
+class RegistrationRequest(Record):
+    image_ids: list[str] = Field(min_length=1, max_length=1000)
+    options: RegistrationOptions
+    run: JobRequest | None = Field(
+        None, description="A run that begins for each image when it has its place"
+    )
+
+
+SourcePurpose = Literal["map", "heights"]
+SourceKind = Literal["wms", "wmts", "xyz", "arcgis", "wcs", "online", "file", "folder"]
+
+
+class Source(Record):
+    """A map service or heights that the operator can choose (GEO-2)."""
+
+    id: str
+    purpose: SourcePurpose
+    kind: SourceKind
+    name: str
+    place: str = Field(description="Its server, file or folder, without any password")
+    layer: str = ""
+    local: bool = Field(description="On this computer or the own network, so it works offline")
+    built_in: bool = False
+    problem: str | None = Field(None, description="Why it cannot be used now")
+    credit: str = ""
+    deepest: int | None = Field(
+        None, description="Last level of its tiles. Empty if it cannot lie under the images"
+    )
+
+
+class SourceLook(Record):
+    """Asks a service what it offers."""
+
+    purpose: SourcePurpose
+    address: str = Field(min_length=4, max_length=1000)
+    user: str = Field("", max_length=200)
+    password: str = Field("", max_length=500)
+
+
+class SourceLayer(Record):
+    name: str
+    title: str
+
+
+class SourceOffer(Record):
+    kind: SourceKind
+    title: str
+    local: bool
+    layers: list[SourceLayer]
+
+
+class SourceAdd(SourceLook):
+    layer: str = Field("", max_length=500)
+    name: str = Field(min_length=1, max_length=80)
+
+
+class SourceFolder(Record):
+    path: str
+
+
+class SourceCheck(Record):
+    """Whether a source answers, with a small picture of a map."""
+
+    seconds: float
+    picture: str | None = Field(None, description="A data address of a PNG or JPEG")
+    about: str
+
+
 class Hidden(Record):
     """What clouds hid, so that "no targets" differs from "could not see" (FLT-6)."""
 
@@ -188,6 +287,7 @@ class Image(Record):
     shapefile: str | None = Field(None, description="Where its shapefile is")
     hidden: Hidden | None = Field(None, description="Empty for radar, or before a run")
     cutoff: float | None = Field(None, description="Score cut-off of its last run (DET-7)")
+    registration: Registration | None = Field(None, description="Its last geo-registration")
     ais_targets: int = Field(0, description="AIS targets that should be inside it")
     ais_missed: int = Field(0, description="Those that were not detected (AIS-9)")
 
@@ -242,7 +342,16 @@ class JobPlace(Record):
 
 class Choice(Record):
     kind: Literal[
-        "files", "folder", "orthophoto", "backup", "new_backup", "area", "ais", "new_log", "new_pdf"
+        "files",
+        "folder",
+        "heights",
+        "orthophoto",
+        "backup",
+        "new_backup",
+        "area",
+        "ais",
+        "new_log",
+        "new_pdf",
     ]
 
 
@@ -616,6 +725,7 @@ class Now(Record):
     jobs: list[Job]
     library: int = Field(description="Goes up when images or targets changed, so fetch them again")
     catalog: int = Field(description="Goes up when the catalog changed, so fetch it again")
+    registering: str | None = Field(None, description="What is being done to the image in work")
     making_pictures: int
     downloads: list[Download]
     training: TrainingProgress | None = None

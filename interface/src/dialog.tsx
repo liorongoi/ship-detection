@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { t } from './language';
 import type { Answer, Question } from './state';
 
-export function Dialog({ close, look, children }: { close: () => void; look?: boolean; children: React.ReactNode }) {
+/** `look` makes it large. In the gallery its keys go on behind it, and with `look="alone"` they do not. */
+export function Dialog({ close, look, children }: { close: () => void; look?: boolean | 'alone'; children: React.ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = box.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  return <dialog ref={box} className={look ? 'look' : undefined} onCancel={(e) => { e.preventDefault(); close(); }}>{children}</dialog>;
+  return createPortal(<dialog ref={box} className={look ? `look${look === 'alone' ? ' alone' : ''}` : undefined} onCancel={(e) => { e.preventDefault(); close(); }}>{children}</dialog>, document.body);
 }
 
 /** A question before something is done. */
