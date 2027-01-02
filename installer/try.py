@@ -7,6 +7,7 @@ its own Python.
 """
 
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from tests.conftest import large_sentinel2
+from tests.made_up_place import EAST, NORTH, make_place
 
 app = Path(sys.argv[1])
 python = app / "python" / ("python.exe" if sys.platform == "win32" else "bin/python3")
@@ -98,6 +100,43 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
             count = str(picture["targets"])
             assert last["answer"]["basis"] == "data" and count in last["answer"]["text"], last
             assert "ship" in last["answer"]["text"], last  # it once answered in French
+
+        # A job takes an image from the catalog, puts it in its right place and searches it.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as elsewhere:
+            # Of another day, because the library takes one of the same name for the same image.
+            place = make_place(Path(elsewhere), sea=False, day=23)
+            call("POST", "api/orthophotos", {"path": str(place.folder / "map.tif")})
+            [photo] = wait(lambda: call("GET", "api/orthophotos"), 300)
+            call("POST", "api/catalog/folders", {"path": str(place.image.parent)})
+
+            def listed():
+                call("POST", f"api/catalog/folders/{folder_id}/look")
+                time.sleep(2)
+                return call("POST", "api/catalog/search", {})["entries"]
+
+            folder_id = call("GET", "api/catalog/folders")[0]["id"]
+            [entry] = wait(listed, 120)
+            assert entry["name"] == place.image.stem and not entry["problem"], entry
+            plan = {
+                "mode": "history", "source": "catalog", "until": "2025-01-01T00:00:00Z",
+                "georegister": True, "georegister_options": {"reference": photo["id"]},
+            }  # fmt: skip
+            begun = call("POST", "api/workflows", {"group": {"name": "Aden"}, "plan": plan})
+
+            def over():
+                items = call("GET", f"api/workflows/{begun['id']}/items")
+                return [i for i in items if i["state"] in ("done", "failed", "skipped")]
+
+            [item] = wait(over, 900)
+            assert item["state"] == "done" and not item["note"], item
+            [moved] = [i for i in call("GET", "api/images") if i["id"] == item["image_id"]]
+            result = moved["registration"]
+            assert result["applied"] and abs(result["moved_m"] - math.hypot(EAST, NORTH)) < 15, (
+                result
+            )
+            print(f"An image of the catalog was moved by {result['moved_m']:.0f} m and searched")
+            call("DELETE", f"api/images/{item['image_id']}")
+            call("DELETE", f"api/orthophotos/{photo['id']}")
 
         # The added algorithm has a library of its own, and the ships stay in theirs.
         ships = call("GET", "api/images")[0]["targets"]
