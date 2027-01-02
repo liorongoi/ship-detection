@@ -120,7 +120,7 @@ class Store:
                 )
 
     def _open(self) -> sqlite3.Connection:
-        # Each use takes milliseconds, but a virus scan or a busy disk can stop all of them for long.
+        # Each use takes milliseconds, but a virus scan or a busy disk can stop them for long.
         db = sqlite3.connect(self.path, timeout=60, autocommit=True)
         db.row_factory = sqlite3.Row
         if self._seconds is not None:
