@@ -514,11 +514,21 @@ def count_from(plan: WorkflowPlan, looked: str, waiting: Iterable[Sequence]) -> 
     """
     past = []
     for taken, signed in waiting:
-        if plan.source == "online" and taken:
-            past.append(text(datetime.fromisoformat(taken) + LATE))
-        elif plan.source == "catalog" and signed:
-            past.append(signed)  # when the catalog got it
+        moment = _moment(taken if plan.source == "online" else signed)
+        if plan.source == "online" and moment:
+            past.append(text(moment + LATE))
+        elif plan.source == "catalog" and moment:
+            past.append(text(moment))  # when the catalog got it
     return min([looked, *past])
+
+
+def _moment(written: str | None) -> datetime | None:
+    """None if it is no time, as a damaged backup may have it."""
+    try:
+        moment = utc(datetime.fromisoformat(written or ""))
+    except (ValueError, OverflowError):
+        return None
+    return moment if 1970 <= moment.year <= 2100 else None
 
 
 def _missing(path: Path) -> bool:

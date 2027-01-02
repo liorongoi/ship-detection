@@ -309,6 +309,7 @@ SENTENCES = {
     "This image is not divided into pieces.": "ההדמאה הזאת אינה מחולקת לחלקים.",
     "A reader of the image ended early.": "קריאת ההדמאה נקטעה.",
     "{0} has no map position.": "ל-{0} אין מיקום במפה.",
+    "{0} has no usable date.": "ל-{0} אין תאריך שאפשר להשתמש בו.",
     "{0} has no control points to place it on the map.": "ל-{0} אין נקודות בקרה שיציבו אותה במפה.",
     "{0} covers more than a Sentinel-1 image can.": "{0} מכסה יותר ממה שהדמאת Sentinel-1 יכולה.",
     "A Sentinel-1 band has no control points.": "לערוץ של Sentinel-1 אין נקודות בקרה.",

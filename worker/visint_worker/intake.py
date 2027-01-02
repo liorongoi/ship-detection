@@ -44,6 +44,8 @@ def _check_bands(product: Product) -> None:
 
 def _product(path: Path) -> dict:
     product = recognise(path)
+    if not 1970 <= product.time.year <= 2100:
+        raise ProductError(f"{product.name} has no usable date.")
     outline = footprint(product)
     _check_bands(product)
     return {

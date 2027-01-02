@@ -967,6 +967,10 @@ def test_a_wider_search_of_a_watched_catalog_finds_what_waited(bench, listed):
     assert sources.count_from(plan, "2027-01-01T00:00:00Z", db) == "2026-01-01T00:00:00Z"
     online = plan.model_copy(update={"source": "online"})
     assert sources.count_from(online, "2027-01-01T00:00:00Z", db) == "2024-12-31T00:00:00Z"
+    for wrong in ("!", "0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z"):
+        for one_plan in (plan, online):
+            kept = sources.count_from(one_plan, "2027-01-01T00:00:00Z", [(wrong, wrong)])
+            assert kept == "2027-01-01T00:00:00Z"
 
 
 def test_an_area_on_a_repeated_map_covers_the_same(bench, listed):

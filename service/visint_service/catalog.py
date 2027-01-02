@@ -347,14 +347,15 @@ class Catalog:
         """A complete file or product folder on disk. If its drive is away, another copy will do."""
         with self.store.reading() as db:
             rows = db.execute(
-                """SELECT e.* FROM entry e JOIN entry w ON w.id = ?
+                """SELECT e.*, f.path AS folder FROM entry e JOIN entry w ON w.id = ?
+                     JOIN folder f ON f.id = e.folder_id
                     WHERE (e.id = w.id OR e.checksum = w.checksum) AND e.problem IS NULL
                     ORDER BY e.id <> w.id, e.gone, e.number""",
                 (number,),
             ).fetchall()
         if not rows or rows[0]["id"] != number:
             raise JobProblem("This image is no longer in the catalog.")
-        there = [row for row in rows if Path(row["path"]).exists()]
+        there = [row for row in rows if _there(Path(row["path"]), Path(row["folder"]))]
         for row in there:
             if _stamp(Path(row["path"]), None) == row["stamp"]:
                 return Path(row["path"])
@@ -728,6 +729,15 @@ def _stamp(path: Path, problem: str | None) -> str:
     except OSError:
         return ""
     return f"{about.st_size} {about.st_mtime_ns}"
+
+
+def _there(path: Path, folder: Path) -> bool:
+    """Follows no link that was put there since the look, because it may lead to a network."""
+    steps = [path, *path.parents]
+    for one in reversed(steps[: steps.index(folder)]):
+        if one.is_symlink() or one.is_junction():
+            return False
+    return path.exists()
 
 
 def _files(signed: str) -> int:
