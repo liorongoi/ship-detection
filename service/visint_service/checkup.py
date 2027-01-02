@@ -135,6 +135,9 @@ class Checkup:
         with self.store.transaction() as db:
             rows = db.execute(JOBS).fetchall()
             images = db.execute("SELECT name, path FROM image").fetchall()
+            images += db.execute("SELECT name, key FROM workflow_item").fetchall()
+            watched = db.execute("SELECT plan ->> 'folder' FROM workflow").fetchall()
+            images += [(one or "", one or "") for (one,) in watched]
         names = {
             part
             for name, path in images

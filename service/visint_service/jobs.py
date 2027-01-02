@@ -724,6 +724,14 @@ def group_name(db: sqlite3.Connection, name: str, own_id: str | None = None) -> 
 
 
 def move_to_group(db: sqlite3.Connection, image_ids: Sequence[str], choice: GroupChoice) -> None:
+    group_id = chosen_group(db, choice)
+    db.executemany(
+        "UPDATE image SET group_id = ? WHERE id = ?", [(group_id, one) for one in image_ids]
+    )
+
+
+def chosen_group(db: sqlite3.Connection, choice: GroupChoice) -> str | None:
+    """The group that is meant, which is made if it is a new one."""
     group_id = choice.id
     if choice.name is not None:
         group_id = uuid.uuid4().hex
@@ -736,9 +744,7 @@ def move_to_group(db: sqlite3.Connection, image_ids: Sequence[str], choice: Grou
         and not db.execute("SELECT 1 FROM image_group WHERE id = ?", (group_id,)).fetchone()
     ):
         raise JobProblem("This job no longer exists.")
-    db.executemany(
-        "UPDATE image SET group_id = ? WHERE id = ?", [(group_id, one) for one in image_ids]
-    )
+    return group_id
 
 
 def _tell(process: subprocess.Popen, word: str) -> None:

@@ -68,16 +68,29 @@ def test_the_support_file_names_no_image(make, tmp_path):
     with checkup.store.transaction() as db:
         db.execute(IMAGE, ("i", "c"))
         db.execute("UPDATE image SET name = 'SECRET_PLACE'")
+        db.execute("INSERT INTO image_group VALUES ('g', 'G', '2026-01-01T00:00:00Z')")
+        db.execute(
+            """INSERT INTO workflow VALUES ('g', '{"folder": "D:/CLIENT FOLDER"}', 'active', NULL,
+                                            '', NULL, '')"""
+        )
+        db.execute(
+            """INSERT INTO workflow_item (group_id, key, name, state, changed_utc)
+               VALUES ('g', 'x', 'HIDDEN BAY.zip', 'found', '')"""
+        )
         db.execute(
             """INSERT INTO job (id, image_id, state, position, settings, detector,
                                 detector_version, created_utc, error)
                VALUES ('j', 'i', 'failed', 1, '{}', 'skylight-s1', '1', '2026-01-01T00:00:00Z',
                        'SECRET_PLACE: No memory left in s1a-iw-grd-20241220t1451.tiff')"""
         )
-    (tmp_path / "app.log").write_text("2026-12-24 a fault in /a/S1A_IW_20241220T1451.SAFE")
+    (tmp_path / "app.log").write_text(
+        "2026-12-24 a fault in /a/S1A_IW_20241220T1451.SAFE\nHIDDEN BAY.zip\nin D:/CLIENT FOLDER"
+    )
     checkup.save(tmp_path / "log.zip")
     with zipfile.ZipFile(tmp_path / "log.zip") as file:
-        assert file.read("app.log") == b"2026-12-24 a fault in (path)"
+        log = file.read("app.log").decode()
+        assert log.startswith("2026-12-24 a fault in (path)\n")
+        assert "HIDDEN" not in log and "CLIENT" not in log
         jobs = file.read("jobs.csv").decode()
     assert (
         "failed" in jobs

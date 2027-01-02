@@ -17,7 +17,11 @@ MOST_PRODUCTS = 1000
 
 def fingerprint(path: Path) -> str:
     """Tells products apart by their file names and sizes, without reading gigabytes."""
-    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
+    files = (
+        [path]
+        if path.is_file()
+        else sorted(p for p in path.rglob("*") if not p.is_symlink() and p.is_file())
+    )
     root = path.parent if path.is_file() else path
     listing = "\n".join(f"{f.relative_to(root).as_posix()} {f.stat().st_size}" for f in files)
     return hashlib.sha256(listing.encode()).hexdigest()
@@ -48,6 +52,7 @@ def _product(path: Path) -> dict:
         "time_utc": product.time.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "orbit_direction": product.orbit_direction,
         "footprint": outline,
+        "cloud": product.cloud,
         "checksum": fingerprint(path),
     }
 

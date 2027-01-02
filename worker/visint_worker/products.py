@@ -49,6 +49,8 @@ class Product:
     path: Path = Path()
     # Path that GDAL opens for the product's own map of clouds, if it has one.
     clouds: str | None = None
+    # Percent of the image under clouds, as its maker states it.
+    cloud: float | None = None
 
 
 class Container:
@@ -62,7 +64,7 @@ class Container:
             names = [
                 p.relative_to(path).as_posix()
                 for p in path.rglob("*")
-                if p.is_file() and not p.is_symlink()
+                if not p.is_symlink() and p.is_file()
             ]
         else:
             names = self._archive_names()
@@ -171,6 +173,14 @@ def _time(text: str) -> datetime:
         raise ProductError("The image time is missing from the product metadata.") from error
 
 
+def _percent(text: str) -> float | None:
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return value if 0 <= value <= 100 else None  # Landsat writes -1 for unknown
+
+
 def _require(bands: dict[str, str], needed: tuple[str, ...], name: str) -> None:
     missing = [b for b in needed if b not in bands]
     if missing:
@@ -230,6 +240,7 @@ def _sentinel2(container: Container, metadata: Element, name: str) -> Product:
         offset=offsets.pop() if offsets else 0,
         path=container.path,
         clouds=container.gdal_path(clouds[0]) if clouds else None,
+        cloud=_percent(_text(metadata, "Cloud_Coverage_Assessment")),
     )
 
 
@@ -262,6 +273,7 @@ def _landsat(container: Container, metadata: str, name: str) -> Product:
         bands=bands,
         path=container.path,
         clouds=container.gdal_path(clouds[0]) if clouds else None,
+        cloud=_percent(fields.get("CLOUD_COVER", "")),
     )
 
 

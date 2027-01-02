@@ -25,6 +25,27 @@ What the screens call a **job** holds several runs, and is a **group** in the co
 **run** on one image on the screens. An image keeps only its last result, so the group belongs to
 the image, and all runs of an image are in the same one.
 
+## Workflows
+
+A job can have a **workflow**, which finds new images and has them searched. It has the id of its
+group. One thread looks after all workflows:
+
+| File | Task |
+|---|---|
+| `workflows.py` | When to look, what becomes of each image, what the operator is told. All of it is in `workflow` and `workflow_item`, so that the work goes on after a restart |
+| `sources.py` | How to look and how to get an image. Each source is a class behind `Source`: the online archive, and a folder |
+| `folders.py` | What lies in a folder, told by names and sizes alone |
+
+Downloads, imports and runs go through the same code as those the operator starts. To add a source,
+write its class, name it in `Workflows.__init__` and in `WorkflowPlan.source`, and offer it in
+`workflow-editor.tsx`.
+
+An image has one result, so the first workflow that finds it puts it into its job. A source that
+cannot be reached costs no image a try: `ready` says so, and the images wait.
+
+Geo-registration is an object with three methods, `GeoRegistration` in `workflows.py`, set as
+`service.workflows.geo`. Without one, the switch is off and says so.
+
 ## The way of an image
 
 1. `library.py` asks a worker to recognise it (`products.py`) and to make its map pictures.

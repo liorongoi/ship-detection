@@ -24,6 +24,7 @@ TOKEN = "https://planetarycomputer.microsoft.com/api/sas/v1/token/"  # noqa: S10
 GOOGLE = "https://storage.googleapis.com/"
 GOOGLE_LIST = GOOGLE + "storage/v1/b/gcp-public-data-sentinel-2/o"
 COLLECTIONS = {"S1": "sentinel-1-grd", "S2": "sentinel-2-l2a"}
+MOST_AT_ALL = 5000  # of one search, so that a slip does not fetch half the archive
 MOST = 250
 S1_FILES = ("vv", "vh", "safe-manifest", "schema-product-vv", "schema-product-vh")
 
@@ -40,29 +41,80 @@ def search(internet: Internet, request: SearchRequest, known: Iterable[str]) -> 
     ring = _ring(request.area)
     if request.end < request.start:
         raise JobProblem("The first date must be before the last date.")
+    days = (f"{request.start}T00:00:00Z", f"{request.end}T23:59:59Z")
     known = list(known)
     found = []
     for satellite in request.satellites:
-        question = {
-            "collections": [COLLECTIONS[satellite]],
-            "intersects": {"type": "Polygon", "coordinates": [ring]},
-            "datetime": f"{request.start}T00:00:00Z/{request.end}T23:59:59Z",
-            "limit": MOST,
-            "sortby": [{"field": "properties.datetime", "direction": "desc"}],
-        }
-        if satellite == "S2":
-            question["query"] = {"eo:cloud_cover": {"lte": request.most_cloud}}
-        else:
-            # The detector needs both polarisations of the wide mode (SRC-4).
-            question["query"] = {"sar:instrument_mode": {"eq": "IW"}}
-        for item in internet.json(CATALOGUE, question)["features"]:
-            if satellite == "S1" and not {"vv", "vh"} <= item["assets"].keys():
-                continue
+        for item in _items(internet, satellite, ring, *days, request.most_cloud):
             record = _record(item, satellite, ring, known)
             if record.covered >= 0.001:  # else they only touch at the edge
                 found.append(record)
     found.sort(key=lambda f: f.time_utc, reverse=True)
     return found
+
+
+def every(
+    internet: Internet,
+    area: dict,
+    satellites: Iterable[str],
+    start: datetime,
+    end: datetime,
+    most_cloud: int,
+) -> list[FoundImage]:
+    """All images between two moments, also if they are more than one answer can hold."""
+    ring = _ring(area)
+    found: dict[str, FoundImage] = {}
+    for satellite in satellites:
+        spans = [(start, end)]
+        while spans:
+            since, to = spans.pop()
+            if to <= since:
+                continue
+            words = [f"{moment:%Y-%m-%dT%H:%M:%SZ}" for moment in (since, to)]
+            items = list(_items(internet, satellite, ring, *words, most_cloud, whole=True))
+            if len(items) >= MOST and to - since > timedelta(hours=1):
+                middle = since + (to - since) / 2
+                spans += [(since, middle), (middle, to)]
+                continue
+            for item in items:
+                if _usable(item, satellite):
+                    record = _record(item, satellite, ring, [])
+                    found[record.id] = record
+            if len(found) > MOST_AT_ALL:
+                raise JobProblem(
+                    "More than 5,000 images fit. Choose a shorter time or a smaller area."
+                )
+    return sorted(found.values(), key=lambda f: f.time_utc)
+
+
+def _usable(item: dict, satellite: str) -> bool:
+    # The detector needs both polarisations of the wide mode (SRC-4).
+    return satellite != "S1" or {"vv", "vh"} <= item["assets"].keys()
+
+
+def _items(
+    internet: Internet,
+    satellite: str,
+    ring: list,
+    start: str,
+    end: str,
+    most_cloud: int,
+    whole: bool = False,
+) -> Iterable[dict]:
+    """What the catalogue answers, the newest first. `whole` keeps what cannot be used too."""
+    question = {
+        "collections": [COLLECTIONS[satellite]],
+        "intersects": {"type": "Polygon", "coordinates": [ring]},
+        "datetime": f"{start}/{end}",
+        "limit": MOST,
+        "sortby": [{"field": "properties.datetime", "direction": "desc"}],
+    }
+    if satellite == "S2":
+        question["query"] = {"eo:cloud_cover": {"lte": most_cloud}}
+    else:
+        question["query"] = {"sar:instrument_mode": {"eq": "IW"}}
+    items = internet.json(CATALOGUE, question)["features"]
+    return [item for item in items if whole or _usable(item, satellite)]
 
 
 def _record(item: dict, satellite: str, ring: list, known: list[str]) -> FoundImage:
