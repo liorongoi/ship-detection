@@ -452,7 +452,7 @@ def test_other_wishes_do_not_make_new_images_old(bench, archive):
     looked(bench, number)
     archive.slow = {archive.offer(day) for day in (19, 20, 21)}
     check(bench, number)
-    wait(lambda: one(bench, number).counts.waiting == 3)
+    wait(lambda: sorted(states(bench, number).values()) == ["fetching", "fetching", "found"])
     cloudy = archive.offer(22, cloud=55.0)
     plan = one(bench, number).plan.model_copy(update={"most_cloud": 60})
     bench.service.workflows.change(number, plan)

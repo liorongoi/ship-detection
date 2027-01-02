@@ -56,6 +56,13 @@ class Bench:
         assert [a.problem for a in answers] == [None] * len(answers)
         return [a.image.id for a in answers]
 
+    def slow(self) -> None:
+        """A search takes seconds from now on, so that it cannot end before a test interrupts it."""
+        code = self.plugins / "bright-test" / "plugin.py"
+        text = code.read_text("utf-8")
+        assert "SLOWLY = 0.03" in text
+        code.write_text(text.replace("SLOWLY = 0.03", "SLOWLY = 1"), "utf-8")
+
     def begin(self, *image_ids: str) -> list[str]:
         return [j.id for j in self.service.jobs.add(JobRequest(image_ids=image_ids))]
 
