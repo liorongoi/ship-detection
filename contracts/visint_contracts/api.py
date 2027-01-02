@@ -190,6 +190,9 @@ class Source(Record):
     built_in: bool = False
     problem: str | None = Field(None, description="Why it cannot be used now")
     credit: str = ""
+    deepest: int | None = Field(
+        None, description="Last level of its tiles. Empty if it cannot lie under the images"
+    )
 
 
 class SourceLook(Record):

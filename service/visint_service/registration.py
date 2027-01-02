@@ -5,7 +5,7 @@ and the heights there, and the worker then measures how far the image is out of 
 files are never changed: the library remembers the move, and everything that shows or reads the
 image adds it.
 
-The mission workflows call `problem`, `start` and `state`.
+The workflows call `problem`, `start` and `state`.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+import uuid
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -26,11 +27,12 @@ from typing import Any
 from pydantic import ValidationError
 from visint_contracts.api import JobRequest, RegistrationOptions
 
+from .image_use import ACTIVE, refuse_searched
 from .internet import NoAnswer
-from .jobs import UNFINISHED, JobManager, JobProblem, now
+from .jobs import JobManager, JobProblem, move_to_group, now
 from .map_model import Kept, Piece
 from .map_pieces import pieces_of
-from .moves import move
+from .moves import move, move_of, searched_before
 from .processes import QUIET, WORKER
 from .shapefiles import ShapefileWriter
 from .sources import Sources, height_files
@@ -41,8 +43,10 @@ LONGEST_S = 3600
 CONNECTIONS = 6  # at once, to one map service
 TRIES, WAIT_S = 3, 2.0
 MOST_PIECES, MOST_BYTES = 10_000, 4 * 10**9  # of one image, far above what a good map needs
-ACTIVE = ("waiting", "running")
 STOPPED = "It was stopped."
+FAILED = "This image could not be registered. Try again."
+NO_HEIGHTS = "The heights have nothing at this place, so only the coast was used."
+MOVED = "The targets moved with it. Search again, because the land was judged at the old place."
 
 
 class Stopped(Exception):
@@ -104,51 +108,64 @@ class Registrations:
             )
         return None
 
-    def start(
-        self, image_id: str, options: dict[str, Any] | RegistrationOptions, run: Any = None
-    ) -> None:
-        """Puts an image in the queue. One that is there already is left alone."""
+    def start(self, image_id: str, options: dict[str, Any] | RegistrationOptions) -> None:
+        """Puts one image in the queue."""
         try:
             chosen = RegistrationOptions.model_validate(options)
         except ValidationError as error:
             raise JobProblem("Choose the map for the geo-registration again.") from error
-        reference = self._usable(chosen.reference, "map")
-        heights = self._usable(chosen.heights, "heights") if chosen.heights else None
+        self.start_all([image_id], chosen)
+
+    def start_all(
+        self,
+        image_ids: Sequence[str],
+        options: RegistrationOptions,
+        run: JobRequest | None = None,
+    ) -> None:
+        """Puts images in the queue, all or none. With `run`, targets are looked for afterwards."""
+        reference = self._usable(options.reference, "map")
+        heights = self._usable(options.heights, "heights") if options.heights else None
         if problem := self.problem():
             raise JobProblem(problem)
+        image_ids = list(dict.fromkeys(image_ids))
         with self._work, self.store.transaction() as db:
-            image = db.execute("SELECT 1 FROM image WHERE id = ?", (image_id,)).fetchone()
-            if image is None:
-                raise JobProblem("This image is no longer in the library.")
-            row = db.execute(
-                "SELECT state FROM registration WHERE image_id = ?", (image_id,)
-            ).fetchone()
-            if row and row["state"] in ACTIVE:
-                return
-            if db.execute(
-                "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
-                (image_id, *UNFINISHED),
-            ).fetchone():
-                raise JobProblem("This image is being processed. Stop the run first.")
-            db.execute(
-                """INSERT INTO registration (image_id, state, reference, heights, options, run,
-                                             asked_utc)
-                   VALUES (?, 'waiting', ?, ?, ?, ?, ?)
-                   ON CONFLICT (image_id) DO UPDATE SET state = 'waiting', note = NULL,
-                       reference = excluded.reference, heights = excluded.heights,
-                       options = excluded.options, run = excluded.run,
-                       asked_utc = excluded.asked_utc""",
-                (
-                    image_id,
-                    reference,
-                    heights,
-                    chosen.model_dump_json(),
-                    run.model_dump_json() if run else None,
-                    now(),
-                ),
-            )
+            for image_id in image_ids:
+                if not db.execute("SELECT 1 FROM image WHERE id = ?", (image_id,)).fetchone():
+                    raise JobProblem("This image is no longer in the library.")
+                refuse_searched(db, image_id)
+                self._queue(db, image_id, options, (reference, heights), _run_of(run, image_id))
+            if run and run.group:  # at once, and so that a new job is made only once
+                move_to_group(db, image_ids, run.group)
             self._work.notify_all()
         self._library_changed()
+
+    @staticmethod
+    def _queue(
+        db: sqlite3.Connection,
+        image_id: str,
+        options: RegistrationOptions,
+        names: tuple[str, str | None],
+        run: str | None,
+    ) -> None:
+        """One that is in the queue already stays as it is, but for the run that follows it."""
+        row = db.execute(
+            "SELECT state FROM registration WHERE image_id = ?", (image_id,)
+        ).fetchone()
+        if row and row["state"] in ACTIVE:
+            if run:
+                db.execute("UPDATE registration SET run = ? WHERE image_id = ?", (run, image_id))
+            return
+        # An earlier correction stays until there is a better one.
+        db.execute(
+            """INSERT INTO registration (image_id, state, reference, heights, options, run,
+                                         asked_utc)
+               VALUES (?, 'waiting', ?, ?, ?, ?, ?)
+               ON CONFLICT (image_id) DO UPDATE SET state = 'waiting', note = NULL,
+                   result = NULL, reference = excluded.reference, heights = excluded.heights,
+                   options = excluded.options, run = excluded.run,
+                   asked_utc = excluded.asked_utc""",
+            (image_id, *names, options.model_dump_json(), run, now()),
+        )
 
     def _usable(self, number: str, purpose: str) -> str:
         source = self.sources.shown(number)
@@ -157,17 +174,6 @@ class Registrations:
         if source.problem:
             raise JobProblem(f"{source.name} cannot be used now. {source.problem}")
         return source.name
-
-    def start_all(
-        self, image_ids: Sequence[str], options: RegistrationOptions, run: JobRequest | None
-    ) -> None:
-        """For several images. With `run`, targets are looked for in each one afterwards."""
-        for image_id in dict.fromkeys(image_ids):
-            mine = None
-            if run:
-                older = {k: v for k, v in run.earlier_image_ids.items() if k == image_id}
-                mine = run.model_copy(update={"image_ids": [image_id], "earlier_image_ids": older})
-            self.start(image_id, options, mine)
 
     @property
     def stage(self) -> str | None:
@@ -186,8 +192,11 @@ class Registrations:
             return "running", self._stage if self._now == image_id else "Waiting for its turn"
         return row["state"], row["note"]
 
-    def undo(self, image_id: str) -> None:
-        """Stops it if it is under way. Else the image goes back to its own position."""
+    def undo(self, image_id: str, only_stop: bool = False) -> None:
+        """Stops it if it is under way. Else the image goes back to its own position.
+
+        With `only_stop` nothing is taken back if it was done just before the operator asked.
+        """
         with self._work, self.store.transaction() as db:
             row = db.execute(
                 "SELECT * FROM registration WHERE image_id = ?", (image_id,)
@@ -196,13 +205,16 @@ class Registrations:
                 return
             if row["state"] in ACTIVE:
                 db.execute(
-                    "UPDATE registration SET state = 'failed', note = ? WHERE image_id = ?",
+                    "UPDATE registration SET state = 'failed', note = ?, run = NULL"
+                    " WHERE image_id = ?",
                     (STOPPED, image_id),
                 )
                 if self._now == image_id and self._process:
                     self._process.kill()
+            elif only_stop:
+                return
             else:
-                self._free(db, image_id)
+                refuse_searched(db, image_id)
                 move(db, image_id, (0.0, 0.0))
                 db.execute("DELETE FROM registration WHERE image_id = ?", (image_id,))
                 shutil.rmtree(own(self.folder, image_id), ignore_errors=True)
@@ -219,34 +231,52 @@ class Registrations:
     # ---- the work ----
 
     def _loop(self) -> None:
-        while True:
-            with self._work:
-                row = None
-                while not self._closing and (row := self._next()) is None:
-                    self._work.wait()
-                if row is None or self._closing:
-                    return
-                self._now, self._stage = row["id"], "Starting"
-            self._library_changed()
-            state, note, result = "failed", None, None
+        """One image after the other. Nothing that goes wrong with one may end the work on all."""
+        owed = True
+        while not self._closing:
             try:
-                result = self._one(row)
-                state, note = ("done" if result["good"] else "failed"), result["note"]
-            except Stopped:
-                if self._closing:
-                    return  # it begins again with the next start of the app
-                note = STOPPED
-            except JobProblem as problem:
-                note = str(problem)
+                if owed:
+                    self._search_owed()
+                    owed = False
+                self._turn()
             except Exception:
-                log.exception("registration of %s", row["id"])
-                note = "This image could not be registered. Try again."
+                log.exception("the queue of the registrations")
+                with self._work:
+                    self._now = None
+                    self._work.wait_for(lambda: self._closing, WAIT_S)
+
+    def _turn(self) -> None:
+        with self._work:
+            row = None
+            while not self._closing and (row := self._next()) is None:
+                self._work.wait()
+            if row is None or self._closing:
+                return
+            self._now, self._stage = row["id"], "Starting"
+        self._library_changed()
+        state, note, result = "failed", None, None
+        try:
+            result = self._one(row)
+            state, note = ("done" if result["good"] else "failed"), result["note"]
+        except Stopped:
+            if self._closing:
+                return  # it begins again with the next start of the app
+            note = STOPPED
+        except JobProblem as problem:
+            note = str(problem)
+        except Exception:
+            log.exception("registration of %s", row["id"])
+            note = FAILED
+        try:
             self._finish(row, state, note, result)
+        except Exception:
+            log.exception("the result of %s", row["id"])
+            self._finish(row, "failed", FAILED, None)
 
     def _next(self) -> sqlite3.Row | None:
         with self.store.transaction() as db:
             row = db.execute(
-                """SELECT image.*, registration.options, registration.run
+                """SELECT image.*, registration.options
                      FROM registration JOIN image ON image.id = registration.image_id
                     WHERE registration.state = 'waiting'
                     ORDER BY registration.asked_utc, registration.rowid LIMIT 1"""
@@ -273,8 +303,7 @@ class Registrations:
     def _one(self, row: sqlite3.Row) -> dict:
         options = RegistrationOptions.model_validate_json(row["options"])
         folder = own(self.folder, row["id"])
-        draft = self.folder / f".{row['id']}"
-        shutil.rmtree(draft, ignore_errors=True)
+        draft = self.folder / f".{uuid.uuid4().hex}"  # an older one may still be open
         draft.mkdir(parents=True)
         try:
             order = {
@@ -289,7 +318,8 @@ class Registrations:
             plan = json.loads((draft / "plan.json").read_text("utf-8"))
             order["map"] = self._map(options.reference, plan, draft, row["id"])
             # Only a radar moves high ground, so heights change nothing for the others.
-            if options.heights and plan["heights"]:
+            wanted = bool(options.heights and plan["heights"])
+            if wanted:
                 order["heights"] = self._heights(options.heights, plan, draft, row["id"])
             (draft / "order.json").write_text(json.dumps(order), "utf-8")
             self._say("Measuring the position")
@@ -298,40 +328,50 @@ class Registrations:
             for left in ("map", "heights"):  # large, and not needed any more
                 shutil.rmtree(draft / left, ignore_errors=True)
             shutil.rmtree(folder, ignore_errors=True)
-            draft.rename(folder)
+            try:
+                draft.rename(folder)
+            except OSError:  # a picture of the last time is open just now
+                log.warning("the pictures of %s are not kept", row["id"])
+                result["pictures"] = 0
+            if wanted and result["good"] and not result["heights"]:
+                result["note"] = NO_HEIGHTS
             return result
         finally:
             shutil.rmtree(draft, ignore_errors=True)
 
     def _worker(self, step: str, folder: Path, image_id: str) -> None:
         self._wanted(image_id)
-        process = subprocess.Popen(  # noqa: S603
-            [*self.worker, "register", step, str(folder)],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            **QUIET,
-        )
+        said, words = folder / "said.txt", folder / "worker.log"
+        # Its input stays open as long as this program lives, and it ends when that closes.
+        with said.open("wb") as out, words.open("wb") as problems:
+            process = subprocess.Popen(  # noqa: S603
+                [*self.worker, "register", step, str(folder)],
+                stdin=subprocess.PIPE,
+                stdout=out,
+                stderr=problems,
+                **QUIET,
+            )
         with self._work:
             self._process = process
         try:
-            said, words = process.communicate(timeout=LONGEST_S)
+            self._wanted(image_id)  # it may have been stopped while the worker was starting
+            process.wait(timeout=LONGEST_S)
         except subprocess.TimeoutExpired as error:
-            process.kill()
-            process.communicate()
-            raise JobProblem("This image could not be registered. Try again.") from error
+            raise JobProblem(FAILED) from error
         finally:
             with self._work:
                 self._process = None
+            process.kill()
+            process.wait()
+            process.stdin.close()
         if process.returncode:
             self._wanted(image_id)
             with contextlib.suppress(ValueError, KeyError, IndexError):
-                raise JobProblem(json.loads(said.strip().splitlines()[-1])["problem"])
-            log.error("registration of %s\n%s", image_id, words[-4000:])
-            raise JobProblem("This image could not be registered. Try again.")
+                raise JobProblem(json.loads(said.read_text("utf-8").splitlines()[-1])["problem"])
+            log.error(
+                "registration of %s\n%s", image_id, words.read_text("utf-8", "replace")[-4000:]
+            )
+            raise JobProblem(FAILED)
 
     def _map(self, number: str, plan: dict, folder: Path, image_id: str) -> dict:
         if path := self.sources.orthophotos.picture(number):
@@ -351,10 +391,13 @@ class Registrations:
         one = self.sources.find(number, purpose)
         pixel = plan["pixel_m"] if purpose == "map" else 30.0
         wanted: dict[str, Piece] = {}
+        count = 0  # of the pieces, as a strange service may give all of them one address
         for place in plan["places"]:
+            self._wanted(image_id)
             for piece in pieces_of(one, tuple(place["box"]), pixel):
                 wanted[piece.url] = piece
-                if len(wanted) > MOST_PIECES:
+                count += 1
+                if count > MOST_PIECES:
                     raise JobProblem(
                         "This map is cut into too many small pieces. Choose another layer."
                     )
@@ -416,22 +459,61 @@ class Registrations:
                             (row["id"],),
                         )
                     if state == "done":
-                        move(db, row["id"], (result["east_m"], result["north_m"]))
+                        to = (result["east_m"], result["north_m"])
+                        if move_of(db, row["id"]) != to and searched_before(db, row["id"]):
+                            db.execute(
+                                "UPDATE registration SET note = trim(coalesce(note, '') || ' '"
+                                " || ?) WHERE image_id = ? AND run IS NULL",
+                                (MOVED, row["id"]),
+                            )
+                        move(db, row["id"], to)
         self.shapefiles.look()
         self._library_changed()
-        # A run that was asked for begins either way. The image says whether it was moved.
-        if kept and kept["state"] == "running" and row["run"]:
-            try:
-                self.jobs.add(JobRequest.model_validate_json(row["run"]))
-            except (JobProblem, ValidationError):
-                log.exception("the run after the registration of %s", row["id"])
+        self._search(row["id"])
 
-    @staticmethod
-    def _free(db: sqlite3.Connection, image_id: str) -> None:
-        if db.execute(
-            "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)", (image_id, *UNFINISHED)
-        ).fetchone():
-            raise JobProblem("This image is being processed. Stop the run first.")
+    def _search_owed(self) -> None:
+        """Begins the runs that did not begin because the app ended just then."""
+        with self.store.transaction() as db:
+            rows = db.execute(
+                "SELECT image_id FROM registration"
+                " WHERE run IS NOT NULL AND state IN ('done', 'failed')"
+            ).fetchall()
+        for row in rows:
+            self._search(row["image_id"])
+
+    def _search(self, image_id: str) -> None:
+        """Begins the run that was asked for, moved or not. The image says which of them it is."""
+        with self.store.transaction() as db:
+            row = db.execute(
+                "SELECT run FROM registration WHERE image_id = ? AND state IN ('done', 'failed')",
+                (image_id,),
+            ).fetchone()
+        if row is None or row["run"] is None:
+            return
+        problem = None
+        try:
+            self.jobs.add(JobRequest.model_validate_json(row["run"]))
+        except JobProblem as error:
+            problem = f"The search did not begin. {error}"
+        except Exception:
+            log.exception("the run after the registration of %s", image_id)
+            problem = "The search did not begin."
+        with self.store.transaction() as db:
+            db.execute(
+                "UPDATE registration SET run = NULL, note = nullif(trim(coalesce(note, '') || ' '"
+                " || ?), '') WHERE image_id = ? AND state IN ('done', 'failed')",
+                (problem or "", image_id),
+            )
+        self._library_changed()
+
+
+def _run_of(run: JobRequest | None, image_id: str) -> str | None:
+    """The part of a run that is for one image, which has its job already."""
+    if run is None:
+        return None
+    older = {k: v for k, v in run.earlier_image_ids.items() if k == image_id}
+    mine = {"image_ids": [image_id], "earlier_image_ids": older, "group": None}
+    return run.model_copy(update=mine).model_dump_json()
 
 
 def vars_of(piece: Piece) -> dict[str, Any]:

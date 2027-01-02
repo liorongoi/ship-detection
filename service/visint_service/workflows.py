@@ -675,8 +675,11 @@ class Workflows:
         if not plan.georegister:
             return self._search(plan, row, None)
         if (problem := self.geo_problem()) is None:
-            self.geo.start(row["image_id"], plan.georegister_options or {})
-            return {"state": "registering"}
+            try:
+                self.geo.start(row["image_id"], plan.georegister_options or {})
+                return {"state": "registering"}
+            except JobProblem as error:  # such as a map that was removed from the list
+                problem = str(error)
         return self._search(plan, row, f"Not geo-registered. {problem}")
 
     def _registering(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict | None:

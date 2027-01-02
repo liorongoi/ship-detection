@@ -114,15 +114,17 @@ class MapServer:
             return self._picture("EPSG:3857", (left, top - size, left + size, top), 256, 256)
         if where[0] == "arcgis":
             return self._arcgis(where, asked)
+        if where[0] == "wcs" and asked["request"] == "DescribeCoverage":
+            return 200, "text/xml", self._grid_of_heights().encode()
         if where[0] == "wcs":
             sides = {}
             for k, v in pairs:
                 if k == "subset":
                     name, rest = v[:-1].split("(")
                     sides[name] = [float(n) for n in rest.split(",")]
-            (west, east), (south, north) = sides["Long"], sides["Lat"]
-            size = [max(2, math.ceil((b - a) * 1200)) for a, b in sides.values()]
-            return self._heights("EPSG:4326", (west, south, east, north), *size)
+            (west, east), (south, north) = sides["E"], sides["N"]
+            size = [max(2, math.ceil((b - a) / 30)) for a, b in (sides["E"], sides["N"])]
+            return self._heights("EPSG:32639", (west, south, east, north), *size)
         return 404, "text/plain", b"nothing"
 
     def _picture(self, crs, box, width, height):
@@ -182,6 +184,15 @@ class MapServer:
         <TileMatrixSet><ows:Identifier>utm</ows:Identifier>
         <ows:SupportedCRS>urn:ogc:def:crs:EPSG::{self.utm}</ows:SupportedCRS>{levels}
         </TileMatrixSet></Contents></Capabilities>"""
+
+    def _grid_of_heights(self):
+        return """<?xml version="1.0"?><wcs:CoverageDescriptions
+        xmlns:wcs="http://www.opengis.net/wcs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2">
+        <wcs:CoverageDescription><gml:boundedBy>
+        <gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/32639" axisLabels="E N">
+        <gml:lowerCorner>399000 1676000</gml:lowerCorner>
+        <gml:upperCorner>425000 1701000</gml:upperCorner></gml:Envelope></gml:boundedBy>
+        </wcs:CoverageDescription></wcs:CoverageDescriptions>"""
 
     def _wcs(self):
         return """<?xml version="1.0"?><wcs:Capabilities version="2.0.1"

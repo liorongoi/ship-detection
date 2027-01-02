@@ -99,6 +99,8 @@ export const api = {
   register: (request: Schemas['RegistrationRequest']) => call<void>('POST', 'registrations', request),
   undoRegistration: (id: string) => call<void>('DELETE', `registrations/${id}`),
   /** As an address for an <img>. Whoever asks must release it. */
+  /** Does nothing if it was done just before. */
+  stopRegistration: (id: string) => call<void>('DELETE', `registrations/${id}?only_stop=true`),
   registrationPicture: (id: string, place: number, when: 'before' | 'after', signal: AbortSignal) => pictureAddress(`registrations/${id}/${place}/${when}`, signal),
   beginDrop: () => call<string>('POST', 'drops'),
   dropFile: (batch: string, path: string, file: File) => call<void>('PUT', `drops/${batch}/${name(path)}`, file),

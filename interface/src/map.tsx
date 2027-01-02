@@ -55,7 +55,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const switchMarks = () => app.setMarks(!app.marks);
   useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), ...(tool !== 'move' && { Escape: () => choose('move') }) });
   /** A map service of the operator as the background. One in the own network works without the internet. */
-  const services = app.sources.filter((s) => s.purpose === 'map' && !['file', 'online'].includes(s.kind) && !s.problem);
+  const services = app.sources.filter((s) => typeof s.deepest === 'number' && s.kind !== 'online' && !s.problem);
   const service = services.find((s) => s.id === base);
   const known = online && base in BASE && base !== 'plain' ? base as 'satellite' | 'streets' : null;
   const searching = online && app.search.open;
@@ -139,7 +139,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   }, [dark]);
 
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
-  useEffect(() => chart?.setOnlineMaps(service ? { source: service.id } : known, online && layers.seamarks.on), [chart, service?.id, known, online, layers.seamarks.on, app.orthophotos]);
+  useEffect(() => chart?.setOnlineMaps(service ? { source: service.id, deepest: service.deepest! } : known, online && layers.seamarks.on), [chart, service?.id, known, online, layers.seamarks.on, app.orthophotos]);
   useEffect(() => chart?.setFound(foundOutlined, app.search.ticked, app.search.pointed), [chart, foundOutlined, app.search.ticked, app.search.pointed]);
   useEffect(() => chart?.setImages(outlined, app.imageId, (id) => {
     const job = app.jobOf(id);

@@ -149,7 +149,7 @@ def test_high_ground_leans_towards_the_satellite(tmp_path, direction, east):
     product = recognise(root)
     with register._open(product) as scene:
         lean = register.Lean(product, scene)
-        x, y = scene._to_degrees.transform(50.009, 14.99, direction="INVERSE")
+        x, y = scene.to_degrees.transform(50.009, 14.99, direction="INVERSE")
         across, along = lean.at(x, y)
     assert across * east > 1 and abs(along) < abs(across) / 2
     # The ground is moved by one over the tangent of 30 to 46 degrees.
@@ -401,7 +401,7 @@ def test_what_cannot_be_registered_says_why(bench, place, server):
     assert found.state == "failed" and not found.applied and "too few places" in found.note
 
 
-def test_a_mission_registers_before_it_searches(bench, place, server, tmp_path, monkeypatch):
+def test_a_workflow_registers_before_it_searches(bench, place, server, tmp_path, monkeypatch):
     monkeypatch.setattr(workflows, "SETTLE_S", 0)
     monkeypatch.setattr(workflows, "TURN_S", 0.05)
     options = {"reference": added(bench, server).id, "heights": None, "target_m": 30}

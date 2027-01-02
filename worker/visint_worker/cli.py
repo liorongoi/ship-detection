@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import threading
 from pathlib import Path
 
 from .limits import limit_memory
@@ -152,6 +154,11 @@ def _align(_: argparse.Namespace) -> None:
 def _register(args: argparse.Namespace) -> int:
     from .register import main as register
 
+    def end_with_the_app() -> None:
+        sys.stdin.read()  # until the app closes it, or is gone
+        os._exit(3)
+
+    threading.Thread(target=end_with_the_app, daemon=True).start()
     limit_memory()
     return register(args.step, args.folder)
 

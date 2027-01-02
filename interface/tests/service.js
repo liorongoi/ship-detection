@@ -62,8 +62,8 @@ export function records(count = 24) {
   const orthophotos = count ? [{ id: 'f'.repeat(32), name: 'Harbour orthophoto 2023, north and south together', bounds: [50, 25, 51, 26] }] : [];
   const sources = [
     ...orthophotos.map((o) => ({ id: o.id, purpose: 'map', kind: 'file', name: o.name, place: '', layer: '', local: true, built_in: false, problem: null, credit: '' })),
-    { id: 'm1', purpose: 'map', kind: 'wms', name: 'National orthophoto 25 cm', place: 'maps.example.com', layer: 'Orthophoto 2025', local: false, built_in: false, problem: 'It needs the internet, which is switched off in Settings.', credit: '' },
-    { id: 'm2', purpose: 'map', kind: 'wmts', name: 'Office map server', place: '10.20.0.15:8080', layer: 'Coast and harbours', local: true, built_in: false, problem: null, credit: '' },
+    { id: 'm1', purpose: 'map', kind: 'wms', name: 'National orthophoto 25 cm', place: 'maps.example.com', layer: 'Orthophoto 2025', local: false, built_in: false, deepest: 20, problem: 'It needs the internet, which is switched off in Settings.', credit: '' },
+    { id: 'm2', purpose: 'map', kind: 'wmts', name: 'Office map server', place: '10.20.0.15:8080', layer: 'Coast and harbours', local: true, built_in: false, problem: null, credit: '', deepest: 17 },
     { id: 'sentinel2', purpose: 'map', kind: 'online', name: 'Sentinel-2 map of the world', place: 'tiles.maps.eox.at', layer: '', local: false, built_in: true, problem: 'It needs the internet, which is switched off in Settings.', credit: 'Sentinel-2 cloudless by EOX' },
     { id: 'h1', purpose: 'heights', kind: 'folder', name: 'DTM 10 m', place: 'D:\\Maps\\DTM 10 m', layer: '', local: true, built_in: false, problem: null, credit: '' },
     { id: 'copernicus', purpose: 'heights', kind: 'online', name: 'Copernicus heights, 90 m', place: 'copernicus-dem-90m.s3.amazonaws.com', layer: '', local: false, built_in: true, problem: 'It needs the internet, which is switched off in Settings.', credit: '' },
@@ -186,7 +186,7 @@ export async function serve(data = records()) {
     }
     if (call === 'POST /api/sources') {
       const { purpose, name, layer } = JSON.parse(body);
-      data.sources.splice(2, 0, { id: 'new', purpose, kind: 'wms', name, place: '10.20.0.16', layer, local: true, built_in: false, problem: null, credit: '' });
+      data.sources.splice(2, 0, { id: 'new', purpose, kind: 'wms', name, place: '10.20.0.16', layer, local: true, built_in: false, problem: null, credit: '', deepest: purpose === 'map' ? 20 : null });
       change();
       return json(data.sources[2]);
     }

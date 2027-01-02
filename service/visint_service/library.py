@@ -16,7 +16,8 @@ from pathlib import Path
 
 from visint_contracts.api import Image, ImportResult
 
-from .jobs import UNFINISHED, JobProblem, _earlier_image, now
+from .image_use import refuse_registered, refuse_searched
+from .jobs import JobProblem, _earlier_image, now
 from .moves import shown
 from .plugins import Plugins
 from .processes import QUIET, WORKER, inspect
@@ -288,11 +289,8 @@ class Library:
             row = db.execute("SELECT * FROM image WHERE id = ?", (image_id,)).fetchone()
             if row is None:
                 return
-            if db.execute(
-                "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
-                (image_id, *UNFINISHED),
-            ).fetchone():
-                raise JobProblem("This image is being processed. Stop the run first.")
+            refuse_searched(db, image_id)
+            refuse_registered(db, image_id)
             try:
                 remove(self.output, row["name"])
             except OSError as error:

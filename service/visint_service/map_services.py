@@ -12,10 +12,10 @@ from dataclasses import replace
 from typing import Any
 
 from defusedxml.ElementTree import fromstring
-from pyproj import CRS
+from pyproj import CRS, Transformer
 from pyproj.exceptions import ProjError
 
-from .map_addresses import has_marks, unsigned, with_query
+from .map_addresses import unsigned, with_query
 from .map_model import MERCATOR, Kept, Layer, Offer, north_first, unit_m
 from .problems import JobProblem
 
@@ -54,9 +54,13 @@ def question(one: Kept, kind: str) -> str:
 
 def read(one: Kept, kind: str, answer: bytes) -> tuple[Kept, Offer]:
     """The source with all that its requests need, and what can be chosen of it."""
-    if kind == "arcgis":
-        return read_arcgis(one, answer)
-    return {"wms": read_wms, "wmts": read_wmts, "wcs": read_wcs}[kind](one, _root(kind, answer))
+    try:
+        if kind == "arcgis":
+            return read_arcgis(one, answer)
+        reader = {"wms": read_wms, "wmts": read_wmts, "wcs": read_wcs}[kind]
+        return reader(one, _root(kind, answer))
+    except (ValueError, OverflowError, RecursionError) as error:
+        raise JobProblem(NO_SERVICE) from error
 
 
 def _root(kind: str, answer: bytes):
@@ -103,15 +107,22 @@ def read_wms(one: Kept, root) -> tuple[Kept, Offer]:
         for f in get
         if _local(f.tag) == "Format"
     ]
-    form = next((f for f in ("image/jpeg", "image/png") if f in formats), "image/png")
+    form = next((f for f in ("image/png", "image/jpeg") if f in formats), "image/png")
 
     def walk(node, crs: tuple[str, ...]) -> None:
         crs += tuple((c.text or "").strip() for c in node if _local(c.tag) in ("CRS", "SRS"))
         name = _text(node, "Name")
         if name:
-            best = next((c for c in (MERCATOR, "EPSG:4326", "CRS:84", *crs) if c in crs), None)
+            # Only numbers of EPSG are taken. Any other text could name a file for PROJ to open.
+            known = {code: c for c in reversed(crs) if (code := code_of(c))}
+            best = next((c for c in (MERCATOR, "EPSG:4326", "OGC:CRS84", *known) if c in known), "")
             if best:
-                about = {"crs": best, "format": form, "version": root.get("version", "1.3.0")}
+                about = {
+                    "crs": best,
+                    "called": known[best],  # some services know it only by its older name
+                    "format": form,
+                    "version": root.get("version", "1.3.0"),
+                }
                 layers.append(Layer(name, _text(node, "Title") or name, about))
         for child in node:
             if _local(child.tag) == "Layer":
@@ -143,8 +154,6 @@ def read_wmts(one: Kept, root) -> tuple[Kept, Offer]:
         "",
     )
     kvp = unsigned(kvp, one)
-    if has_marks(one.address) and not has_marks(kvp):
-        kvp = ""  # a service behind such an address often does not know it, so ours is used
     layers = []
     for node in contents:
         if _local(node.tag) != "Layer":
@@ -191,6 +200,37 @@ def read_wcs(one: Kept, root) -> tuple[Kept, Offer]:
     if not layers:
         raise JobProblem("The service offers no layer that can be used here.")
     return replace(one, kind="wcs"), Offer(_title(root), layers)
+
+
+def describe(one: Kept) -> str:
+    """The address at which a WCS says how the heights of its layer lie."""
+    query = {"service": "WCS", "request": "DescribeCoverage", "version": VERSIONS["wcs"]}
+    return with_query(one.address, query | {"coverageId": one.layer})
+
+
+def read_coverage(one: Kept, answer: bytes) -> Kept:
+    """The source with the grid of its heights, and the names that the service has for the axes."""
+    try:
+        envelope = _first(fromstring(answer), "Envelope")
+        crs = code_of(envelope.get("srsName", ""))
+        labels = envelope.get("axisLabels", "").split()[:2]
+        low, high = ([float(v) for v in _text(envelope, n).split()[:2]]
+                     for n in ("lowerCorner", "upperCorner"))  # fmt: skip
+        if crs is None or not all(re.fullmatch(r"[\w.-]{1,40}", n) for n in labels):
+            raise ValueError("a grid that is not known here")
+        spot = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
+        if north_first(crs):
+            labels, spot = labels[::-1], spot[::-1]
+        across, up = labels
+        lon, lat = Transformer.from_crs(crs, "OGC:CRS84", always_xy=True).transform(*spot)
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("a place that is not on the earth")
+    except Exception as error:  # the parser has many kinds of them
+        raise JobProblem(
+            "The service does not say how its heights lie. Choose another layer."
+        ) from error
+    grid = {"crs": crs, "axes": [across, up], "middle": [lon, lat]}
+    return replace(one, about=one.about | grid)
 
 
 # ---- finding things in the answers ----

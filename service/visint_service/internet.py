@@ -10,10 +10,12 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import re
 import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +58,7 @@ class _SameServer(urllib.request.HTTPRedirectHandler):
     """A map service may send us on only within itself, so that a password goes nowhere else."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if _server(newurl) != _server(req.full_url):
+        if not _plain(newurl) or _server(newurl) != _server(req.full_url):
             raise urllib.error.URLError("sent on to another server")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -66,42 +68,82 @@ def _server(url: str) -> tuple[str, str]:
     return parts.scheme, parts.netloc.lower()
 
 
-def _own_network(host: str, port: int = 0) -> str | None:
-    """The numeric address of a host on this computer or the own network, else None."""
+# Only these. What Python calls private also holds ranges that lead to the internet by a tunnel.
+OWN = [
+    ipaddress.ip_network(one)
+    for one in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1", "fc00::/7")
+]
+
+
+def _plain(url: str) -> bool:
+    """Whether the server is written so that every reader of an address finds the same one."""
+    server = urllib.parse.urlsplit(url).netloc
+    return bool(re.fullmatch(r"([\w.-]+|\[[0-9a-fA-F:.]+\])(:\d{1,5})?", server, re.ASCII))
+
+
+def _places(host: str, port: int = 0) -> list[Any]:
+    """The numeric addresses of a host. Empty if it has none."""
     try:
         found = {str(one[4][0]) for one in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
-        places = [ipaddress.ip_address(one.split("%")[0]) for one in found]
+        return sorted((ipaddress.ip_address(one.split("%")[0]) for one in found), key=str)
     except (OSError, ValueError):
-        return None
-    for place in places:
-        # Link-local addresses belong to the machine itself, such as the keys of a cloud server.
-        if not place.is_private or place.is_link_local or place.is_unspecified:
-            return None
-    return sorted(str(p) for p in places)[0] if places else None
+        return []
 
 
-def _near(base: type[http.client.HTTPConnection]) -> type[http.client.HTTPConnection]:
+def _own_network(host: str, port: int = 0) -> str | None:
+    """The numeric address of a host on this computer or the own network, else None."""
+    places = _places(host, port)
+    # An address that belongs to the machine itself, such as the keys of a cloud server, is not in.
+    near = all(any(p.version == n.version and p in n for n in OWN) for p in places)
+    return str(places[0]) if places and near else None
+
+
+def _far_away(host: str, port: int = 0) -> str | None:
+    """The numeric address of a host on the internet, and never one of the own network."""
+    places = _places(host, port)
+    far = all(p.is_global and not p.is_multicast and not _wrapped(p) for p in places)
+    return str(places[0]) if places and far else None
+
+
+def _wrapped(place: Any) -> bool:
+    """An IPv6 address that stands for another one of IPv4."""
+    if place.version == 4:
+        return False
+    return bool(place.ipv4_mapped or place.sixtofour or place.teredo) or place in NAT64
+
+
+NAT64 = ipaddress.ip_network("64:ff9b::/32")
+
+
+def _checked(
+    base: type[http.client.HTTPConnection], check: Callable[[str, int], str | None]
+) -> type[http.client.HTTPConnection]:
     """A connection to the address that was checked, whatever the name leads to a moment later."""
 
-    class Near(base):
+    class Checked(base):
         def connect(self) -> None:
-            address = _own_network(self.host, self.port)
+            address = check(self.host, self.port)
             if address is None:
-                raise OSError("not on the own network")
+                raise OSError("not where this service may be")
             self._create_connection = lambda _, *rest: socket.create_connection(
                 (address, self.port), *rest
             )
             super().connect()
 
-    return Near
+    return Checked
 
 
-class _NearHandler(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
+class _Direct(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
+    def __init__(self, check: Callable[[str, int], str | None]) -> None:
+        super().__init__()
+        self._check = check
+
     def http_open(self, req):
-        return self.do_open(_near(http.client.HTTPConnection), req)
+        return self.do_open(_checked(http.client.HTTPConnection, self._check), req)
 
     def https_open(self, req):
-        return self.do_open(_near(http.client.HTTPSConnection), req, context=self._context)
+        kind = _checked(http.client.HTTPSConnection, self._check)
+        return self.do_open(kind, req, context=self._context)
 
 
 class Internet:
@@ -148,24 +190,29 @@ class Internet:
         What the service says about itself may name another server for its pictures. That one is
         asked without a password, over https, and never from the own network.
         """
-        scheme = urllib.parse.urlsplit(url).scheme
-        if scheme not in ("http", "https"):
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("http", "https") or not _plain(url):
             raise JobProblem("An address that is not safe was refused.")
         request = urllib.request.Request(url, None, {"user-agent": AGENT} | headers)  # noqa: S310
+        direct = urllib.request.ProxyHandler({})
         if local:
-            if _server(url)[1] != _server(saved)[1]:
+            if _server(url) != _server(saved):
                 raise JobProblem("An address that is not safe was refused.")
             # No proxy, which could lead outside.
-            opener = urllib.request.build_opener(
-                urllib.request.ProxyHandler({}), _NearHandler, _SameServer
-            )
+            opener = urllib.request.build_opener(direct, _Direct(_own_network), _SameServer)
             return opener.open(request, timeout=60)
         if not self._on:
             raise JobProblem(OFF)
-        host = urllib.parse.urlsplit(url).hostname or ""
-        if scheme != "https" or _own_network(host):
+        host = parts.hostname or ""
+        if parts.scheme != "https":
             raise JobProblem("A service on the internet needs an address with https.")
-        return urllib.request.build_opener(_SameServer).open(request, timeout=60)
+        if "https" in urllib.request.getproxies() and not urllib.request.proxy_bypass(host):
+            # The proxy looks the name up. Ours may be unknown here, but must not be a near one.
+            if _places(host) and not _far_away(host):
+                raise JobProblem("An address that is not safe was refused.")
+            return urllib.request.build_opener(_SameServer).open(request, timeout=60)
+        opener = urllib.request.build_opener(direct, _Direct(_far_away), _SameServer)
+        return opener.open(request, timeout=60)
 
     def json(self, url: str, body: Any = None) -> Any:
         try:

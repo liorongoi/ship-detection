@@ -12,6 +12,7 @@ does not hold them.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import logging
 import os
@@ -24,6 +25,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import asdict, replace
 from itertools import islice
 from pathlib import Path
+from typing import Any
 
 from visint_contracts.api import (
     Source,
@@ -37,8 +39,8 @@ from visint_contracts.api import (
 from .internet import Internet, NoAnswer
 from .map_addresses import cleaned, has_marks, same_server, signed, with_query
 from .map_model import COPERNICUS, Kept, Offer, Piece
-from .map_pieces import DEEPEST, look_at, map_tile, pieces_of
-from .map_services import REFUSED, kinds_of, question, read
+from .map_pieces import DEEPEST, deepest, look_at, map_tile, pieces_of
+from .map_services import REFUSED, describe, kinds_of, question, read, read_coverage
 from .orthophotos import Orthophotos
 from .problems import JobProblem
 from .sealed import seal, unseal
@@ -46,7 +48,8 @@ from .sealed import seal, unseal
 log = logging.getLogger("visint.sources")
 
 FILE = "sources.json"
-MOST_ANSWER, MOST_PICTURE = 30 * 10**6, 20 * 10**6  # bytes
+MOST_ANSWER, MOST_PICTURE, MOST_HEIGHTS = 30 * 10**6, 20 * 10**6, 80 * 10**6  # bytes
+LONGEST_S = 120  # for one answer
 MOST_LAYERS, MOST_SOURCES = 2000, 50
 KINDS = {b"\x89PN": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIF": "image/webp"}
 TIFF = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")
@@ -135,6 +138,7 @@ class Sources:
             built_in=one.built_in,
             problem=problem,
             credit=one.credit,
+            deepest=deepest(one),
         )
 
     def shown(self, number: str) -> Source | None:
@@ -207,6 +211,8 @@ class Sources:
             one = replace(one, layer=layer.name, about=one.about | {"title": layer.title})
             if one.kind in ("wms", "wmts"):
                 one = replace(one, about=one.about | layer.about)
+            if one.kind == "wcs":
+                one = read_coverage(one, self._get(one, describe(one)))
         return self._keep(one)
 
     def _ask(self, request: SourceLook) -> tuple[Kept, Offer]:
@@ -221,7 +227,7 @@ class Sources:
             self.internet.near(host),
             user=request.user,
             password=seal(request.password),
-            about={"extra": extra} if extra else {},
+            about={"extra": seal(json.dumps(extra))} if extra else {},
         )
         if not one.local and not self.internet.on:
             raise JobProblem(
@@ -245,38 +251,38 @@ class Sources:
     # ---- requests ----
 
     def _get(self, one: Kept, url: str, most: int = MOST_ANSWER) -> bytes:
-        if extra := one.about.get("extra"):
-            url = with_query(url, extra)
         headers = {}
-        # A password goes only to the server that it was given for.
-        if not same_server(url, one.address):
-            pass
-        elif has_marks(one.address):
-            url = signed(url, one)
-        elif one.user:
-            words = f"{one.user}:{unseal(one.password)}".encode()
-            headers["authorization"] = f"Basic {base64.b64encode(words).decode()}"
+        # A key, a user and a password go only to the server that they were given for.
+        if same_server(url, one.address):
+            extra = json.loads(unseal(one.about["extra"]) or "{}") if "extra" in one.about else {}
+            url = with_query(url, extra) if extra else url
+            if has_marks(url):
+                url = signed(url, one)
+            elif one.user or one.password:
+                words = f"{one.user}:{unseal(one.password)}".encode()
+                headers["authorization"] = f"Basic {base64.b64encode(words).decode()}"
+        # From here on the address may hold a password. It is in the errors too, so they end here.
         try:
             with self.internet.source(url, one.address, one.local, headers) as answer:
-                content = answer.read(most + 1)
+                content = _whole(answer, most)
         except urllib.error.HTTPError as error:
-            if error.code in (401, 403):
-                raise JobProblem(REFUSED) from error
-            if error.code in (400, 404, 204):
-                raise Missing("The service has nothing at this place.") from error
-            raise NoAnswer("The map service does not answer. Try again later.") from error
-        except OSError as error:
+            code = error.code
+            if code in (401, 403):
+                raise JobProblem(REFUSED) from None
+            if code in (400, 404, 204):
+                raise Missing("The service has nothing at this place.") from None
+            raise NoAnswer("The map service does not answer. Try again later.") from None
+        except (OSError, http.client.HTTPException, ValueError):
             raise NoAnswer(
                 "The map service does not answer. Check the address and the connection."
-            ) from error
-        if len(content) > most:
-            raise JobProblem("The map service gave an answer that is too large.")
+            ) from None
         return content
 
     def fetch(self, one: Kept, piece: Piece) -> bytes | None:
         """The picture or heights of one piece as they came, or None if there are none."""
         try:
-            content = self._get(one, piece.url, MOST_PICTURE)
+            most = MOST_HEIGHTS if one.purpose == "heights" else MOST_PICTURE
+            content = self._get(one, piece.url, most)
         except Missing:
             return None
         right = content[:4] in TIFF if one.purpose == "heights" else content[:3] in KINDS
@@ -296,8 +302,8 @@ class Sources:
         if one.purpose == "heights":
             if one.id == "copernicus":
                 self._get(one, f"{COPERNICUS}/tileList.txt")
-            else:
-                read(one, one.kind, self._get(one, question(one, one.kind)))
+            elif not any(self.fetch(one, p) for p in islice(pieces_of(one, look_at(one), 30), 1)):
+                raise JobProblem("The service answers, but gave no heights. Choose another layer.")
             return SourceCheck(seconds=round(time.monotonic() - began, 1), about="It answers.")
         pieces = pieces_of(one, look_at(one), 40_000 if one.kind in ("wms", "arcgis") else 1e6)
         for piece in islice(pieces, 4):
@@ -326,6 +332,19 @@ class Sources:
         except JobProblem:
             return None  # the map's own background stays visible
         return (content, KINDS[content[:3]]) if content else None
+
+
+def _whole(answer: Any, most: int) -> bytes:
+    """All of an answer, if it is not too large and does not trickle in for ever."""
+    end, parts, size = time.monotonic() + LONGEST_S, [], 0
+    while part := answer.read(1 << 16):
+        parts.append(part)
+        size += len(part)
+        if size > most:
+            raise JobProblem("The map service gave an answer that is too large.")
+        if time.monotonic() > end:
+            raise TimeoutError
+    return b"".join(parts)
 
 
 class Missing(JobProblem):

@@ -42,7 +42,8 @@ Geo-registration is an object with three methods, `GeoRegistration` in `workflow
 squares of 2.56 km with coast or land, `sources.py` fetches the map and the heights there, and the
 worker (`fit`) measures how far the image must be moved. The move, in metres to the east and north, is
 kept in the table `registration`. `moves.py` applies it to everything that is shown or stored, and the
-runs get it in `order.json`. Product files are never changed.
+runs get it in `order.json`. Product files are never changed. `image_use.py` keeps a run and a
+registration from using one image together.
 
 The comparison uses the direction of edges, whichever side is brighter, so that radar and optical images
 can be compared (CFOG, Ye et al. 2019, as in the geo-registration project). The squares vote together for
@@ -54,7 +55,7 @@ Measured on 2 January 2027 on images of the Gulf of Oman, against Sentinel-2 ima
 
 | Image | Error before | After | Places checked |
 |---|---|---|---|
-| Sentinel-1C, 19 October 2026, coast only | 52.8 m | 31.2 m | 12 |
+| Sentinel-1C, 19 October 2026, coast only | 52.8 m | 31.2 m | 8 |
 | The same with Copernicus heights, 90 m | 57.3 m | 20.9 m | 12 |
 | Sentinel-2B, 19 October 2026 | 1.8 m | 1.2 m | 20 |
 | Landsat 8, 8 July 2021 | 17.5 m | 4.7 m | 9 |
@@ -64,7 +65,11 @@ does everywhere. The accepted error is 30 m at first because of the Sentinel-1 r
 displaced by 5 km was refused in all three tries. Landsat 9 is read by the same code and was not tried. The map
 itself has errors too, which these numbers do not show: they say how well the image fits the map.
 
-A new kind of service needs a reader in `map_services.py`, a branch in `map_pieces.py` and an answer in `tests/map_server.py`.
+The map services are in layers, and each file knows only those above it: `map_model.py` (what a source
+is), `map_addresses.py` (addresses, and passwords in them), `map_services.py` (what a service says of
+itself), `map_pieces.py` (what to ask for a place), `sources.py` (the list, and every question), and
+`registration.py`. Only `internet.py` opens a connection. A new kind of service needs a reader in
+`map_services.py`, a branch in `map_pieces.py` and an answer in `tests/map_server.py`.
 
 ## The way of an image
 

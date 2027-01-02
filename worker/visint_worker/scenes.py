@@ -7,6 +7,7 @@ is no data.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from types import TracebackType
 from typing import Self
@@ -24,6 +25,7 @@ from rasterio.vrt import WarpedVRT
 from rasterio.windows import Window
 from visint_contracts.detector import Satellite
 
+from .land import METRES_PER_DEGREE
 from .products import Product, ProductError
 from .rasters import IMAGES, open_raster
 from .tiling import Tile
@@ -113,22 +115,42 @@ class Scene:
 
     def lonlat(self, column: float, row: float) -> tuple[float, float]:
         grid = self.transform  # always north up, so no rotation terms
-        return self._to_degrees.transform(grid.a * column + grid.c, grid.e * row + grid.f)
+        return self.to_degrees.transform(grid.a * column + grid.c, grid.e * row + grid.f)
 
     def pixel(self, lon: float, lat: float) -> tuple[float, float]:
         grid = self.transform
-        x, y = self._to_degrees.transform(lon, lat, direction="INVERSE")
+        x, y = self.to_degrees.transform(lon, lat, direction="INVERSE")
         return (x - grid.c) / grid.a, (y - grid.f) / grid.e
 
     def _set_grid(self, crs: CRS, transform: Affine, width: int, height: int) -> None:
         self.crs, self.transform = crs, transform
         self.width, self.height = width, height
-        self._to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+        self.to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
 
     def move(self, east_m: float, north_m: float) -> None:
         """Places the image where geo-registration found it. Its pixels stay as they are (GEO-4)."""
         self.moved = (east_m, north_m)
-        self.transform = Affine.translation(east_m, north_m) * self.transform
+        lon, lat = self._middle()
+        there = lon + east_m / _wide(lat), lat + north_m / METRES_PER_DEGREE
+        x, y = self.to_degrees.transform((lon, there[0]), (lat, there[1]), direction="INVERSE")
+        self.transform = Affine.translation(x[1] - x[0], y[1] - y[0]) * self.transform
+
+    def true_metres(self, x: float, y: float) -> tuple[float, float]:
+        """A short way on the grid as metres to the east and the north, which `move` takes.
+
+        The north of a grid is up to a few degrees beside the true one.
+        """
+        lon, lat = self._middle()
+        grid = self.transform
+        there = self.lonlat(self.width / 2 + x / grid.a, self.height / 2 + y / grid.e)
+        return (there[0] - lon) * _wide(lat), (there[1] - lat) * METRES_PER_DEGREE
+
+    def _middle(self) -> tuple[float, float]:
+        return self.lonlat(self.width / 2, self.height / 2)
+
+
+def _wide(lat: float) -> float:
+    return METRES_PER_DEGREE * max(0.05, math.cos(math.radians(lat)))
 
 
 class OpticalScene(Scene):

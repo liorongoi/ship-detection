@@ -1,6 +1,6 @@
 // Jobs that work by themselves: where their images come from, what follows, and what came of it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, type Polygon, type Workflow, type WorkflowItem, type WorkflowPlan } from './api';
+import { api, type Polygon, type RegistrationOptions, type Workflow, type WorkflowItem, type WorkflowPlan } from './api';
 import { Bar } from './jobs';
 import { Chart } from './chart';
 import { Pages } from './pages';
@@ -341,7 +341,8 @@ function AreaMap({ area, set, optional, dark }: { area: Polygon | null; set: (ar
 function Process({ plan, change }: Part) {
   const app = useApp();
   const why = app.status?.georegistration;
-  const options = usual(app.sources, plan.georegister_options ?? undefined);
+  // What was saved is shown as it is, also if its map was removed since.
+  const options = plan.georegister_options ? { heights: null, target_m: 30, ...plan.georegister_options } as RegistrationOptions : usual(app.sources);
   return (
     <div className="process">
       <div className={`block${plan.georegister ? ' on' : ''}`}>

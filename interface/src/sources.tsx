@@ -60,12 +60,12 @@ export function SourcesDialog({ close }: { close: () => void }) {
                   {good && found.picture ? <img src={found.picture} alt="" /> : <span className="sign" aria-hidden="true">{source.problem || typeof found === 'string' ? '!' : good ? '✓' : map ? '▦' : '▲'}</span>}
                   <div>
                     <div className="cut" title={source.name}><b>{source.name}</b></div>
-                    <div className="soft cut" title={[source.place, source.layer].filter(Boolean).join(' · ')}>
+                    <div className="soft cut" role={found ? 'status' : undefined} title={[source.place, source.layer].filter(Boolean).join(' · ')}>
                       {typeof found === 'string' ? found : source.problem ?? (good ? `${found.about}${found.seconds ? ` ${t`It took ${found.seconds} seconds.`}` : ''}` : [KIND[source.kind], where(source), source.place].filter(Boolean).join(', '))}
                     </div>
                   </div>
                   <div className="row">
-                    {source.kind !== 'file' && <button disabled={!!busy || !!source.problem} onClick={() => check(source)}>{busy === source.id ? t`Checking…` : t`Check`}</button>}
+                    {source.kind !== 'file' && <button aria-label={t`Check ${source.name}`} disabled={!!busy || !!source.problem} onClick={() => check(source)}>{busy === source.id ? t`Checking…` : t`Check`}</button>}
                     {!source.built_in && <button className="bad" aria-label={t`Remove ${source.name}`} disabled={!!busy} onClick={() => remove(source)}>{t`Remove`}</button>}
                   </div>
                 </div>
@@ -83,8 +83,17 @@ export function SourcesDialog({ close }: { close: () => void }) {
   );
 }
 
-/** Address, user, password and extension one after the other, with one slash between them where none is. */
-function joined(parts: string[]): string {
+/** Address, user, password and extension one after the other. A question or the numbers of a tile stay at the end. */
+function joined(address: string, sign: string[], extension: string): string {
+  const [, server, tile = '', question = ''] = /^(.*?)(\/?\{z\}[^?]*)?(\?.*)?$/s.exec(address.trim())!;
+  if (question.endsWith('=')) return inRow([server! + tile + question, ...sign, extension]);
+  const more = extension.trim();
+  if (/^[?&]/.test(more)) return inRow([server!, ...sign, tile]) + question + (question ? '&' : '?') + more.slice(1);
+  return inRow([server!, ...sign, tile, more]) + question;
+}
+
+/** With one slash between them where none is. */
+function inRow(parts: string[]): string {
   return parts.map((part) => part.trim()).filter(Boolean).reduce((all, part) => {
     if (all.endsWith('/') && part.startsWith('/')) return all + part.slice(1);
     return !all || /[/?&=]$/.test(all) || /^[/?&.]/.test(part) ? all + part : `${all}/${part}`;
@@ -105,9 +114,9 @@ function AddService({ purpose, back, close }: { purpose: Source['purpose']; back
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const map = purpose === 'map';
-  const sign = (one: string, two: string) => (standard ? [] : [user && one, password && two]);
-  const asked = { purpose, address: joined([address, ...sign('{user}', '{password}'), extension]), user, password };
-  const shown = joined([address, ...sign(user, '••••••'), extension]);
+  const sign = (one: string, two: string) => (standard ? [] : [user && one, password && two].filter(Boolean));
+  const asked = { purpose, address: joined(address, sign('{user}', '{password}'), extension), user, password };
+  const shown = joined(address, sign(user, '••••••'), extension);
   const step = async (work: () => Promise<void>) => {
     setBusy(true);
     setProblem('');
@@ -133,7 +142,7 @@ function AddService({ purpose, back, close }: { purpose: Source['purpose']; back
         <h2>{map ? t`Add a map service` : t`Add a height service`}</h2>
         <p className="soft">{map ? t`Paste the address of a WMS, WMTS, ArcGIS or map tile service, on the internet or in your own network.` : t`Paste the address of a WCS or ArcGIS ImageServer, on the internet or in your own network.`}</p>
         <label className="field">{t`Address`}
-          <input autoFocus type="url" dir="ltr" required placeholder={map ? 'https://maps.example.com' : 'https://heights.example.com'} value={address} disabled={busy} onChange={change(setAddress)} />
+          <input autoFocus type="text" inputMode="url" autoComplete="off" spellCheck={false} dir="ltr" required placeholder={map ? 'https://maps.example.com' : 'https://heights.example.com'} value={address} disabled={busy} onChange={change(setAddress)} />
         </label>
         <div className="columns three">
           <label>{t`User`}<input autoComplete="off" dir="ltr" value={user} disabled={busy} onChange={change(setUser)} /></label>

@@ -454,13 +454,13 @@ export class Chart {
   }
 
   /** Online maps in place of the background, and sea marks. The service fetches them. */
-  setOnlineMaps(base: 'satellite' | 'streets' | { source: string } | null, seamarks: boolean) {
+  setOnlineMaps(base: 'satellite' | 'streets' | { source: string; deepest: number } | null, seamarks: boolean) {
     this.when(() => {
       for (const [id, name, under] of [['online', base, 'world-border'], ['seamarks', seamarks ? 'seamarks' : null, 'hidden']] as const) {
         if (this.map.getLayer(id)) this.map.removeLayer(id);
         if (this.map.getSource(id)) this.map.removeSource(id);
         if (!name) continue;
-        const [path, maxzoom] = typeof name === 'object' ? [`sources/${name.source}/tiles`, 19] : [`online-maps/${name}`, DEEPEST[name]];
+        const [path, maxzoom] = typeof name === 'object' ? [`sources/${name.source}/tiles`, name.deepest] : [`online-maps/${name}`, DEEPEST[name]];
         this.map.addSource(id, { type: 'raster', tileSize: 256, maxzoom, tiles: [`${location.origin}/api/${path}/{z}/{x}/{y}`] });
         // Under the orthophotos, which are the operator's own.
         this.map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0 } }, id === 'online' ? (this.photos[0] ?? under) : under);

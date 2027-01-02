@@ -768,6 +768,73 @@ test('an image is registered by itself or before a search, and its result can be
   expect(service.asked.some((one) => one.startsWith('POST jobs '))).toBe(false);
 });
 
+const ADDRESSES = [
+  // address, extension, and the two together with the user and the password
+  ['https://a.example/wms?map=sea', '', 'https://a.example/wms/{user}/{password}?map=sea'],
+  ['https://a.example/t/{z}/{x}/{y}', '.png', 'https://a.example/t/{user}/{password}/{z}/{x}/{y}.png'],
+  ['https://a.example/t/{z}/{x}/{y}.png', '?style=1', 'https://a.example/t/{user}/{password}/{z}/{x}/{y}.png?style=1'],
+  ['https://a.example/wms?map=sea', '&style=1', 'https://a.example/wms/{user}/{password}?map=sea&style=1'],
+  ['https://a.example/wms?key=', '', 'https://a.example/wms?key={user}/{password}'],
+];
+test('the user and the password come before a question and before the numbers of a tile', async ({ page }) => {
+  await maps(page);
+  await page.click('dialog >> text=Add a service');
+  await page.getByLabel('User', { exact: true }).fill('navy');
+  await page.getByLabel('Password', { exact: true }).fill('example1234');
+  for (const [address, extension, whole] of ADDRESSES) {
+    await page.getByLabel('Address', { exact: true }).fill(address);
+    await page.getByLabel('Extension').fill(extension);
+    await expect(page.locator('dialog .final bdi')).toHaveText(whole.replace('{user}', 'navy').replace('{password}', '••••••'));
+  }
+});
+
+test('the choices of the step before a search are the ones that are sent', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator('.side .item:not(.group) input:enabled').first().check();
+  await page.locator('.begin input[type=checkbox]').check();
+  await page.locator('.begin .row.first button').click();
+  await page.getByLabel('Accepted error').selectOption('10');
+  await page.click('dialog >> text=Done');
+  await expect(page.locator('.begin .row.first button')).toContainText('10 m');
+  await page.locator('.begin button.main').click();
+  await expect.poll(() => service.asked.findLast((one) => one.startsWith('POST registrations '))).toContain('"target_m":10');
+});
+
+test('a correction that failed leaves the earlier one, and a problem is seen above the window', async ({ page }) => {
+  service.data.images[13].registration = { ...REGISTERED, state: 'failed', applied: true, before_m: null, check_m: null, pictures: 0, note: 'It was stopped.' };
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const row = page.locator(`.item button[title="${service.data.images[13].name}"]`);
+  while (!(await row.count())) await page.click('text=Next ›');
+  await row.click();
+  await expect(page.locator('.position b')).toHaveText('The earlier correction stays');
+  await page.locator('.position button').click();
+  await expect(page.locator('dialog')).not.toContainText('Error now');
+  await page.route('**/api/registrations/*', (route) => route.fulfill({ status: 409, json: { message: 'This image is being processed. Stop the run first.' } }));
+  await page.click('dialog >> text=Put it back');
+  await expect(page.locator('#toast')).toContainText('being processed');
+  const above = await page.locator('#toast').evaluate((e) => {
+    e.closest('body').querySelector('dialog').style.pointerEvents = 'none';
+    return e.matches(':popover-open');
+  });
+  expect(above).toBe(true);
+});
+
+test('keys do nothing behind the result of a geo-registration', async ({ page }) => {
+  service.data.images[13].registration = { ...REGISTERED, reference: 'Office map server' };
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const row = page.locator(`.item button[title="${service.data.images[13].name}"]`);
+  while (!(await row.count())) await page.click('text=Next ›');
+  await row.click();
+  await page.locator('.position button').click();
+  await page.locator('dialog.alone').waitFor();
+  await page.keyboard.press('g');
+  await expect(page.locator('dialog.alone')).toBeVisible();
+  await expect(page.locator('nav [aria-current=page]')).toContainText('Map');
+});
+
 for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
   test(`geo-registration fits ${width} x ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });

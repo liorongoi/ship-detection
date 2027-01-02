@@ -734,9 +734,9 @@ def create_app(
         service.registrations.start_all(request.image_ids, request.options, request.run)
 
     @app.delete("/api/registrations/{image_id}", status_code=204, responses=problems)
-    def undo_registration(image_id: str) -> None:
+    def undo_registration(image_id: str, only_stop: bool = False) -> None:
         """Stops it, or puts the image back where its files say."""
-        service.registrations.undo(image_id)
+        service.registrations.undo(image_id, only_stop)
 
     @app.get(
         "/api/registrations/{image_id}/{number}/{when}",

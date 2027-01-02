@@ -3350,6 +3350,16 @@
               "type": "string",
               "title": "Image Id"
             }
+          },
+          {
+            "name": "only_stop",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Only Stop"
+            }
           }
         ],
         "responses": {
@@ -10597,6 +10607,18 @@
             "type": "string",
             "title": "Credit",
             "default": ""
+          },
+          "deepest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deepest",
+            "description": "Last level of its tiles. Empty if it cannot lie under the images"
           }
         },
         "additionalProperties": false,

@@ -21,7 +21,7 @@ import io
 import json
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -48,14 +48,16 @@ PIXEL = 10.0  # metres on the ground
 SIDE = 256  # pixels of a place
 REACH = 60  # pixels to each side in which the shift is looked for
 MARGIN = 6  # pixels of water beside the coast that still count
-MOST_PLACES, LEAST_PLACES, LEAST_CHECKS = 60, 9, 5
+MOST_PLACES, LEAST_CHECKS = 60, 5
+LEAST_PLACES = 3 * LEAST_CHECKS  # as every third place is a check
 WAYS = 9  # directions of an edge, over half a turn
 SOFT = {Satellite.SENTINEL_1: 2.0}  # the blur before the comparison, in pixels, for the speckle
 CLEAR = 8.0  # the peak of all places together, in standard deviations of the rest
 RIVAL = 0.9  # a second peak at one place must stay below this share of the best
 PICTURES, SQUARES = 3, 8
 BAND = {Satellite.SENTINEL_1: "VV", Satellite.SENTINEL_2: "B04"}  # and B8 of Landsat
-MAPS = ("GTiff", "JPEG", "PNG")
+MAPS = ("GTiff", "JPEG", "PNG", "WEBP")
+HEIGHTS = ("GTiff", "DTED", "SRTMHGT")
 Box = tuple[float, float, float, float]
 
 
@@ -92,14 +94,18 @@ def choose(scene: Scene, land: LandMap, heights: bool) -> list[Place]:
     for row in range(int(high // side)):
         for column in range(int(wide // side)):
             left, top = grid.c + column * side, grid.f - row * side
-            lon, lat = scene._to_degrees.transform(left + side / 2, top - side / 2)
+            lon, lat = scene.to_degrees.transform(left + side / 2, top - side / 2)
+            place = Place(left, top, False)
+            west, _, east, _ = scene.to_degrees.transform_bounds(*place.bounds(REACH + 4))
+            if west > east:
+                continue  # over the date line, where no map goes on
             try:
                 share = float(land.grid(lon, lat, side / 2, 80.0).mean())
             except KeyError:
                 continue
             coast = 0.08 < share < 0.92
             if coast or (share >= 0.92 and heights):
-                found.append((0 if coast else 1, abs(share - 0.5), Place(left, top, coast)))
+                found.append((0 if coast else 1, abs(share - 0.5), replace(place, coast=coast)))
     # The best of each part of the image first, then the second best, and so on.
     parts: dict[tuple[int, int], list] = {}
     for one in sorted(found, key=lambda f: f[:2]):
@@ -205,6 +211,7 @@ class Pieces:
 
     def __init__(self, about: dict, crs: object, bands: int) -> None:
         self._crs, self._bands = crs, bands
+        self._formats = HEIGHTS if bands == 1 else MAPS
         self.found = False  # whether there was anything at any place
         self._pieces: list[tuple[dict, Box]] = []
         self._files: list[tuple[Path, Box]] = []
@@ -214,7 +221,7 @@ class Pieces:
                 self._pieces.append((piece, box))
         for path in about.get("files", []):
             try:
-                with open_raster(path, MAPS, most_bands=16) as source:
+                with open_raster(path, self._formats, most_bands=16) as source:
                     picture = source.count > 1 or source.dtypes[0] == "uint8"
                     if source.crs and not (bands == 1 and picture):
                         box = transform_bounds(source.crs, "EPSG:4326", *source.bounds)
@@ -247,7 +254,7 @@ class Pieces:
                 continue
             path = about if isinstance(about, Path) else about["path"]
             try:
-                with open_raster(path, MAPS, most_bands=16) as source:
+                with open_raster(path, self._formats, most_bands=16) as source:
                     pixels, place_of, crs = self._part(
                         source, None if isinstance(about, Path) else about,
                         (west, south, east, north),
@@ -301,8 +308,8 @@ class Pieces:
             pixels[(pixels < -500) | (pixels > 9000)] = np.nan  # what some files use for "none"
         if len(pixels) < self._bands:
             pixels = np.repeat(pixels, self._bands, axis=0)
-        inside = place * Affine.translation(window.col_off, window.row_off)
-        inside *= Affine.scale(window.width / shape[1], window.height / shape[0])
+        inside = place @ Affine.translation(window.col_off, window.row_off)
+        inside @= Affine.scale(window.width / shape[1], window.height / shape[0])
         return pixels, inside, crs
 
 
@@ -466,7 +473,7 @@ def plan(folder: Path) -> None:
         places = choose(scene, land, heights=not radar or order.get("with_heights", False))
         if len(places) < LEAST_PLACES:
             raise ProductError("This image shows too little coast and land to compare with a map.")
-        boxes = [scene._to_degrees.transform_bounds(*place.bounds(REACH + 4)) for place in places]
+        boxes = [scene.to_degrees.transform_bounds(*place.bounds(REACH + 4)) for place in places]
     write = {
         "pixel_m": PIXEL,
         "heights": radar,
@@ -497,15 +504,17 @@ def fit(folder: Path) -> Fit:
                 used.append(place)
                 stack.append(found)
         result = judge(stack, order["target_m"])
+        on_grid = (result.east_m, result.north_m)
+        east, north = scene.true_metres(*on_grid) if any(on_grid) else on_grid
+        result = replace(result, east_m=round(east, 2), north_m=round(north, 2))
         pictures = 0
         if result.check_m is not None:
-            shift = (result.east_m, result.north_m)
             ranked = sorted(
                 zip(used, stack, strict=True), key=lambda u: (not u[0].coast, -u[1].max())
             )
             for number, (place, _) in enumerate(ranked[:PICTURES]):
                 photo = map_.at(place)
-                for when, by in (("before", (0.0, 0.0)), ("after", shift)):
+                for when, by in (("before", (0.0, 0.0)), ("after", on_grid)):
                     _chess(
                         photo, see(scene, place, shift=by), radar, folder / f"{when}-{number}.webp"
                     )
@@ -538,7 +547,7 @@ def _compare(
     seen = see(scene, place, high, lean.at(*middle) if lean and high is not None else (0, 0))
     if (seen <= 0).mean() > 0.02:
         return None
-    lon, lat = scene._to_degrees.transform(*middle)
+    lon, lat = scene.to_degrees.transform(*middle)
     try:
         ground = land.grid(lon, lat, SIDE * PIXEL / 2, PIXEL)[:SIDE, :SIDE].astype(np.float32)
     except KeyError:

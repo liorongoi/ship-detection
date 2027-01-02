@@ -3090,6 +3090,11 @@ export interface components {
              * @default
              */
             credit: string;
+            /**
+             * Deepest
+             * @description Last level of its tiles. Empty if it cannot lie under the images
+             */
+            deepest?: number | null;
         };
         /** SourceAdd */
         SourceAdd: {
@@ -6471,7 +6476,9 @@ export interface operations {
     };
     undo_registration_api_registrations__image_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                only_stop?: boolean;
+            };
             header?: never;
             path: {
                 image_id: string;

@@ -200,7 +200,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
 .two-lines { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2 }
 .answers .item { grid-template-columns: auto minmax(0, 1fr) }
 .drop { border: 2px dashed var(--main); border-radius: .6rem; padding: 1.2rem; text-align: center; display: grid; gap: .5rem; justify-items: center }
-#toast { position: fixed; left: 50%; bottom: 1.2rem; translate: -50% 0; background: #06161c; color: #fff; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid #ffffff55; visibility: hidden; z-index: 5; display: flex; gap: .8rem; align-items: center; max-width: 90vw }
+#toast { position: fixed; inset: auto auto 1.2rem 50%; margin: 0; translate: -50% 0; background: #06161c; color: #fff; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid #ffffff55; visibility: hidden; z-index: 5; display: flex; gap: .8rem; align-items: center; max-width: 90vw }
 #toast.on { visibility: visible }
 #toast button { background: #f8d682; color: #12263a; min-height: 2rem }
 .answers.sources { height: min(17rem, 42vh) } .sources .item { grid-template-columns: 3rem minmax(0, 1fr) auto } .sources .item img { width: 3rem; height: 3rem; object-fit: cover; border-radius: .3rem } .sign { text-align: center; color: var(--soft); font-size: 1.3rem }

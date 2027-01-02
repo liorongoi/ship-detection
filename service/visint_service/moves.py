@@ -10,9 +10,9 @@ from typing import Any
 from visint_contracts.api import Registration
 from visint_worker.land import METRES_PER_DEGREE
 
+from .image_use import ACTIVE
 from .shapefiles import ShapefileWriter
 
-ACTIVE = ("waiting", "running")
 Move = tuple[float, float]  # metres to the east and to the north
 
 
@@ -47,6 +47,19 @@ def shown(db: sqlite3.Connection, image_id: str) -> Registration | None:
         pictures=0 if active else result.get("pictures", 0),
         applied=bool(east or north),
     )
+
+
+def searched_before(db: sqlite3.Connection, image_id: str) -> bool:
+    return bool(
+        db.execute(
+            "SELECT 1 FROM job WHERE image_id = ? AND state = 'done'", (image_id,)
+        ).fetchone()
+    )
+
+
+def on_earth(lon: float, lat: float) -> Move:
+    """The same place with a longitude from -180 to 180, also after a step over the date line."""
+    return lon if -180 <= lon <= 180 else (lon + 180) % 360 - 180, lat
 
 
 def move(db: sqlite3.Connection, image_id: str, to: Move) -> None:
@@ -89,11 +102,12 @@ def move(db: sqlite3.Connection, image_id: str, to: Move) -> None:
     ).fetchall()
     db.executemany(
         "UPDATE detection SET lon = ?, lat = ?, outline = ? WHERE id = ?",
-        [(*moved(r["lon"], r["lat"]), shape(r["outline"]), r["id"]) for r in found],
+        [(*on_earth(*moved(r["lon"], r["lat"])), shape(r["outline"]), r["id"]) for r in found],
     )
     lines = db.execute("SELECT id, line FROM wake WHERE image_id = ?", (image_id,)).fetchall()
     db.executemany(
         "UPDATE wake SET line = ? WHERE id = ?", [(shape(r["line"]), r["id"]) for r in lines]
     )
-    if found:
+    # A search that found nothing has a shapefile as well, and matches of AIS depend on the place.
+    if found or searched_before(db, image_id):
         ShapefileWriter.mark(db, image_id)

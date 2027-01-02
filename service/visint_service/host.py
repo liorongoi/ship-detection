@@ -23,7 +23,7 @@ from .problems import JobProblem
 
 LIBRARIES, CHOSEN = "libraries", "algorithm"
 # What the operator chose for the app, and not for one library.
-SETTINGS = ("language", "online", "processor", REPORT)
+SETTINGS = ("language", "online", "processor", "sources.json", REPORT)
 
 
 class Host:

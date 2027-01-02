@@ -34,8 +34,6 @@ def pieces_of(one: Kept, box: Box, pixel_m: float) -> Iterator[Piece]:
     if one.kind == "wmts":
         return _matrix_tiles(one, box, pixel_m, middle)
     crs = one.about.get("crs") or MERCATOR
-    if one.kind == "wcs":
-        crs = "EPSG:4326"
     left, bottom, right, top = _project(box, crs)
     flat = CRS.from_user_input(crs).is_geographic
     stretch = math.cos(math.radians(middle))
@@ -58,23 +56,24 @@ def _picture(one: Kept, crs: str, box: Box, width: int, height: int) -> Piece:
     left, bottom, right, top = box
     if one.kind == "wms":
         new = not one.about["version"].startswith("1.1")
-        north = new and crs != "CRS:84" and north_first(crs)
+        north = new and north_first(crs)
         corners = (bottom, left, top, right) if north else box
         query = {
             "service": "WMS", "request": "GetMap", "version": "1.3.0" if new else "1.1.1",
-            "layers": one.layer, "styles": "", "crs" if new else "srs": crs,
+            "layers": one.layer, "styles": "", 
+            "crs" if new else "srs": one.about["called"],
             "bbox": ",".join(f"{v:.9f}" for v in corners), "width": width, "height": height,
-            "format": one.about["format"],
+            "format": one.about["format"], "transparent": "true",
         }  # fmt: skip
         url = with_query(one.address, query)
     elif one.kind == "wcs":
-        # GeoServer, MapServer and ArcGIS take these names of the axes.
         query = {
             "service": "WCS", "request": "GetCoverage", "version": "2.0.1",
             "coverageId": one.layer, "format": "image/tiff",
         }  # fmt: skip
         url = with_query(one.address, query)
-        url += f"&subset=Long({left:.7f},{right:.7f})&subset=Lat({bottom:.7f},{top:.7f})"
+        across, up = one.about["axes"]
+        url += f"&subset={across}({left:.7f},{right:.7f})&subset={up}({bottom:.7f},{top:.7f})"
     else:
         heights = one.purpose == "heights"
         image = one.about["server"] == "ImageServer"
@@ -162,7 +161,6 @@ def _matrix_tile(one: Kept, level: dict, x: int, y: int) -> Piece:
         }.items():  # fmt: skip
             url = re.sub(f"{{{key}}}", lambda _, v=value: urllib.parse.quote(str(v), safe=":"), url,
                          flags=re.IGNORECASE)  # fmt: skip
-        url = urllib.parse.urljoin(one.address, url)
     else:
         url = with_query(
             about["kvp"] or one.address,
@@ -186,8 +184,22 @@ def _copernicus(lon: int, lat: int) -> Piece:
     return Piece(f"{COPERNICUS}/{name}/{name}.tif", "EPSG:4326", lon, lat + 1, 0, 0, 0, 0)
 
 
+def deepest(one: Kept) -> int | None:
+    """The last level at which a source can lie under the images. None if its grid does not fit."""
+    if one.purpose != "map" or one.kind == "folder":
+        return None
+    if one.kind in ("xyz", "online"):
+        return int(one.about.get("deepest", 19))
+    if one.kind == "wmts":
+        return max((z for z in range(DEEPEST + 1) if map_tile(one, z, 0, 0)), default=None)
+    return 20 if one.about.get("crs", MERCATOR) == MERCATOR else None
+
+
 def look_at(one: Kept) -> Box:
     """A place for the small picture of a check."""
+    if one.kind == "wcs":
+        lon, lat = one.about["middle"]
+        return (lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01)
     if one.kind == "wmts" and one.about["levels"]:
         level = min(one.about["levels"], key=lambda v: v["count"][0] * v["count"][1])
         x = level["left"] + level["pixel"] * level["side"][0] * level["count"][0] / 2
