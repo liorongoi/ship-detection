@@ -466,7 +466,7 @@ def _error(apart: Iterable[tuple[float, float]]) -> float:
 
 def plan(folder: Path) -> None:
     order = json.loads((folder / "order.json").read_text("utf-8"))
-    product = recognise(Path(order["product"]))
+    product = recognise(Path(order["product"]), order.get("sea_level", False))
     radar = product.satellite == Satellite.SENTINEL_1
     land = LandMap(Path(order["land"]))
     with _open(product) as scene:
@@ -491,7 +491,7 @@ def fit(folder: Path) -> Fit:
         Place(p["left"], p["top"], p["coast"])
         for p in json.loads((folder / "plan.json").read_text("utf-8"))["places"]
     ]
-    product = recognise(Path(order["product"]))
+    product = recognise(Path(order["product"]), order.get("sea_level", False))
     radar = product.satellite == Satellite.SENTINEL_1
     land = LandMap(Path(order["land"]))
     with _open(product) as scene:

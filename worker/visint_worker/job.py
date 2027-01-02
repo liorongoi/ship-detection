@@ -62,6 +62,7 @@ class Order:
     allow_gpu: bool = True
     learned: dict | None = None  # the operator's own training of the detector
     move: Sequence[float] = (0, 0)  # by geo-registration, metres to the east and to the north
+    sea_level: bool = False  # see `Product`; not in orders from before the app knew it
 
     @classmethod
     def read(cls, folder: Path) -> Order:
@@ -237,8 +238,8 @@ def run_job(folder: Path, say: Callable[[dict], None], paused: threading.Event) 
     """Does the job, or the rest of it. False if it was paused before the end."""
     order = Order.read(folder)
     say({"stage": "Opening the image"})
-    product = recognise(Path(order.product))
-    earlier = recognise(Path(order.earlier)) if order.earlier else None
+    product = recognise(Path(order.product), order.sea_level)
+    earlier = recognise(Path(order.earlier), order.sea_level) if order.earlier else None
     if order.threads:
         torch.set_num_threads(order.threads)
     choice = choose_device(allow_gpu=order.allow_gpu)
@@ -261,7 +262,9 @@ def run_job(folder: Path, say: Callable[[dict], None], paused: threading.Event) 
         progress = Progress(folder)
         try:
             count = _helpers(product, order, choice)
-            with more_readers(order.product, order.earlier, about.bands, count) as helpers:
+            with more_readers(
+                order.product, order.earlier, about.bands, count, order.sea_level
+            ) as helpers:
                 if not _search(scene, runner, order, tiles, progress, say, paused, choice, helpers):
                     return False
             say({"stage": "Checking the targets"})
@@ -375,7 +378,10 @@ def _result(
 def finish_early(folder: Path) -> bool:
     """Writes the targets of a job that was stopped half-way (JOB-6). Needs no detector."""
     order, progress = Order.read(folder), Progress(folder)
-    product, plugin = recognise(Path(order.product)), read_plugin(Path(order.plugin))
+    product, plugin = (
+        recognise(Path(order.product), order.sea_level),
+        read_plugin(Path(order.plugin)),
+    )
     total = progress.about["tiles"] if progress.about else 0
     with open_scene(product, move=order.move) as scene:
         joined = join(plugin, plugin.detector(product.satellite), progress.found)

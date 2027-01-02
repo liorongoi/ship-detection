@@ -25,6 +25,7 @@ from rasterio.vrt import WarpedVRT
 from rasterio.windows import Window
 from visint_contracts.detector import Satellite
 
+from .geoid import sea_height
 from .land import METRES_PER_DEGREE
 from .products import Product, ProductError
 from .rasters import IMAGES, open_raster
@@ -246,13 +247,19 @@ def utm_zone(lon: float, lat: float) -> CRS:
     return CRS.from_epsg((32600 if lat >= 0 else 32700) + min(int((lon + 180) // 6) + 1, 60))
 
 
-def at_sea_level(points: list[GroundControlPoint], width: int) -> list[GroundControlPoint]:
-    """Moves control points that lie on high ground to where the sea would be.
+def at_sea_level(
+    points: list[GroundControlPoint], width: int, real: bool = True
+) -> list[GroundControlPoint]:
+    """Moves control points to where the sea would be.
 
     The points of a radar product follow the terrain. On a mountain they are off to
     the side of the sea-level position by height / tan(incidence angle), away from
     the satellite. A coast with mountains behind it then pulls nearby targets as much
     as several hundred metres out of place, because points are 20 km apart.
+
+    The heights count from the ellipsoid, and a product gives the sea height 0. The real sea lies up
+    to 107 m below it or 85 m above it, which moves everything by about as much. `real` is for
+    images that the app placed before it knew this.
     """
     lines: dict[float, list[GroundControlPoint]] = {}
     for point in points:
@@ -269,7 +276,8 @@ def at_sea_level(points: list[GroundControlPoint], width: int) -> list[GroundCon
         for p in line:
             # The incidence angle of IW products grows from about 30 to 46 degrees.
             angle = np.radians(30 + 16 * p.col / width)
-            columns = (p.z or 0) / np.tan(angle) / 10
+            sea = sea_height(p.x, p.y) if real else 0
+            columns = ((p.z or 0) - sea) / np.tan(angle) / 10
             moved.append(
                 GroundControlPoint(
                     row=p.row, col=p.col, x=p.x - columns * step_x, y=p.y - columns * step_y, z=0
@@ -298,6 +306,7 @@ class Sentinel1Scene(Scene):
     ) -> None:
         super().__init__()
         self.bands = tuple(bands or self.every)
+        self._real_sea = product.sea_level
         first = self._source(product.bands["VV"])
         points, crs = first.gcps
         if not points or crs is None:
@@ -335,7 +344,7 @@ class Sentinel1Scene(Scene):
         if not points or crs is None:
             self.close()
             raise ProductError("A Sentinel-1 band has no control points.")
-        source = self._with_points(source, at_sea_level(points, source.width), crs)
+        source = self._with_points(source, at_sea_level(points, source.width, self._real_sea), crs)
         # Do not pass a grid or a source projection here: rasterio then ignores the
         # control points without a word. -1 selects a thin plate spline, which
         # passes through every control point.

@@ -37,8 +37,9 @@ def export(images: Iterable[dict], folder: Path) -> tuple[int, int]:
         table.writeheader()
         for image in images:
             try:
-                product = recognise(Path(image["path"]))
-                earlier = recognise(Path(image["earlier"])) if image["earlier"] else None
+                sea_level = image.get("sea_level", False)
+                product = recognise(Path(image["path"]), sea_level)
+                earlier = recognise(Path(image["earlier"]), sea_level) if image["earlier"] else None
                 with open_scene(product, earlier, move=image.get("move", (0, 0))) as scene:
                     bands = [*scene.bands, *(f"earlier {band}" for band in scene.bands)]
                     for target in image["targets"]:

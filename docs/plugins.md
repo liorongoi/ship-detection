@@ -247,7 +247,8 @@ def learn(folder, order, say):
 ```
 
 `order` holds the satellite, the usual cut-off, and each reviewed image with its path, whether it is
-kept apart to compare (`check`), and its targets with `lon`, `lat` and a `label`: `target`, `other`
+kept apart to compare (`check`), how it is placed (`move` and `sea_level`, for `open_scene` and
+`recognise`), and its targets with `lon`, `lat` and a `label`: `target`, `other`
 or `unknown`. `say` tells the progress. `plugins/ships/shipfinder/learn.py` shows all the fields of the
 answer. If the operator chooses a trained version, `load` gets it as `setup.learned`, with its folder,
 file and checksum. Trained versions belong to the name in `learns`, so change that name when the

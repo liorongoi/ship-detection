@@ -40,7 +40,9 @@ def how_many(threads: int | None) -> int:
 class DistantScene:
     """The part of a scene that the search needs, read by another process."""
 
-    def __init__(self, product: str, earlier: str | None, bands: Sequence[str]) -> None:
+    def __init__(
+        self, product: str, earlier: str | None, bands: Sequence[str], sea_level: bool = True
+    ) -> None:
         self._process = subprocess.Popen(  # noqa: S603
             READER,
             stdin=subprocess.PIPE,
@@ -48,7 +50,7 @@ class DistantScene:
             stderr=subprocess.DEVNULL,
             **QUIET,
         )
-        self._send([product, earlier, list(bands)])
+        self._send([product, earlier, list(bands), sea_level])
 
     def _send(self, message: list) -> None:
         self._process.stdin.write(json.dumps(message).encode() + b"\n")
@@ -84,12 +86,12 @@ class DistantScene:
 
 @contextmanager
 def more_readers(
-    product: str, earlier: str | None, bands: Sequence[str], count: int
+    product: str, earlier: str | None, bands: Sequence[str], count: int, sea_level: bool = True
 ) -> Iterator[list]:
     readers: list[DistantScene] = []
     try:
         for _ in range(count):
-            readers.append(DistantScene(product, earlier, bands))
+            readers.append(DistantScene(product, earlier, bands, sea_level))
         yield readers
     finally:
         for reader in readers:
@@ -97,11 +99,11 @@ def more_readers(
 
 
 def serve() -> None:
-    """The reader's side: a line with the paths and bands, then one line for each request."""
+    """The reader's side: a line with what to open, then one line for each request."""
     limit_memory()
     lines, out = sys.stdin.buffer, sys.stdout.buffer
-    *paths, bands = json.loads(lines.readline())
-    products = [recognise(Path(path)) if path else None for path in paths]
+    *paths, bands, sea_level = json.loads(lines.readline())
+    products = [recognise(Path(path), sea_level) if path else None for path in paths]
     with rasterio.Env(GDAL_CACHEMAX=CACHE), open_scene(*products, bands) as scene:
         seen = np.empty(0, np.float32)
         for line in lines:

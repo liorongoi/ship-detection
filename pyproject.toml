@@ -43,6 +43,7 @@ visint_worker = "worker/visint_worker"
 [tool.setuptools.package-data]
 visint_contracts = ["*.sql", "*.json"]
 visint_service = ["interface/**/*"]
+visint_worker = ["*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
