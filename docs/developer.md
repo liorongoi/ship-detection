@@ -57,7 +57,8 @@ truth, so a damaged one is set aside and made again, and it is not in a backup.
   never opens an image.
 - `keep` is called for every import, once the algorithm has accepted the image. It writes a copy
   under a draft name in the home folder, checks it, and renames it, so a half copy is never listed.
-- Others use four methods: `problem`, `search`, `fetch` and `keep`. Another store of images, such as
+- Others use `problem`, `search`, `fetch` and `keep`. `away` tells that an import cannot be saved now,
+  and `saved` which files the app put there itself. Another store of images, such as
   a database server, would stand behind the same methods.
 
 ## The way of an image
