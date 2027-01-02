@@ -876,7 +876,8 @@ export const HEBREW: Record<string, string> = {
   '{0} new results': '{0} תוצאות חדשות',
   // the catalog
   'All footprints': 'כל הגבולות',
-  'Footprints on the map': 'גבולות על המפה',
+  'The map shows all footprints. Press to show only the chosen image': 'המפה מציגה את כל הגבולות. לחצו כדי להציג רק את ההדמאה שנבחרה',
+  'The map shows only the chosen image. Press to show all footprints': 'המפה מציגה רק את ההדמאה שנבחרה. לחצו כדי להציג את כל הגבולות',
   'Satellite': 'לוויין',
   'Landsat 8 and 9': 'Landsat 8 ו-9',
   'Catalog': 'קטלוג',
