@@ -75,6 +75,7 @@ member.refused("POST", "api/close")
 member.refused("POST", "api/images", {"paths": ["/etc/passwd"]})
 member.refused("GET", "api/server-files?path=/etc")
 
+boss("PUT", "api/algorithms", {"name": "bright-spots"})
 [root] = member("GET", "api/server-files")["entries"]
 [image] = member("GET", f"api/server-files?path={root['path']}")["entries"]
 [added] = member("POST", "api/images", {"paths": [image["path"]]})

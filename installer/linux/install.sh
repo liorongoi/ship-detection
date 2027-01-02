@@ -47,7 +47,13 @@ remove_version() {
     rm -rf -- "${app:?}/${1:?}"
 }
 records() { # COMMAND ...: does this with every database of the data, and the settings
-    (cd "${data:?}" && find . -type f '(' -name '*.db*' -o -name server.json ')' -not -path './exchange/*' -exec "$@" {} +)
+    (
+        cd "${data:?}"
+        shopt -s globstar nullglob dotglob
+        for one in ./**/*.db* ./server.json; do
+            [[ ! -f $one || $one == ./exchange/* ]] || "$@" "$one"
+        done
+    )
 }
 undo() { # puts the version before back to work
     trap - EXIT

@@ -47,7 +47,7 @@ else
     ok "Ordinary user $(id -un), no administrator rights needed"
 fi
 missing=()
-for one in tar gzip sha256sum flock setsid realpath awk df stat find mktemp grep sed sort; do
+for one in tar gzip sha256sum flock setsid realpath awk df stat mktemp grep sed sort; do
     has "$one" || missing+=("$one")
 done
 if ((${#missing[@]})); then
@@ -81,7 +81,7 @@ for one in app.tar.gz package.txt checksums.txt install.sh uninstall.sh common.s
     [[ -f $here/$one ]] || { complete=no && fail "$one is missing beside this script. Copy the whole folder again."; }
 done
 if [[ $complete == yes ]]; then
-    if [[ $(stat -c %s "$here/app.tar.gz") == "$(about packed_bytes)" ]]; then
+    if [[ $(stat -Lc %s "$here/app.tar.gz") == "$(about packed_bytes)" ]]; then
         ok "The package is complete. install.sh also compares its checksums."
     else
         fail "app.tar.gz was not copied completely. Copy it again."
@@ -131,7 +131,7 @@ else
         need=$(about unpacked_bytes)
         if [[ $chat == yes ]]; then
             while read -r one; do
-                [[ -f $folder/models/$one ]] || need=$((need + $(stat -c %s "$here/$one")))
+                [[ -f $folder/models/$one ]] || need=$((need + $(stat -Lc %s "$here/$one")))
             done < <(models)
         fi
         free=$(df -P -B1 "$parent" | awk 'NR == 2 {print $4}')

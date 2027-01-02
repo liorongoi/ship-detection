@@ -44,13 +44,19 @@ link=$(grep -o 'https://.*#key=.*' "$HOME/said")
 grep -q "does NOT start by itself" "$HOME/said" # there is neither systemd nor cron in here
 certificate=$folder/data/certificate/certificate.pem
 [[ $(stat -c %a "$folder") == 700 && $(stat -c %a "$folder/data") == 700 ]]
-[[ -z $(find "$folder/data" -type f -perm /077) ]]
+python -c '
+import sys
+from pathlib import Path
+open_to_others = [one for one in Path(sys.argv[1]).rglob("*") if one.is_file() and one.stat().st_mode & 0o077]
+assert not open_to_others, open_to_others' "$folder/data"
+# An algorithm is added as anyone would add one. The made-up image holds no real ship.
+cp -a "$folder/app/current/examples/bright-spots" "$folder/app/current/plugins/"
+"$control" restart
 python /try/use.py first "$link" "$certificate"
 timeout 20 env "LD_LIBRARY_PATH=$(printf '%s:' "$folder"/app/current/python/lib/python3.12/site-packages/nvidia/*/lib)" \
     "$folder/app/current/chat/llama/llama-server" --version
 "$control" status
 [[ $("$control" start) == "It runs already." ]]
-cp -a "$folder/app/current/examples/bright-spots" "$folder/app/current/plugins/"
 
 echo "-- the server dies, and is started again"
 number=
@@ -71,10 +77,18 @@ bash /package/install.sh --without-gpu --folder "$folder" > "$HOME/said"
 python /try/use.py again "$link" "$certificate"
 
 echo "-- nothing was written anywhere else"
-others=$(find / -xdev -newer "$HOME/start" -type f -user "$(id -un)" -not -path '/proc/*' 2> /dev/null || true)
-others+=$(find "$HOME" -newer "$HOME/start" -type f -not -path "$folder/*" -not -path "$HOME/bin/*" \
-    -not -path "$HOME/changed/*" -not -name said)
-[[ -z $others ]] || { echo "Written: $others" && exit 1; }
+python -c '
+import os, sys
+from pathlib import Path
+start, *ours = map(Path, sys.argv[1:])
+for top, folders, files in os.walk("/"):
+    here = Path(top)
+    folders[:] = [f for f in folders if here / f not in (*ours, Path("/proc"), Path("/sys"), Path("/dev"))]
+    for one in (here / f for f in files):
+        about = one.lstat()
+        if about.st_uid == os.getuid() and about.st_mtime > start.stat().st_mtime and one not in ours:
+            sys.exit(f"Written: {one}")
+' "$HOME/start" "$folder" "$HOME/bin" "$HOME/changed" "$HOME/said"
 
 echo "-- uninstall"
 expect "Nothing was removed" bash "$folder/uninstall.sh" < /dev/null
