@@ -938,6 +938,8 @@ export const HEBREW: Record<string, string> = {
   'The server does not answer, or your personal link no longer works. Ask your administrator.': 'השרת אינו עונה, או שהקישור האישי שלכם כבר אינו פועל. פנו למנהל שלכם.',
   'Choosing…': 'בוחרים…',
   'Open the app with your personal link. Your administrator can give you one.': 'פתחו את היישום בקישור האישי שלכם. המנהל שלכם יכול לתת לכם קישור.',
+  'Download': 'הורדה',
+  'Name': 'שם',
   'Download the shapefile': 'הורדת ה-Shapefile',
   'Decided by': 'הוחלט על ידי',
   'Open the app with the new personal link? The one saved in this browser is replaced.': 'לפתוח את התוכנה עם הקישור האישי החדש? הוא יחליף את הקישור השמור בדפדפן הזה.',
