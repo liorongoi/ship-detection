@@ -170,7 +170,7 @@ test('the insights of a job take in its new images, and keep what is shown meanw
   await expect(page.locator('.left-out')).toContainText('3 targets in 1 image');
   await expect(page.locator('.topics >> text="Lanes"')).toHaveAttribute('aria-pressed', 'true');
   expect(gone).toBe(false);
-  await page.click('.left-out >> text=Review');
+  await page.click('.left-out button');
   await expect(page.locator('.side h3')).toHaveText('Fujairah anchorage, daily');
 });
 
@@ -182,4 +182,160 @@ test('a job without results says so in the insights, and not the numbers of anot
   await expect(page.getByLabel('Area').locator('option:checked')).toHaveText('Images from the ground station');
   await expect(page.locator('.known')).toContainText('review the targets');
   expect(service.asked.filter((a) => a.startsWith('POST insights'))).toEqual([]);
+});
+
+const crops = (page) => page.locator('.crop');
+const title = (i) => `.side button[title="${service.data.images[i].name}"]`;
+
+test('a removed image leaves its job open, with all its images', async ({ page }) => {
+  await start(page, grouped(records()));
+  await rows(page).nth(1).locator('.name').click();
+  const name = await page.locator('.side h3').innerText();
+  const gone = await rows(page).nth(1).locator('.name').getAttribute('title');
+  await rows(page).nth(1).locator('.name').click();
+  service.data.images = service.data.images.filter((i) => i.name !== gone);
+  service.change();
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.side h3')).toHaveText(name);
+  await expect(page.getByLabel('Satellite')).toBeVisible();
+});
+
+test('the gallery has the library beside it, and the online search the map', async ({ page }) => {
+  const data = records();
+  data.online = true;
+  data.images = data.images.slice(5, 6);
+  await start(page, data);
+  await page.click('text=Search online');
+  await expect(page.locator('.search')).toBeVisible();
+  await page.click('text=From a file');
+  await page.click('button:text-is("Search")');
+  await page.locator('.search .item .name').first().click();
+  await expect(page.getByLabel('Only the chosen image')).toBeVisible(); // it brings the other outlines back
+  await view(page, 'Gallery');
+  await expect(page.locator('.search')).toHaveCount(0);
+  await expect(page.locator('.side h2')).toHaveText('Images');
+  await page.click('text=Search online');
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('.search .item').first()).toBeVisible();
+});
+
+test('a press beside the targets of the open image keeps the whole job in the gallery', async ({ page }) => {
+  await start(page, grouped(records()));
+  await rows(page).first().locator('.name').click();
+  await expect(crops(page)).toHaveCount(2);
+  await page.keyboard.press('m');
+  await expect(page.locator('.card')).toContainText('Confidence');
+  await page.getByText('Entire image').click();
+  const { x, y, width, height } = await page.locator('canvas').boundingBox();
+  await expect(async () => {
+    await page.mouse.click(x + width * 0.5, y + height * 0.85);
+    await expect(page.locator('.card h3')).toBeVisible({ timeout: 500 }); // the card of the image
+  }).toPass();
+  await page.keyboard.press('m');
+  await expect(crops(page)).toHaveCount(2);
+  await expect(page.getByLabel('Show all images')).toHaveCount(0);
+});
+
+test('Enter looks closer after an image was chosen in the list', async ({ page }) => {
+  await start(page, grouped(records()));
+  await rows(page).first().locator('.name').click();
+  await page.click(title(13));
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('dialog.look')).toBeVisible();
+});
+
+test('each job keeps the marks of its new images, and failed ones are told', async ({ page }) => {
+  const data = working(records());
+  data.workflows[0].counts.unseen = 3;
+  await start(page, data);
+  await rows(page).first().locator('.name').click();
+  await expect(page.locator('.side .item .new')).toHaveCount(2);
+  await expect(page.locator('#toast')).toContainText('1 image of this job failed');
+  await expect(page.locator('.progress')).toContainText('1 failed');
+  for (const item of data.items) item.seen = true;
+  data.workflows[0].counts.unseen = 0;
+  data.images[13].group_id = 'm1';
+  data.items.push({ ...data.items[3], key: 'later', image_id: 'image13', seen: false });
+  data.workflows[1].counts = { ...data.workflows[1].counts, unseen: 1 };
+  service.change();
+  await page.click('text=‹ All jobs');
+  await page.click('.side button[title^="Images from"]');
+  await expect(page.locator('.side .item .new')).toHaveCount(1);
+  await page.click('text=‹ All jobs');
+  await rows(page).first().locator('.name').click();
+  await expect(page.locator('.side .item .new')).toHaveCount(2);
+});
+
+test('a workflow that opens its results by itself leaves the place in Review', async ({ page }) => {
+  const data = working(records());
+  for (const w of data.workflows) w.counts.unseen = 0;
+  await start(page, data);
+  await rows(page).first().locator('.name').click();
+  await page.click(title(5));
+  await page.keyboard.press('ArrowRight');
+  const at = () => crops(page).evaluateAll((all) => all.findIndex((c) => c.matches('[aria-current], [aria-selected=true]')));
+  expect(await at()).toBe(1);
+  data.workflows[2].counts = { ...data.workflows[2].counts, unseen: 1 };
+  service.change();
+  await expect(page.locator('.results h2')).toHaveText('Strait of Hormuz, December');
+  await page.click('nav button:has-text("Review")');
+  await expect(page.locator('.side h3')).toHaveText('Fujairah anchorage, daily');
+  await expect(rows(page).filter({ has: page.locator(`.name[title="${data.images[5].name}"]`) })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(at).toBe(1);
+});
+
+test('undo shows a target of another job in its image', async ({ page }) => {
+  const data = grouped(records());
+  data.images[5].group_id = 'g1'; data.images[13].group_id = 'g2';
+  await start(page, data);
+  await page.click('.side button[title^="Fujairah"]');
+  await page.click(title(5));
+  await page.keyboard.press('m');
+  await page.getByLabel('Only the chosen image').click(); // all images of the job
+  await page.locator('.card').waitFor();
+  await view(page, 'Gallery');
+  await crops(page).first().locator('button').click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('d');
+  await expect.poll(() => service.asked.some((a) => a.startsWith('PATCH targets'))).toBe(true);
+  await page.click('text=‹ All jobs');
+  await page.click('.side button[title^="Week 51"]');
+  await expect(crops(page).first()).toBeVisible();
+  await page.keyboard.press('m');
+  await expect(page.locator('.card')).toContainText('Confidence');
+  await page.keyboard.press('u');
+  await expect(page.locator('.side h3')).toContainText('Fujairah');
+  await expect(page.locator('.card')).toContainText('Confidence');
+});
+
+test('images that are added in an open job go into it', async ({ page }) => {
+  await start(page, grouped(records()));
+  await page.click('.side button[title^="Week 51"]');
+  await page.click('.side >> text=Add');
+  await expect(page.locator('dialog')).toContainText('They go into the job Week 51.');
+  expect(await page.evaluate(misfits)).toEqual([]);
+  await page.click('text=Choose files');
+  await expect.poll(() => service.asked).toContain('PUT images/group {"image_ids":["image7"],"group":{"id":"g2"}}');
+});
+
+test('the insights stay at their place and their colours while a job goes on, and with all jobs', async ({ page }) => {
+  const data = working(records());
+  for (const image of data.images) image.to_review = 0;
+  await start(page, data);
+  await page.click('nav button:has-text("Insights")');
+  const before = await page.getByLabel('Area').locator('option:checked').innerText();
+  const colours = page.locator('.stage select');
+  await colours.selectOption('occupied');
+  const asked = () => service.asked.filter((a) => a.startsWith('POST insights')).length;
+  const count = asked();
+  data.images[13].state = 'reviewed'; data.images[13].targets += 1;
+  service.change();
+  await expect.poll(asked).toBeGreaterThanOrEqual(count);
+  await expect(colours).toHaveValue('occupied');
+  await page.click('.topics >> text="Unusual"');
+  await page.locator('.finding, .side').getByRole('button', { name: 'Show', exact: true }).first().click();
+  await expect(page.locator('canvas')).toBeVisible();
+  await page.click('nav button:has-text("Insights")');
+  await expect(page.getByLabel('Area').locator('option:checked')).toHaveText(before);
 });

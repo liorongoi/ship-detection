@@ -64,6 +64,9 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   const its = useMemo(() => areas?.filter((a) => (app.jobId === null ? a.within === 'all' : a.within !== 'all' && (a.group_id ?? '') === app.jobId)), [areas, app.jobId]);
   const offered = app.jobId === null && !its?.length ? areas : its; // with a single job there is no area of all
   const group = offered?.find((a) => a.image_ids.includes(view.image)) ?? offered?.[0];
+  // The area that is read stays, although others get more images and come before it.
+  const anchor = group && (group.image_ids.includes(view.image) ? view.image : group.image_ids[0]!);
+  useEffect(() => { if (anchor && anchor !== view.image) change({ image: anchor }); }, [anchor]);
   const chooseArea = (key: string) => {
     const area = areas!.find((a) => keyOf(a) === key)!;
     change({ image: area.image_ids[0]!, off: new Set() });
@@ -74,7 +77,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   const ready = chosen.length - waiting.length;
   const ask = ready ? chosen.join() : '';
   const workflow = app.workflows.find((w) => w.id === app.jobId);
-  const place = group ? `${app.jobId} ${view.image}` : '';
+  const place = anchor ? `${app.jobId} ${anchor}` : '';
   const shown = useRef({ place: '', text: '' });
 
   useEffect(() => {
@@ -234,7 +237,7 @@ function Told({ found, topic, choose }: { found: Insights; topic: Topic; choose:
           {(o) => (
             <div className="item odd" key={o.why + o.target_id}>
               <div><b>{ODD[o.why]}</b><span className="soft two-lines" title={o.about}>{o.about}</span></div>
-              <button title={t`Open ${names.get(o.image_id) ?? t`its image`} on the map`} onClick={() => app.show(o.image_id, o.target_id)}>{t`Show`}</button>
+              <button title={t`Open ${names.get(o.image_id) ?? t`its image`} on the map`} onClick={() => app.show(o.image_id, o.target_id, app.jobId === null)}>{t`Show`}</button>
             </div>
           )}
         </Pages>
@@ -284,7 +287,9 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
     setChart(made);
     return () => made.close();
   }, [dark]);
-  useEffect(() => setSurface((found?.motion !== false && SURFACE[topic]) || 'all'), [topic, found]);
+  // Newer numbers of the same place leave the choice alone.
+  const motion = found?.motion;
+  useEffect(() => setSurface((motion !== false && SURFACE[topic]) || 'all'), [topic, motion]);
   const most = useMemo(() => {
     if (!found || surface === 'occupied') return 1;
     const known = found.grid[surface].filter((v) => v !== null).sort((a, b) => a - b);
@@ -333,7 +338,7 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
         <div className="card" aria-label={t`Target from an answer`}>
           <h3>{imageName(image)}</h3>
           <dl><dt>{t`Size`}</dt><dd>{(named && sizeOf(named.properties!)) || t`not known`}</dd>{app.moves && <><dt>{t`Motion`}</dt><dd>{named ? word(named.properties!.motion) : t`not known`}</dd></>}</dl>
-          <div className="row wrap"><button className="main" onClick={() => app.show(target.image_id, target.id)}>{t`See it in the image`}</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>{t`Back to the area`}</button></div>
+          <div className="row wrap"><button className="main" onClick={() => app.show(target.image_id, target.id, app.jobId === null)}>{t`See it in the image`}</button><button onClick={() => { if (found) chart?.setInsights(found); leave(); }}>{t`Back to the area`}</button></div>
         </div>
       ) : found && <Graphs found={found} topic={topic} />}
       {talking.tables && <Board tables={talking.tables} close={() => talking.lay(null)} />}

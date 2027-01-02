@@ -31,7 +31,7 @@ export function Alerts({ quiet }: { quiet: boolean }) {
       if (one.counts.unseen <= before || here(one)) continue;
       if (one.plan.notify === 'screen') {
         if (quiet || before) continue; // not over a question, and once until it was seen
-        app.openJob(one.id);
+        app.openJob(one.id, true);
       } else if ('Notification' in window && Notification.permission === 'granted') {
         const note = new Notification(one.name, { body: fresher(one), tag: one.id, icon: '/icon.png' });
         note.onclick = () => { window.focus(); app.openJob(one.id); };

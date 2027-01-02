@@ -62,9 +62,12 @@ function useFresh(one: Workflow | undefined): Set<string> {
   const app = useApp();
   const [fresh, setFresh] = useState(kept);
   kept = fresh;
+  /** The marks of the open job, changed. */
+  const mark = (job: string, change: (ids: string[]) => string[]) => setFresh((old) => ({ ...old, [job]: new Set(change([...(old[job] ?? NONE)])) }));
   const visible = useVisible();
   const id = one?.id ?? '';
   const unseen = one?.counts.unseen ?? 0;
+  const its = fresh[id] ?? NONE;
   useEffect(() => {
     if (!id || !unseen || !visible) return;
     let here = true;
@@ -72,16 +75,18 @@ function useFresh(one: Workflow | undefined): Set<string> {
       const items = await api.workflowItems(id);
       if (!here) return;
       const more = items.filter((i) => !i.seen && i.state === 'done' && i.image_id).map((i) => i.image_id!);
-      setFresh((old) => ({ of: id, ids: new Set([...(old.of === id ? old.ids : []), ...more]) }));
+      const failed = items.filter((i) => !i.seen && i.state === 'failed').length;
+      mark(id, (ids) => [...ids, ...more]);
+      if (failed) app.say(t`${many(failed, 'image')} of this job failed. Press Workflow to see why.`);
       await api.actOnWorkflow(id, 'seen');
     });
     return () => { here = false; };
   }, [id, unseen, visible]);
   useEffect(() => {
-    if (app.imageId) setFresh((old) => (old.ids.has(app.imageId!) ? { of: old.of, ids: new Set([...old.ids].filter((i) => i !== app.imageId)) } : old));
-  }, [app.imageId, fresh.ids.size]);
-  return fresh.of === id ? fresh.ids : NONE;
+    if (app.imageId && its.has(app.imageId)) mark(id, (ids) => ids.filter((i) => i !== app.imageId));
+  }, [app.imageId, its]);
+  return its;
 }
 const NONE = new Set<string>();
-/** Stays while other screens are open. */
-let kept: { of: string; ids: Set<string> } = { of: '', ids: NONE };
+/** By job. Stays while other screens are open. */
+let kept: Record<string, Set<string>> = {};

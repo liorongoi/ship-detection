@@ -133,7 +133,8 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
       target: (id) => { setAisAt(null); heard.current.setTarget(id); },
       ais: (key) => { heard.current.setTarget(null); setAisAt(key); },
-      image: (id) => heard.current.pick(id),
+      // The open image was pressed beside its targets, which closes the card of one and keeps what the gallery shows.
+      image: (id) => (id === heard.current.imageId ? heard.current.setTarget(null) : heard.current.pick(id)),
       found: (id) => heard.current.setSearch({ pointed: id }),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
       line: (line) => void heard.current.draw({ line }),
@@ -165,8 +166,8 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, app.targets]);
   useEffect(() => chart?.setTool(tool, app.area, areas ? 'area' : 'line'), [chart, tool, app.area, areas]);
   useEffect(() => { // a chosen target is never hidden, for example after Undo: its image is shown
-    const its = alone && !pointed && app.targets.features.find((f) => f.properties!.id === app.targetId)?.properties!.image;
-    if (its && its !== app.imageId) app.show(its, app.targetId!, true);
+    const its = app.targets.features.find((f) => f.properties!.id === app.targetId)?.properties!.image;
+    if (its && (alone ? !pointed && its !== app.imageId : shownIds && !shownIds.has(its))) app.show(its, app.targetId!, true);
   }, [alone, pointed, app.targetId]);
   useEffect(() => { if (alone && pointed) chart?.revealOutline(pointed); }, [chart, alone, pointed?.id]);
   useEffect(() => {
@@ -223,7 +224,7 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
         <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>{t`Layers`}</button>
         <button aria-pressed={adjusting} title={t`Brightness, contrast and colours of the chosen image`} onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>{t`Adjust`}</button>
         <button aria-pressed={auto === 'on'} title={t`Fits the image to the part in sight, again after each zoom or move`} onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>{t`Auto`}</button>
-        {(app.jobImages.length > 1 || foundOutlined.length > 1) && outlineSwitch}
+        {(app.jobImages.length > 1 || (searching && (app.search.found?.length ?? 0) > 1)) && outlineSwitch}
         <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
         <button aria-label={t`Zoom out`} title={t`Zoom out, with [`} onClick={() => chart?.zoom(-1)}>−</button>
         {image && (

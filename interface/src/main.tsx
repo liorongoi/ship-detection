@@ -81,18 +81,34 @@ function Whole() {
     const known = new Set(live.images.map((i) => i.id));
     if (!live.images.length) return;
     setTicked((old) => ([...old].every((id) => known.has(id)) ? old : new Set([...old].filter((id) => known.has(id)))));
-    setImage((old) => (old && !known.has(old) ? null : old));
+    if (imageId && !known.has(imageId)) { setImage(null); setSingle(false); setTarget(null); }
     setEarlier((old) => (Object.entries(old).every((pair) => pair.every((id) => known.has(id))) ? old : Object.fromEntries(Object.entries(old).filter((pair) => pair.every((id) => known.has(id))))));
   }, [live.images]);
 
   // Nor can a job that was deleted.
   useEffect(() => { if (jobId && !live.groups.some((g) => g.id === jobId)) chooseJob(null); }, [live.groups]);
   // An image that is moved to another job takes the screen along.
-  const its = live.images.find((i) => i.id === imageId)?.group_id ?? '';
-  useEffect(() => { if (imageId && jobId !== null && its !== jobId) chooseJob(its); }, [its]);
+  const open = live.images.find((i) => i.id === imageId);
+  const its = open && (open.group_id ?? '');
+  useEffect(() => { if (its !== undefined && jobId !== null && its !== jobId) chooseJob(its); }, [its]);
   const jobImages = useMemo(() => (jobId === null ? live.images : live.images.filter((i) => (i.group_id ?? '') === jobId)), [live.images, jobId]);
-  const setJob = (id: string | null) => { chooseJob(id); setImage(null); setSingle(false); setTarget(null); };
+  /** What was under review when a workflow opened its results by itself. Review goes back to it. */
+  const left = useRef<{ during: string; jobId: string | null; imageId: string | null; single: boolean; targetId: string | null }>(null);
+  const setJob = (id: string | null) => { left.current = null; chooseJob(id); setImage(null); setSingle(false); setTarget(null); };
   const review = (next: View = view, id?: string | null) => { if (id !== undefined) setJob(id); setView(next); go('review'); };
+  const openJob = (id: string, byItself?: boolean) => {
+    const place = left.current ?? (screen === 'review' ? { jobId, imageId, single, targetId } : null);
+    if (id !== jobId) { setJob(id); left.current = byItself && place ? { ...place, during: id } : null; }
+    go('jobs');
+  };
+  const visit = (next: Screen) => {
+    const place = left.current;
+    if (next === 'review' && place) {
+      left.current = null;
+      if (place.during === jobId && !imageId) { chooseJob(place.jobId); setImage(place.imageId); setSingle(place.single); setTarget(place.targetId); }
+    }
+    go(next);
+  };
   const pick = (id: string | null) => {
     setImage(id); setSingle(!!id); setTarget(null);
   };
@@ -110,7 +126,7 @@ function Whole() {
     ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), wakes: !!live.status?.algorithm?.features.includes('wakes'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, jobId, jobImages, setJob, view, review, single, pick, openJob: (id) => { if (id !== jobId) setJob(id); go('jobs'); }, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
+    go, jobId, jobImages, setJob, view, review, single, pick, openJob, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
@@ -142,7 +158,7 @@ function Whole() {
         <nav aria-label={t`Main`}>
           <img src="/logo.png" alt="" />
           {SCREENS.map(({ id, name, icon }) => (
-            <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => go(id)}>
+            <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => visit(id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
               {id === 'jobs' && unseen > 0 && <i className="new" title={t`${unseen} new results`}>{unseen > 99 ? '99+' : unseen}</i>}
             </button>

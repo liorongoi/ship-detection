@@ -291,7 +291,8 @@ export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
       // A list that was just used keeps the focus. It needs single keys, but none with Ctrl, and the pages are turned more often than its choices.
       const typing = at.matches(`${ctrl || /^(Page|Bracket)/.test(event.code) ? '' : 'select, '}textarea, input:not([type=checkbox], [type=range])`) || (at.matches('[type=range]') && /^(Arrow|Page|Home|End)/.test(event.key)) || document.querySelector('dialog[open]:not(.look), dialog.alone[open]');
       if (typing || (event.ctrlKey && !ctrl) || event.altKey || event.metaKey) return;
-      if (event.key === 'Enter' && at.matches('button:not([aria-current=page])')) return; // it presses the button
+      // Enter presses the button that has the focus, but what is open already would only be opened again.
+      if (event.key === 'Enter' && at.matches('button:not([aria-current=page], .side [aria-selected=true] > button, .review .pair [aria-pressed=true])')) return;
       // Space on a button that was just used would press it again.
       // On a Hebrew keyboard the letters are the ones printed beside the Hebrew ones.
       const key = /^[א-ת]$/.test(event.key) && event.code.startsWith('Key') ? event.code.slice(3) : event.key;

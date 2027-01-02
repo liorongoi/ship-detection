@@ -24,7 +24,7 @@ export interface App {
   /** What jobs do by themselves, the newest first. */
   workflows: Workflow[];
   /** Opens a job on the Jobs screen. */
-  openJob: (id: string) => void;
+  openJob: (id: string, byItself?: boolean) => void;
   /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
   folded: Set<string>;
   fold: (id: string, away: boolean) => void;

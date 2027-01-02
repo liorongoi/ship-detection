@@ -17,13 +17,13 @@ const canStart = (image: Image, algorithm: Algorithm | null) => !!algorithm?.sat
 export function Panel({ map, fresh }: { map: RefObject<MapHandle | null>; fresh: Set<string> }) {
   const app = useApp();
   const online = app.status?.air_gapped === false;
-  const searching = online && app.search.open;
+  // What is found is shown on the map, so the gallery has the library beside it.
+  const searching = online && app.search.open && app.view === 'map';
   return (
     <section className={`side${online ? ' tabbed' : ''}`} aria-label={t`Jobs and images`}>
       {online && (
         <div className="row tabs">
           <button aria-pressed={!searching} onClick={() => app.setSearch({ open: false })}>{t`Library`}</button>
-          {/* What is found is shown on the map. */}
           <button aria-pressed={searching} onClick={() => { app.setSearch({ open: true }); app.review('map'); }}>{t`Search online`}{app.now.downloads.length ? ` (${app.now.downloads.length})` : ''}</button>
         </div>
       )}
@@ -107,6 +107,8 @@ function Images({ fresh }: { fresh: Set<string> }) {
 /** What the workflow of the open job does now. */
 function Progress({ one }: { one: Workflow }) {
   const app = useApp();
+  const { waiting, failed } = one.counts;
+  const images = [waiting > 0 && t`${many(waiting, 'image')} under way`, failed > 0 && t`${failed} failed`].filter(Boolean).join(', ');
   const now = one.problem && one.state === 'active' ? one.problem
     : one.looking ? t`Looking for new images now…`
     : one.state === 'paused' ? t`The workflow is paused`
@@ -116,7 +118,7 @@ function Progress({ one }: { one: Workflow }) {
     <div className="row progress">
       {one.state === 'active' && <Live />}
       <div><span className={`two-lines ${one.problem && one.state === 'active' ? 'wrong' : ''}`} title={now}>{now}</span>
-        {one.counts.waiting > 0 && <span className="soft cut">{t`${many(one.counts.waiting, 'image')} under way`}</span>}</div>
+        {images && <span className="soft cut" title={images}>{images}</span>}</div>
       <button className="push" title={t`Shows the workflow of this job`} onClick={() => app.openJob(one.id)}>{t`Workflow`}</button>
     </div>
   );
