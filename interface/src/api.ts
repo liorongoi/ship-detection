@@ -37,6 +37,10 @@ export type Source = Schemas['Source'];
 export type SourceOffer = Schemas['SourceOffer'];
 export type SourceCheck = Schemas['SourceCheck'];
 export type RegistrationOptions = Schemas['RegistrationOptions'];
+export type Person = Schemas['Person'];
+export type PersonalLink = Schemas['PersonalLink'];
+export type ServerFolder = Schemas['ServerFolder'];
+export type ServerEntry = Schemas['ServerEntry'];
 export type OwnDetector = Schemas['OwnDetector'];
 export type OwnTraining = Schemas['OwnTraining'];
 /** Longitudes and latitudes of the corners, without the first one again. */
@@ -46,18 +50,25 @@ export type Polygon = { type: 'Polygon'; coordinates: [number, number][][] };
 /** A refusal or failure, in words the operator can use. */
 export class Problem extends Error {}
 
-/** The icon opens this page with the secret after a #. It stays in this tab, and never in a cookie. */
+/** Whether several people share a server, and its files are not those of this computer. */
+export const shared = document.documentElement.dataset.shared !== undefined;
+
+/** The icon, or the personal link, opens this page with the secret after a #. It is never in a cookie.
+ * It stays in this tab. A server is opened again without the link, so there the browser keeps it. */
 function readKey(): string {
+  const place = shared ? localStorage : sessionStorage;
   const given = new URLSearchParams(location.hash.slice(1)).get('key');
   if (given) {
-    sessionStorage.setItem('key', given);
+    place.setItem('key', given);
     history.replaceState(null, '', location.pathname);
   }
-  return sessionStorage.getItem('key') ?? '';
+  return place.getItem('key') ?? '';
 }
 export const SIGNED = { 'x-visint-session': readKey() };
 
-const LOST = t`The app does not answer. Open it again from its icon.`;
+export const signedIn = SIGNED['x-visint-session'] !== '';
+
+export const LOST = shared ? t`The server does not answer, or your personal link no longer works. Ask your administrator.` : t`The app does not answer. Open it again from its icon.`;
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const isFile = body instanceof Blob;
@@ -87,6 +98,27 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
 export const jobRequest = (image_ids: string[], area: Polygon | null, earlier: Record<string, string>, group: GroupChoice | null = null): Schemas['JobRequest'] =>
   ({ image_ids, area, earlier_image_ids: Object.fromEntries(Object.entries(earlier).filter(([id]) => image_ids.includes(id))), group });
 
+export type Kind = 'files' | 'folder' | 'heights' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log' | 'new_pdf';
+/** Set by the dialog that stands in for the window of the system. */
+export const picker: { open: ((kind: Kind) => Promise<string[]>) | null } = { open: null };
+
+export const CHOOSING = shared ? t`Choosing…` : t`Choose in the window that opened. It may be behind this one.`;
+
+const saveAs = async (kind: Schemas['SaveAs']['kind']) => [await call<string>('POST', 'save-as', { kind })];
+const isNew = (kind: Kind): kind is 'new_backup' | 'new_log' | 'new_pdf' => kind.startsWith('new_');
+
+/** Has the browser save a file of the server, or open a report in a tab. */
+async function fetchFile(what: Partial<Schemas['Fetch']>, tab?: Window | null) {
+  try {
+    const address = await call<string>('POST', 'fetch', what);
+    if (tab) tab.location.href = address;
+    else Object.assign(document.createElement('a'), { href: address, download: '' }).click();
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+}
+
 const name = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 export const api = {
@@ -95,7 +127,17 @@ export const api = {
   addImages: (paths: string[], copy: boolean) =>
     call<ImportResult[]>('POST', 'images', { paths, copy_to_library: copy }),
   removeImage: (id: string) => call<void>('DELETE', `images/${id}`),
-  choose: (kind: 'files' | 'folder' | 'heights' | 'orthophoto' | 'backup' | 'new_backup' | 'area' | 'ais' | 'new_log' | 'new_pdf') => call<string[]>('POST', 'choose', { kind }),
+  choose: (kind: Kind): Promise<string[]> => !shared ? call('POST', 'choose', { kind }) : isNew(kind) ? saveAs(kind) : picker.open!(kind),
+  /** A folder for the training data. */
+  chooseForTraining: (): Promise<string[]> => (shared ? saveAs('new_training') : call('POST', 'choose', { kind: 'folder' })),
+  fetchFile,
+  people: () => call<Person[]>('GET', 'people'),
+  addPerson: (name: string, role: Person['role']) => call<PersonalLink>('POST', 'people', { name, role }),
+  newLink: (id: string) => call<PersonalLink>('POST', `people/${id}/link`),
+  changeRole: (id: string, role: Person['role']) => call<void>('PUT', `people/${id}/role`, { role }),
+  removePerson: (id: string) => call<void>('DELETE', `people/${id}`),
+  serverFiles: (path: string | null) => call<ServerFolder>('GET', `server-files${path === null ? '' : `?path=${encodeURIComponent(path)}`}`),
+  upload: (file: File) => call<string>('PUT', `uploads/${encodeURIComponent(file.name)}`, file),
   orthophotos: () => call<Orthophoto[]>('GET', 'orthophotos'),
   addOrthophoto: (path: string) => call<void>('POST', 'orthophotos', { path }),
   removeOrthophoto: (id: string) => call<void>('DELETE', `orthophotos/${id}`),

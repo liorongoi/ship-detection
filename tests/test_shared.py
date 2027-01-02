@@ -186,7 +186,7 @@ def test_a_workflow_watches_only_a_named_folder(place, tmp_path):
     plan = {
         "mode": "folder", "source": "folder", "folder": str(tmp_path), "existing": False,
         "area": None, "inside_only": True, "radar": True, "optical": True, "most_cloud": 40,
-        "least_cover": 0, "start": None, "until": None, "minutes": 5, "georegister": False,
+        "least_cover": 1, "start": None, "until": None, "minutes": 5, "georegister": False,
         "georegister_options": None, "notify": "screen", "copy_to_library": False,
     }  # fmt: skip
     request = {"group": {"name": "New"}, "plan": plan}

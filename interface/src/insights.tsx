@@ -1,6 +1,6 @@
 // What the reviewed targets of many images tell about an area, and the questions about them.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type AreaImages, type Group, type Insights } from './api';
+import { api, shared, type AreaImages, type Group, type Insights } from './api';
 import { Chat, type ShownTarget, type Talking } from './chat';
 import { Board } from './board';
 import { useKeys } from './gallery';
@@ -112,14 +112,16 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
   const leftOut = waiting.length ? waitingFor(many(targetsIn(waiting), 'target'), waiting.length) : t`New images of this job are added here once they are reviewed.`;
   const toReview = () => app.review('gallery', app.jobId);
   const name = report?.folder.split(/[\\/]/).pop() ?? '';
-  const open = () => app.attempt(() => api.openReport(name));
+  // A tab may only be opened at once after a press, so it waits empty for the address.
+  const open = () => { const tab = shared ? window.open('', '_blank') : null; return app.attempt(() => (shared ? api.fetchFile({ report: name, to_read: true }, tab) : api.openReport(name))); };
+  const download = () => app.attempt(() => api.fetchFile({ report: name }));
   const savePdf = async () => {
     setSaving(true);
     await app.attempt(async () => {
       const [path] = await api.choose('new_pdf');
       if (!path) return;
       await api.savePdf(name, path);
-      app.say(t`Saved as ${path}`);
+      if (shared) await api.fetchFile({ path }); else app.say(t`Saved as ${path}`);
     });
     setSaving(false);
   };
@@ -149,7 +151,8 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
           <div className="row written">
             <span className="cut" title={report.folder}>{t`The report is written`}</span>
             <button className="main" onClick={open}>{t`Open the report`}</button>
-            <button disabled={saving} onClick={savePdf}>{saving ? t`Saving…` : t`Save as PDF`}</button>
+            {shared && <button onClick={download}>{t`Download`}</button>}
+            {app.status?.me?.makes_pdf !== false && <button disabled={saving} onClick={savePdf}>{saving ? t`Saving…` : t`Save as PDF`}</button>}
           </div>
         )}
         {areas && !group ? (

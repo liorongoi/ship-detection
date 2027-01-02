@@ -1170,6 +1170,8 @@ def create_app(
             """The page learns its language and its words here, before it draws anything."""
             text = (interface / "index.html").read_text("utf-8")
             words = 'lang="he" dir="rtl"' if service.language.now == "he" else 'lang="en"'
+            if shared:
+                words += " data-shared"
             if now := service.plugins.now:
                 about = {
                     "name": now.name,

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { api, type Image, type Line, type Polygon, type Ring, type Target } from './api';
+import { api, shared, type Image, type Line, type Polygon, type Ring, type Target } from './api';
 import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
 import { imageName, JobButtons, note } from './jobs';
@@ -338,7 +338,8 @@ function ImageCard({ image, missed, shut }: { image: Image; missed: () => void; 
       {image.hidden && image.hidden.share >= 0.005 && <span className="soft">{t`Clouds hide ${Math.round(image.hidden.share * 100)}% of this image. Targets there cannot be seen.`}</span>}
       {image.ais_missed > 0 && <span className="row"><span className="soft">{t`${many(image.ais_missed, 'AIS target')} not detected`}</span><button onClick={missed}>{t`Show`}</button></span>}
       {locked && <strong>{t`The shapefile is open in another program. Close it there, and your changes are saved.`}</strong>}
-      {image.shapefile && <span className="soft cut" title={image.shapefile}>{t`Shapefile: ${image.shapefile}`}</span>}
+      {image.shapefile && shared && <button onClick={() => app.attempt(() => api.fetchFile({ shapefile_of: image.id }))}>{t`Download the shapefile`}</button>}
+      {image.shapefile && !shared && <span className="soft cut" title={image.shapefile}>{t`Shapefile: ${image.shapefile}`}</span>}
       {image.cutoff !== null && <CutOff key={image.id} image={image} />}
       {!image.views.length && <span className="soft">{t`The picture for the map is being made.`}</span>}
       <div className="row wrap"><JobButtons image={image} />
@@ -443,6 +444,7 @@ function TargetCard({ id, redraw, shut }: { shut: () => void; id: string; redraw
         {target.ais_status && <><dt>{t`AIS`}</dt><dd><AisMatch target={target} /></dd></>}
         <dt>{t`Place`}</dt><dd>{coordinates(target.lat, target.lon)}</dd>
         <dt>{t`Zone`}</dt><dd>{word(target.zone)}</dd>
+        {target.decided_by && target.review !== 'unreviewed' && <><dt>{t`Decided by`}</dt><dd className="cut" title={target.decided_by}>{target.decided_by}</dd></>}
         {target.flags.length > 0 && <><dt>{t`Note`}</dt><dd>{target.flags.map((f) => FLAG[f] ?? f).join(', ')}</dd></>}
         <dt>{t`Review`}</dt><dd>{removed ? t`removed` : REVIEW[target.review]}</dd>
       </dl>

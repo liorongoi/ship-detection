@@ -1,6 +1,6 @@
 // The catalog: what the operator's image folders hold, and where imported images are saved.
 import { useEffect, useMemo, useState } from 'react';
-import { api, type CatalogEntry, type CatalogFolder, type CatalogSearch, type ImportResult, type Polygon } from './api';
+import { api, CHOOSING, type CatalogEntry, type CatalogFolder, type CatalogSearch, type ImportResult, type Polygon } from './api';
 import { Dialog } from './dialog';
 import { AreaMap } from './area-map';
 import { Icon } from './icon';
@@ -146,12 +146,13 @@ function useNewFolder() {
     });
     setBusy(false);
   };
-  return { add, busy };
+  // On a server the folders are for its administrators.
+  return { add, busy, decides: app.status?.me?.administrator ?? true };
 }
 
 /** Before there is a folder. */
 function Start() {
-  const { add, busy } = useNewFolder();
+  const { add, busy, decides } = useNewFolder();
   return (
     <section className="results start">
       <div>
@@ -163,7 +164,7 @@ function Start() {
         <div><Icon path="M12 3v11M8 10l4 4 4-4M4 15v5h16v-5" /><b>{t`Imports are saved`}</b><span>{t`Every image you import is copied into this folder and listed`}</span></div>
         <div><Icon path="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M14.5 14.500L20 20" /><b>{t`Find any image`}</b><span>{t`By area, date, satellite, cloud or name`}</span></div>
       </div>
-      <button className="main" disabled={busy} onClick={() => add(true)}>{busy ? t`Choose in the window that opened. It may be behind this one.` : t`Choose the catalog folder`}</button>
+      {decides ? <button className="main" disabled={busy} onClick={() => add(true)}>{busy ? CHOOSING : t`Choose the catalog folder`}</button> : <b>{t`An administrator chooses the folder.`}</b>}
     </section>
   );
 }
@@ -171,7 +172,7 @@ function Start() {
 /** The folders of the catalog, and the one where imported images are saved. */
 function Folders({ folders, close }: { folders: CatalogFolder[]; close: () => void }) {
   const app = useApp();
-  const { add, busy } = useNewFolder();
+  const { add, busy, decides } = useNewFolder();
   const [removing, remove] = useState<string | null>(null);
   return (
     <div className="ask folders">
@@ -180,7 +181,7 @@ function Folders({ folders, close }: { folders: CatalogFolder[]; close: () => vo
       <div className="answers"><Pages items={folders} height={5.4} empty="">
         {(f) => (
           <div className="item" key={f.id}>
-            <input type="radio" name="home" aria-label={t`Save imported images in ${f.path}`} checked={f.home} onChange={() => app.attempt(() => api.setCatalogHome(f.id))} />
+            <input type="radio" name="home" aria-label={t`Save imported images in ${f.path}`} checked={f.home} disabled={!decides} onChange={() => app.attempt(() => api.setCatalogHome(f.id))} />
             <div className="name">
               <div className="cut" title={f.path}>{leftToRight(f.path)}</div>
               <span className={`cut ${f.problem ? 'wrong' : 'soft'}`} title={f.problem ?? undefined}>{f.problem ?? (f.looking ? (f.total ? t`Reading ${f.done} of ${f.total} new files` : t`Looking for new images now…`) : f.looked_utc ? t`Last look ${time(f.looked_utc)} UTC.` : '')}</span>
@@ -192,13 +193,13 @@ function Folders({ folders, close }: { folders: CatalogFolder[]; close: () => vo
                 <button className="bad" title={t`The files stay in the folder`} onClick={() => { remove(null); void app.attempt(() => api.removeCatalogFolder(f.id)); }}>{t`Take it out`}</button>
               </> : <>
                 <button disabled={f.looking} onClick={() => app.attempt(() => api.lookAtCatalogFolder(f.id))}>{t`Check now`}</button>
-                <button className="plain" aria-label={t`Take ${f.path} out of the catalog`} title={t`Take it out of the catalog. The files stay`} onClick={() => remove(f.id)}>✕</button>
+                {decides && <button className="plain" aria-label={t`Take ${f.path} out of the catalog`} title={t`Take it out of the catalog. The files stay`} onClick={() => remove(f.id)}>✕</button>}
               </>}
             </div>
           </div>
         )}
       </Pages></div>
-      <div className="row"><button disabled={busy} onClick={() => add(!folders.some((f) => f.home))}>{busy ? t`Choose in the window that opened. It may be behind this one.` : t`Add a folder`}</button><span className="push" /><button className="main" onClick={close}>{t`Close`}</button></div>
+      <div className="row">{decides && <button disabled={busy} onClick={() => add(!folders.some((f) => f.home))}>{busy ? CHOOSING : t`Add a folder`}</button>}<span className="push" /><button className="main" onClick={close}>{t`Close`}</button></div>
     </div>
   );
 }

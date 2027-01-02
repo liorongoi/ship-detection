@@ -364,3 +364,8 @@ input[type=datetime-local], input[type=number] { border-color: var(--line) }
   & .bar i { background: linear-gradient(90deg, #ff5a3c, #ffb238) }
 }
 @media (max-width: 500px) { [data-theme] .brand { display: none } }
+/* A shared server */
+.pick .answers .item { grid-template-columns: 1.3rem minmax(0, 1fr) auto }
+.people .answers .item { grid-template-columns: minmax(0, 1fr) auto }
+.people .link { display: grid; gap: .4rem; padding: .6rem; border-radius: .45rem; background: var(--field) } .people .link input { flex: 1; min-width: 0 }
+.closed { height: 100vh; display: grid; place-content: center; justify-items: center; gap: .6rem; text-align: center; padding: 2rem } .closed img { width: 6rem }

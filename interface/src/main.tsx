@@ -2,7 +2,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type Dra
 import { createRoot } from 'react-dom/client';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
-import type { Polygon } from './api';
+import { LOST, shared, signedIn, type Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
 import { CatalogScreen } from './catalog';
 import { useTalking } from './chat';
@@ -11,6 +11,7 @@ import { Alerts } from './alerts';
 import { Home } from './home';
 import { InsightsScreen } from './insights';
 import { JobsScreen } from './jobs-screen';
+import { Picker } from './pick';
 import { Review } from './review';
 import { Settings } from './settings';
 import { APP } from './text';
@@ -181,13 +182,14 @@ function Whole() {
       </div>
       <Alerts quiet={!!adding || !!question} />
       {adding && <Dialog close={() => setAdding(null)}><AddDialog key={adding.dropped ? 'dropped' : 'choose'} dropped={adding.dropped} close={() => setAdding(null)} /></Dialog>}
+      {shared && <Picker />}
       {question && (
         <Dialog close={() => setQuestion(null)}>
           <Ask question={question} close={() => setQuestion(null)} yes={(answer) => { void attempt(() => question.step(answer)); setQuestion(null); }} />
         </Dialog>
       )}
       <div id="toast" ref={toast} popover="manual" role="status" className={message || live.lost ? 'on' : ''}>
-        {live.lost ? t`The app is closed or does not answer. Open it again from its icon.` : message}
+        {live.lost ? (shared ? LOST : t`The app is closed or does not answer. Open it again from its icon.`) : message}
       </div>
     </AppContext>
   );
@@ -206,4 +208,7 @@ function useDark(theme: Theme): boolean {
   return theme === 'system' ? system : theme === 'dark';
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Whole /></StrictMode>);
+/** A server that is opened without a personal link tells nothing about what is on it. */
+const Closed = () => <div className="closed"><img src="/logo.png" alt="" /><h1>{APP}</h1><p>{t`Open the app with your personal link. Your administrator can give you one.`}</p></div>;
+
+createRoot(document.getElementById('root')!).render(<StrictMode>{shared && !signedIn ? <Closed /> : <Whole />}</StrictMode>);
