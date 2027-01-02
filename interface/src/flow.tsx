@@ -12,10 +12,13 @@ export const MODE: Record<Mode, { name: string; about: string; icon: string }> =
   hybrid: { name: t`Past and future`, about: t`First the past, then every new image`, icon: 'M4 6v4h4M4.5 10a8 8 0 0 1 14-3M12 8v4l3 2M20 18v-4h-4M19.5 14a8 8 0 0 1-14 3' },
 };
 
+/** Where the images of an archive come from. */
+export const SOURCE: Record<WorkflowPlan['source'], string> = { online: t`Online archive`, catalog: t`Your catalog`, folder: t`Local archive` };
+
 /** What the workflow does, in one line of steps. */
 export function Flow({ plan, now }: { plan: WorkflowPlan; now?: string }) {
   const app = useApp();
-  const source = plan.source === 'online' ? t`Online archive` : plan.mode === 'folder' ? t`Folder` : t`Local archive`;
+  const source = plan.mode === 'folder' ? t`Folder` : SOURCE[plan.source];
   const steps = [
     { id: 'source', name: source, icon: MODE[plan.mode].icon },
     ...(plan.georegister ? [{ id: 'registering', name: t`Geo-registration`, icon: GEO }] : []),

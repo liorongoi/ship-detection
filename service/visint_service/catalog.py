@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import shapely
@@ -63,6 +64,12 @@ HOME_AWAY = "The catalog folder cannot be reached. Check that its drive is conne
 AWAY = "The folder cannot be reached. Check the drive, or choose another one."
 
 USABLE = "e.kind = 'product' AND e.problem IS NULL"
+# What the app did not save itself. Of a file that got another place only the first entry counts, if
+# it was there before the moment that is asked for.
+FROM_OUTSIDE = """e.saved = 0
+    AND NOT EXISTS (SELECT 1 FROM entry o WHERE o.checksum = e.checksum AND o.number <> e.number
+                       AND o.added_utc < ? AND o.problem IS NULL)"""
+NOT_AT_FIRST = "e.added_utc > (SELECT f.first_utc FROM folder f WHERE f.id = e.folder_id)"
 SHOW = {
     "images": USABLE,
     "others": "e.kind <> 'product' AND e.problem IS NULL",
@@ -71,7 +78,11 @@ SHOW = {
 
 
 class CatalogStore(Store):
-    schema, version, steps = "catalog.sql", 1, {}
+    schema, version = "catalog.sql", 2
+    steps: ClassVar = {
+        1: """ALTER TABLE folder ADD COLUMN first_utc TEXT;
+              UPDATE folder SET first_utc = looked_utc;"""
+    }
 
     @contextmanager
     def reading(self) -> Iterator[sqlite3.Connection]:
@@ -114,7 +125,8 @@ class Catalog:
     def folders(self) -> list[CatalogFolder]:
         with self.store.reading() as db:
             rows = db.execute(
-                f"""SELECT f.*, count(*) FILTER (WHERE {SHOW["images"]}) AS images,
+                f"""SELECT f.id, f.path, f.home, f.looked_utc, f.problem,
+                           count(*) FILTER (WHERE {SHOW["images"]}) AS images,
                            count(*) FILTER (WHERE {SHOW["others"]}) AS others,
                            count(*) FILTER (WHERE {SHOW["unusable"]}) AS unusable
                       FROM folder f LEFT JOIN entry e ON e.folder_id = f.id AND e.gone = 0
@@ -215,15 +227,24 @@ class Catalog:
         end: datetime | None,
         most_cloud: float = 100,
         added_after: datetime | None = None,
+        with_folder: bool = True,
     ) -> list[CatalogImage]:
-        """Every satellite image that fits, the oldest first."""
+        """Every satellite image that fits, the oldest first.
+
+        With `added_after` only those that came from outside since then: no moved file, and nothing
+        that the app saved itself. `with_folder` tells whether what a folder held when it was added
+        came with it.
+        """
         wanted = list(satellites)
         if not wanted:
             return []
         tests = [(USABLE, ()), _one_of(wanted), _cloud(most_cloud)]
         tests += [("e.time_utc >= ?", (_text(start),))] if start else []
         tests += [("e.time_utc <= ?", (_text(end),))] if end else []
-        tests += [("e.added_utc >= ?", (_text(added_after),))] if added_after else []
+        if added_after:
+            since = _text(added_after)
+            tests += [("e.added_utc >= ?", (since,)), (FROM_OUTSIDE, (since,))]
+            tests += [] if with_folder else [(NOT_AT_FIRST, ())]
         found = self._find(tests, area)[::-1]
         shares = dict(found)
         return [
@@ -326,14 +347,15 @@ class Catalog:
         """A complete file or product folder on disk. If its drive is away, another copy will do."""
         with self.store.reading() as db:
             rows = db.execute(
-                """SELECT e.* FROM entry e JOIN entry w ON w.id = ?
+                """SELECT e.*, f.path AS folder FROM entry e JOIN entry w ON w.id = ?
+                     JOIN folder f ON f.id = e.folder_id
                     WHERE (e.id = w.id OR e.checksum = w.checksum) AND e.problem IS NULL
                     ORDER BY e.id <> w.id, e.gone, e.number""",
                 (number,),
             ).fetchall()
         if not rows or rows[0]["id"] != number:
             raise JobProblem("This image is no longer in the catalog.")
-        there = [row for row in rows if Path(row["path"]).exists()]
+        there = [row for row in rows if _there(Path(row["path"]), Path(row["folder"]))]
         for row in there:
             if _stamp(Path(row["path"]), None) == row["stamp"]:
                 return Path(row["path"])
@@ -348,6 +370,21 @@ class Catalog:
             f"The files of {name} are not in {Path(rows[0]['path']).parent} any more. "
             "Check that the drive is connected."
         )
+
+    def reachable(self, number: str) -> bool:
+        """Whether the folder that holds this image is there. Its drive may be away."""
+        with self.store.reading() as db:
+            row = db.execute(
+                "SELECT f.path FROM entry e JOIN folder f ON f.id = e.folder_id WHERE e.id = ?",
+                (number,),
+            ).fetchone()
+        return row is None or Path(row["path"]).is_dir()
+
+    def added(self, number: str) -> str | None:
+        """When it came, which is later if another image took its place."""
+        with self.store.reading() as db:
+            row = db.execute("SELECT added_utc FROM entry WHERE id = ?", (number,)).fetchone()
+        return row and row["added_utc"]
 
     # ---- saving what is imported ----
 
@@ -486,9 +523,10 @@ class Catalog:
             with self.store.transaction() as db:
                 db.execute(
                     """UPDATE folder SET problem = ?,
-                              looked_utc = CASE WHEN ? THEN looked_utc ELSE ? END
+                              looked_utc = iif(?, looked_utc, ?),
+                              first_utc = iif(?, first_utc, coalesce(first_utc, ?))
                         WHERE id = ?""",
-                    (problem, problem is not None, now(), number),
+                    (problem, *(problem is not None, now()) * 2, number),
                 )
         finally:
             del self._progress[number]
@@ -691,6 +729,15 @@ def _stamp(path: Path, problem: str | None) -> str:
     except OSError:
         return ""
     return f"{about.st_size} {about.st_mtime_ns}"
+
+
+def _there(path: Path, folder: Path) -> bool:
+    """Follows no link that was put there since the look, because it may lead to a network."""
+    steps = [path, *path.parents]
+    for one in reversed(steps[: steps.index(folder)]):
+        if one.is_symlink() or one.is_junction():
+            return False
+    return path.exists()
 
 
 def _files(signed: str) -> int:

@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Polygon, type RegistrationOptions, type Workflow, type WorkflowPlan } from './api';
 import { AreaMap } from './area-map';
-import { BELL, Flow, GEO, MODE, SCREEN, type Mode } from './flow';
+import { BELL, Flow, GEO, MODE, SCREEN, SOURCE, type Mode } from './flow';
 import { Icon } from './icon';
 import { RegistrationChoice, usual } from './registration';
 import { useApp } from './state';
@@ -29,7 +29,7 @@ export function Editor({ old, to, dark, close }: { old: Workflow | null; to?: st
   const [group, setGroup] = useState(to ?? '');
   const [busy, setBusy] = useState(false);
   const change = (next: Partial<WorkflowPlan>) => setPlan((now) => ({ ...now, ...next }));
-  const online = plan.source === 'online';
+  const online = plan.source === 'online', files = plan.source === 'folder';
   const past = plan.mode === 'history' || plan.mode === 'hybrid';
   const choose = (mode: Mode) => change({
     mode, source: mode === 'folder' ? 'folder' : plan.mode === 'folder' && !app.status?.air_gapped ? 'online' : plan.source,
@@ -40,7 +40,7 @@ export function Editor({ old, to, dark, close }: { old: Workflow | null; to?: st
   /** What is still missing in each step. */
   const missing = [
     !old && !group && !name.trim() ? t`Give the job a name` : '',
-    !online && !plan.folder ? t`Choose a folder` : online && !plan.area ? t`Draw the area` : !plan.radar && !plan.optical ? t`Choose radar or optical` : past && online && !plan.start ? t`Choose the dates` : '',
+    files && !plan.folder ? t`Choose a folder` : online && !plan.area ? t`Draw the area` : !plan.radar && !plan.optical ? t`Choose radar or optical` : past && online && !plan.start ? t`Choose the dates` : '',
     '',
     online && plan.mode !== 'history' && plan.minutes < LEAST_ONLINE ? t`At least ${LEAST_ONLINE} minutes` : '',
   ];
@@ -93,10 +93,10 @@ interface Part { plan: WorkflowPlan; change: (next: Partial<WorkflowPlan>) => vo
 /** Where the images come from and which ones are wanted. The area is drawn on the map beside it. */
 function Images({ plan, change, dark }: Part & { dark: boolean }) {
   const app = useApp();
-  const online = plan.source === 'online';
+  const online = plan.source === 'online', files = plan.source === 'folder';
   const past = plan.mode === 'history' || plan.mode === 'hybrid';
   const [found, setFound] = useState('');
-  const asked = JSON.stringify([plan.area, plan.radar, plan.optical, plan.most_cloud, plan.least_cover, plan.start, plan.until]);
+  const asked = JSON.stringify([plan.source, plan.area, plan.radar, plan.optical, plan.most_cloud, plan.least_cover, plan.start, plan.until]);
   useEffect(() => setFound(''), [asked]);
   const count = async () => {
     setFound(t`Searching…`);
@@ -113,11 +113,11 @@ function Images({ plan, change, dark }: Part & { dark: boolean }) {
       <div className="fields">
         {plan.mode !== 'folder' && <Field name={t`Source`}>
           <select aria-label={t`Source`} value={plan.source} onChange={(e) => change({ source: e.target.value as WorkflowPlan['source'] })}>
-            <option value="online">{t`Online archive`}</option><option value="folder">{t`Local archive in a folder`}</option>
+            <option value="online">{SOURCE.online}</option><option value="catalog">{SOURCE.catalog}</option><option value="folder">{t`Local archive in a folder`}</option>
           </select>
         </Field>}
         {online && app.status?.air_gapped && <p className="wrong">{t`The internet is switched off in Settings.`}</p>}
-        {!online && <Field name={t`Folder`}>
+        {files && <Field name={t`Folder`}>
           <button className="cut" title={plan.folder ?? undefined} onClick={folder}>{plan.folder ? leftToRight(plan.folder) : t`Choose a folder`}</button>
         </Field>}
         {plan.mode === 'folder' && <label><input type="checkbox" checked={plan.existing} onChange={(e) => change({ existing: e.target.checked })} />{t`Also search what is there already`}</label>}
@@ -133,7 +133,7 @@ function Images({ plan, change, dark }: Part & { dark: boolean }) {
           </Field>
           {!full && <Field name={t`At least ${plan.least_cover}%`}><input type="range" min="1" max="99" value={plan.least_cover} aria-label={t`Least share of the area`} onChange={(e) => change({ least_cover: Number(e.target.value) })} /></Field>}
         </>}
-        {online && <div className="row"><button disabled={!plan.area || app.status?.air_gapped} onClick={count}>{t`Count the images`}</button><span className="soft" role="status">{found}</span></div>}
+        {!files && <div className="row"><button disabled={online && (!plan.area || app.status?.air_gapped)} onClick={count}>{t`Count the images`}</button><span className="soft" role="status">{found}</span></div>}
       </div>
       <AreaMap area={plan.area as Polygon | null} set={(area) => change({ area })} optional={!online} dark={dark} />
     </div>
@@ -169,7 +169,7 @@ function Process({ plan, change }: Part) {
         <Icon path={SCREEN} />
         <b>{t`Results`}</b>
         <span className="soft">{t`The images and targets go into the job, for review, insights and the report. Each image gets its shapefile.`}</span>
-        {plan.source === 'folder' && <label><input type="checkbox" checked={plan.copy_to_library} onChange={(e) => change({ copy_to_library: e.target.checked })} />{t`Copy the images into the library`}</label>}
+        {plan.source === 'folder' && !app.status?.catalog_folder && <label><input type="checkbox" checked={plan.copy_to_library} onChange={(e) => change({ copy_to_library: e.target.checked })} />{t`Copy the images into the library`}</label>}
       </div>
     </div>
   );

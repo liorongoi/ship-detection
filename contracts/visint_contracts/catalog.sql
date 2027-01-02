@@ -10,6 +10,7 @@ CREATE TABLE folder (
     -- 1: imported images are saved here. At most one folder has it.
     home       INTEGER NOT NULL DEFAULT 0 CHECK (home IN (0, 1)),
     looked_utc TEXT,                                 -- the last look that worked
+    first_utc  TEXT,                                 -- the first one: what it found is not new
     problem    TEXT                                  -- why the last look did not work
 ) STRICT;
 CREATE UNIQUE INDEX one_home ON folder (home) WHERE home = 1;
@@ -42,4 +43,4 @@ CREATE INDEX entry_folder ON entry (folder_id);
 CREATE INDEX entry_time ON entry (satellite, time_utc);
 CREATE INDEX entry_copy ON entry (checksum, number);
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
