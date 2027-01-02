@@ -200,9 +200,17 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
 .two-lines { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2 }
 .answers .item { grid-template-columns: auto minmax(0, 1fr) }
 .drop { border: 2px dashed var(--main); border-radius: .6rem; padding: 1.2rem; text-align: center; display: grid; gap: .5rem; justify-items: center }
-#toast { position: fixed; left: 50%; bottom: 1.2rem; translate: -50% 0; background: #06161c; color: #fff; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid #ffffff55; visibility: hidden; z-index: 5; display: flex; gap: .8rem; align-items: center; max-width: 90vw }
+#toast { position: fixed; inset: auto auto 1.2rem 50%; margin: 0; translate: -50% 0; background: #06161c; color: #fff; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid #ffffff55; visibility: hidden; z-index: 5; display: flex; gap: .8rem; align-items: center; max-width: 90vw }
 #toast.on { visibility: visible }
 #toast button { background: #f8d682; color: #12263a; min-height: 2rem }
+.answers.sources { height: min(17rem, 42vh) } .sources .item { grid-template-columns: 3rem minmax(0, 1fr) auto } .sources .item img { width: 3rem; height: 3rem; object-fit: cover; border-radius: .3rem } .sign { text-align: center; color: var(--soft); font-size: 1.3rem }
+.columns.three { grid-template-columns: repeat(3, minmax(0, 1fr)) } .final { overflow-wrap: anywhere } .ask > .field { grid-template-columns: 1fr; gap: .15rem } input[type=url], input[type=password] { border-color: var(--line) } .ask .field input, .columns input { width: 100% }
+/* Geo-registration */
+.first { width: 100%; justify-content: space-between } .first label { flex: none }
+.position { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; line-height: 1.25 } .position b { font-size: .96rem }
+.result { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .7rem } .result:has(> p) { grid-template-rows: auto auto minmax(0, 1fr) auto }
+.compare { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1rem } .compare img { width: 100%; height: 100%; object-fit: cover; border-radius: .45rem; background: var(--sea) }
+.facts { display: grid; align-content: start; gap: .8rem } .facts .pair { gap: 0 } .facts .pair button { flex: 1 } .facts .row:last-child { justify-content: space-between }
 
 @media (max-height: 760px) {
   h1 { font-size: 2.2rem }
@@ -221,7 +229,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
   .cycle li + li::before { inset-inline-start: 1rem; top: calc(var(--gap) / -2); border: .5rem solid transparent; border-block: .6rem solid var(--arrow); border-block-end: 0 } .again, .cycle li:first-child::before { display: none }
   .map { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 42% } .side { order: 2; padding: .5rem; gap: .3rem }
   .side h2 { font-size: 1.05rem } .foot { display: none } .tools button { padding: .2rem .45rem; min-height: 2rem }
-  .card { width: auto; inset-inline: .5rem; bottom: .5rem; padding: .5rem } .card.top { top: auto; bottom: .5rem; gap: .25rem }
+  .card { width: auto; inset-inline: .5rem; bottom: .5rem; padding: .5rem } .card:has(> .position) { grid-template-columns: 1fr 1fr; & > * { grid-column: 1 / -1 } & > label:has(+ .position) { grid-column: 1 } & > .position { grid-column: 2 } & > label select { max-width: 70% } } .card.top { top: auto; bottom: .5rem; gap: .25rem }
   .wide { display: none } .short { max-width: 7rem }
   .map:has(.search) { grid-template-rows: minmax(0, 1fr) 62% } .search { gap: .3rem }
   .search > .ask-for:first-child { grid-template-columns: 1fr 1fr; gap: .3rem } .search .ask-for button { padding-inline: .4rem }

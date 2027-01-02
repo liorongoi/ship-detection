@@ -10,7 +10,8 @@ from typing import Literal
 
 from visint_contracts.api import Group, GroupChoice
 
-from .jobs import UNFINISHED, JobManager, JobProblem, group_name, move_to_group
+from .image_use import UNFINISHED
+from .jobs import JobManager, JobProblem, group_name, move_to_group
 from .library import Library
 from .store import Store
 

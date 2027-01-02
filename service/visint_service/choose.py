@@ -93,7 +93,11 @@ def main() -> None:
     else:
         folder = filedialog.askdirectory(
             parent=window,
-            title=say("Choose a product folder, or a folder with several"),
+            title=say(
+                "Choose the folder with the height files"
+                if sys.argv[1] == "heights"
+                else "Choose a product folder, or a folder with several"
+            ),
             mustexist=True,
         )
         chosen = [folder] if folder else []

@@ -34,16 +34,31 @@ def _span(start: float, length: int, scale: float) -> tuple[int, int]:
 STRETCH = r"\d{1,3}-\d{1,3}(,\d{1,3}-\d{1,3}){0,2}@\d{2,3}"
 
 
-def piece(path: Path, z: int, x: int, y: int, stretch: str | None = None) -> bytes | None:
+Move = tuple[float, float]  # metres to the east and to the north
+STILL: Move = (0.0, 0.0)
+
+
+def _on_map(move: Move, y: float) -> Move:
+    """The same move in the metres of the map, which grow with the latitude."""
+    grows = math.cosh(y / HALF * math.pi)
+    return move[0] * grows, move[1] * grows
+
+
+def piece(
+    path: Path, z: int, x: int, y: int, stretch: str | None = None, move: Move = STILL
+) -> bytes | None:
     """One 512-pixel map tile as WebP, or None if the picture does not reach it.
 
     `stretch` names for each colour the values to show as black and as white, and
-    after the @ a curve, in percent, that lifts the dark values if it is below 100.
+    after the @ a curve, in percent, that lifts the dark values if it is below 100. `move` is how
+    far the image lies from where its files say.
     """
     if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
         return None
     size = 2 * HALF / 2**z
     left, top = x * size - HALF, HALF - y * size
+    east, north = _on_map(move, top - size / 2)
+    left, top = left - east, top - north
     with open_raster(path, ("GTiff",)) as source:
         # The part of this tile that the picture covers, in tile pixels and picture pixels.
         # A read beyond the edge would be simpler, but it skips the smaller copies.
@@ -115,7 +130,9 @@ def _smooth(
     return done[:-1], done[-1]
 
 
-def levels(path: Path, west: float, south: float, east: float, north: float) -> str | None:
+def levels(
+    path: Path, west: float, south: float, east: float, north: float, move: Move = STILL
+) -> str | None:
     """How to show a part of the picture at its best, in the words that `piece` takes.
 
     None if the picture is not in this part. Each colour has its own range, because the sea is
@@ -123,6 +140,8 @@ def levels(path: Path, west: float, south: float, east: float, north: float) -> 
     """
     left, right = (math.radians(lon) * HALF / math.pi for lon in (west, east))
     bottom, top = (math.asinh(math.tan(math.radians(v))) * HALF / math.pi for v in (south, north))
+    across, up = _on_map(move, (bottom + top) / 2)
+    left, right, bottom, top = left - across, right - across, bottom - up, top - up
     with open_raster(path, ("GTiff",)) as source:
         edge = source.bounds
         left, right = max(left, edge.left), min(right, edge.right)
@@ -173,10 +192,12 @@ def _stretched(pixels: np.ndarray, words: str) -> np.ndarray:
     )
 
 
-def crop(path: Path, lon: float, lat: float, metres: float) -> bytes | None:
+def crop(path: Path, lon: float, lat: float, metres: float, move: Move = STILL) -> bytes | None:
     """A square of the picture with one target in the middle, for the gallery (REV-2)."""
     x = math.radians(lon) * HALF / math.pi
     y = math.asinh(math.tan(math.radians(lat))) * HALF / math.pi
+    east, north = _on_map(move, y)
+    x, y = x - east, y - north
     side = metres / math.cos(math.radians(lat))  # the map stretches with the latitude
     with open_raster(path, ("GTiff",)) as source:
         window = source.window(x - side / 2, y - side / 2, x + side / 2, y + side / 2)

@@ -23,7 +23,7 @@ from .problems import JobProblem
 
 LIBRARIES, CHOSEN = "libraries", "algorithm"
 # What the operator chose for the app, and not for one library.
-SETTINGS = ("language", "online", "processor", REPORT)
+SETTINGS = ("language", "online", "processor", "sources.json", REPORT)
 
 
 class Host:
@@ -101,7 +101,7 @@ class Host:
         new.mkdir(parents=True, exist_ok=True)
         for name in SETTINGS:
             if (old / name).is_file():
-                shutil.copyfile(old / name, new / name)
+                shutil.copy2(old / name, new / name)  # with who may read it
             else:
                 (new / name).unlink(missing_ok=True)
 
