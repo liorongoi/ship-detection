@@ -6,9 +6,10 @@ import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
 import { useTalking } from './chat';
 import { Ask, Dialog, useCtrl } from './dialog';
+import { Alerts } from './alerts';
 import { Home } from './home';
 import { InsightsScreen } from './insights';
-import { Alerts, Missions } from './missions';
+import { JobsScreen } from './jobs-screen';
 import { Review } from './review';
 import { Settings } from './settings';
 import { APP } from './text';
@@ -17,7 +18,7 @@ import { finds, many, rtl, t } from './language';
 
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: t`Home`, icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
-  { id: 'missions', name: t`Missions`, icon: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8M20 4v4M20 4h-4' },
+  { id: 'jobs', name: t`Jobs`, icon: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8M20 4v4M20 4h-4' },
   { id: 'review', name: t`Review`, icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
   { id: 'insights', name: t`Insights`, icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' },
   { id: 'settings', name: t`Settings`, icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M11 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0' },
@@ -30,7 +31,6 @@ function Whole() {
   const [imageId, setImage] = useState<string | null>(null);
   const [single, setSingle] = useState(false);
   const [targetId, setTarget] = useState<string | null>(null);
-  const [missionId, openMission] = useState<string | null>(null);
   const [ticked, setTicked] = useState(new Set<string>());
   const [area, setArea] = useState<Polygon | null>(null);
   const [copy, setCopy] = useKept<'yes' | 'no'>('copy', 'no');
@@ -102,7 +102,7 @@ function Whole() {
     ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), wakes: !!live.status?.algorithm?.features.includes('wakes'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, jobId, jobImages, setJob, view, review, single, pick, missionId, openMission: (id) => { openMission(id); go('missions'); }, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
+    go, jobId, jobImages, setJob, view, review, single, pick, openJob: (id) => { if (id !== jobId) setJob(id); go('jobs'); }, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
@@ -136,7 +136,7 @@ function Whole() {
           {SCREENS.map(({ id, name, icon }) => (
             <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => go(id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
-              {id === 'missions' && unseen > 0 && <i className="new" title={t`${unseen} new results`}>{unseen > 99 ? '99+' : unseen}</i>}
+              {id === 'jobs' && unseen > 0 && <i className="new" title={t`${unseen} new results`}>{unseen > 99 ? '99+' : unseen}</i>}
             </button>
           ))}
           <a href={`/guide/${rtl ? 'he/' : ''}index.html`} target="_blank" rel="noreferrer">
@@ -147,7 +147,7 @@ function Whole() {
         </nav>
         <main>
           {screen === 'home' && <Home />}
-          {screen === 'missions' && <Missions dark={dark} />}
+          {screen === 'jobs' && <JobsScreen dark={dark} />}
           {screen === 'review' && <Review dark={dark} />}
           {screen === 'insights' && <InsightsScreen key={String(dark)} dark={dark} talking={talking} />}
           {screen === 'settings' && <Settings />}

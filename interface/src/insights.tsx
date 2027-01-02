@@ -106,6 +106,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
     if (!done) setReport(null);
   };
   const targetsIn = (ids: string[]) => ids.reduce((sum, id) => sum + group!.to_review[id]!, 0);
+  const leftOut = waiting.length ? waitingFor(many(targetsIn(waiting), 'target'), waiting.length) : t`New images of this job are added here once they are reviewed.`;
   const toReview = () => app.review('gallery', app.jobId);
   const name = report?.folder.split(/[\\/]/).pop() ?? '';
   const open = () => app.attempt(() => api.openReport(name));
@@ -137,7 +138,7 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
         )}
         {found && !choosing && (waiting.length > 0 || workflow?.state === 'active') && (
           <div className="row left-out">
-            <span className="soft two-lines">{waiting.length ? waitingFor(many(targetsIn(waiting), 'target'), waiting.length) : t`New images of this job are added here once they are reviewed.`}</span>
+            <span className="soft cut" title={leftOut}>{leftOut}</span>
             {waiting.length > 0 && <button className="push" onClick={toReview}>{t`Review`}</button>}
           </div>
         )}

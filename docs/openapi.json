@@ -10432,11 +10432,6 @@
             "type": "integer",
             "title": "Targets"
           },
-          "seen": {
-            "type": "boolean",
-            "title": "Seen",
-            "description": "The operator looked since it finished or failed"
-          },
           "note": {
             "anyOf": [
               {
@@ -10447,6 +10442,11 @@
               }
             ],
             "title": "Note"
+          },
+          "seen": {
+            "type": "boolean",
+            "title": "Seen",
+            "description": "The operator looked since it finished or failed"
           },
           "changed_utc": {
             "type": "string",
@@ -10466,8 +10466,8 @@
           "cloud",
           "covered",
           "targets",
-          "seen",
           "note",
+          "seen",
           "changed_utc"
         ],
         "title": "WorkflowItem",

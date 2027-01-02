@@ -116,7 +116,7 @@ function Progress({ one }: { one: Workflow }) {
       {one.state === 'active' && <Live />}
       <div><span className={`two-lines ${one.problem && one.state === 'active' ? 'wrong' : ''}`} title={now}>{now}</span>
         {one.counts.waiting > 0 && <span className="soft cut">{t`${many(one.counts.waiting, 'image')} under way`}</span>}</div>
-      <button className="push" title={t`Shows the workflow of this job`} onClick={() => app.openMission(one.id)}>{t`Workflow`}</button>
+      <button className="push" title={t`Shows the workflow of this job`} onClick={() => app.openJob(one.id)}>{t`Workflow`}</button>
     </div>
   );
 }

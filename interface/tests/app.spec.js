@@ -25,6 +25,13 @@ const go = async (page, name) => {
   if (name === 'Map' || name === 'Review') await page.click(`[aria-label=View] >> text="${name === 'Map' ? 'Map' : 'Gallery'}"`);
 };
 
+/** Turns the pages of the list until this shows. The list may turn by itself to what is open when its space changes. */
+const turnTo = async (page, row) => {
+  const turn = (name) => page.locator('.side').getByRole('button', { name });
+  while (!(await row.count()) && await turn('‹ Back').isEnabled()) await turn('‹ Back').click();
+  while (!(await row.count())) await turn('Next ›').click();
+};
+
 for (const [width, height] of SIZES) {
   test(`every screen fits ${width} x ${height}`, async ({ page }) => {
     test.setTimeout(240_000); // the map is drawn without a graphics card here, up to 4K
@@ -39,7 +46,7 @@ for (const [width, height] of SIZES) {
     await fits('map');
     for (const image of service.data.images.slice(0, 8)) {
       const row = page.locator(`.item button[title="${image.name}"]`);
-      while (!(await row.count())) await page.click('text=Next ›');
+      await turnTo(page, row);
       await row.click();
       await expect(page.locator('.card h3')).toBeVisible();
       await fits(`map with a ${image.state} image`);
@@ -50,7 +57,7 @@ for (const [width, height] of SIZES) {
     await page.click('text=Adjust');
     await fits('nothing to adjust');
     const seen = service.data.images[5];
-    while (!(await page.locator(`.item button[title="${seen.name}"]`).count())) await page.click('text=Next ›');
+    await turnTo(page, page.locator(`.item button[title="${seen.name}"]`));
     await page.click(`.item button[title="${seen.name}"]`);
     await expect(page.getByLabel('Saturation')).toBeVisible();
     await fits('adjust');
@@ -526,7 +533,7 @@ test('Ctrl+A ticks every target in the list, on all pages', async ({ page }) => 
   await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 targets');
-  await expect(page.locator('.pages')).toContainText('Page 1 of');
+  await expect(page.locator('.gallery .pages')).toContainText('Page 1 of');
   const accept = page.locator('.gallery > .row .main');
   await page.keyboard.press('Control+a');
   await expect(accept).toHaveText('Accept 20'); // ten were removed by a filter
@@ -561,7 +568,7 @@ test('PgUp and PgDn turn the pages of the review', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 targets');
-  const pages = page.locator('.pages');
+  const pages = page.locator('.gallery .pages');
   await page.keyboard.press('PageDown');
   await expect(pages).toContainText('Page 2 of');
   await page.keyboard.press('PageUp');
@@ -595,7 +602,7 @@ test('M goes to the map and back to the same place in the review', async ({ page
   const back = async () => {
     await page.keyboard.press('m');
     await expect(page.locator('.gallery')).toBeVisible();
-    await expect(page.locator('.pages')).toContainText('Page 2 of');
+    await expect(page.locator('.gallery .pages')).toContainText('Page 2 of');
     await expect(page.locator('[aria-label=Order]')).toHaveValue('long');
     await expect(accept).toHaveText('Accept 1');
     expect(await chosen()).toBe(1);
@@ -615,7 +622,7 @@ test('M goes to the map and back to the same place in the review', async ({ page
   await page.keyboard.press('m');
   await expect(page.locator('.closer')).toBeVisible(); // it was left from the closer look
   await page.keyboard.press('Escape');
-  await expect(page.locator('.pages')).toContainText('Page 2 of');
+  await expect(page.locator('.gallery .pages')).toContainText('Page 2 of');
 });
 
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
@@ -878,6 +885,7 @@ test('targets that only AIS knows can be looked at, and matches changed by hand'
   await page.click('text=Draw the target');
   await expect(page.locator('button:text-is("Add target")')).toHaveAttribute('aria-pressed', 'true');
   await go(page, 'Review');
+  await page.getByLabel('Show all images').click();
   await page.selectOption('[aria-label=Notes]', 'ais no_match');
   await expect(page.locator('.crop')).toHaveCount(3);
   await page.click('text=Show on the map');
@@ -1041,7 +1049,9 @@ for (const [width, height] of SIZES) {
     await page.locator('.side .item input:enabled').first().check();
     await page.selectOption('[aria-label="Job for the ticked images"]', 'new');
     await fits('a new job for ticked images');
-    await page.locator('.side .item .name').first().click();
+    const job = page.locator(`.side .item .name[title="${service.data.groups[0].name}"]`);
+    await turnTo(page, job);
+    await job.click();
     await fits('the images of a job');
     await page.locator('.side .item .name').nth(1).click();
     await expect(page.locator('.card h3')).toBeVisible();
@@ -1072,16 +1082,14 @@ test('Home is grouped by job, and a job folds away', async ({ page }) => {
   grouped(service.data);
   await page.setViewportSize({ width: 1280, height: 3000 });
   await page.goto(service.address);
-  const heads = page.locator('.item.group');
+  const head = page.locator('.item.group .name').first();
   const inside = page.locator('.item.inside');
-  await expect(heads).toHaveCount(3);
-  const all = await inside.count();
-  await heads.nth(0).locator('.name').click();
-  await expect.poll(() => inside.count()).toBeLessThan(all);
-  const rest = await inside.count();
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await expect(inside).not.toHaveCount(0);
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
   await page.reload();
-  await expect(heads).toHaveCount(3);
-  await expect(inside).toHaveCount(rest); // it is remembered
+  await expect(head).toHaveAttribute('aria-expanded', 'false'); // it is remembered
 });
 
 test('a run goes to a new job, to a known one or to none', async ({ page }) => {

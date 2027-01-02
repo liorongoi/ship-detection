@@ -3058,13 +3058,13 @@ export interface components {
             covered: number | null;
             /** Targets */
             targets: number;
+            /** Note */
+            note: string | null;
             /**
              * Seen
              * @description The operator looked since it finished or failed
              */
             seen: boolean;
-            /** Note */
-            note: string | null;
             /**
              * Changed Utc
              * Format: date-time

@@ -64,7 +64,7 @@ class Container:
             names = [
                 p.relative_to(path).as_posix()
                 for p in path.rglob("*")
-                if p.is_file() and not p.is_symlink()
+                if not p.is_symlink() and p.is_file()
             ]
         else:
             names = self._archive_names()

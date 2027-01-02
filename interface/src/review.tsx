@@ -1,5 +1,6 @@
 // Review: a job's images on the left, and their targets as small pictures or on the map.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useVisible } from './alerts';
 import { api, type Workflow } from './api';
 import { Gallery } from './gallery';
 import { imageName } from './jobs';
@@ -25,7 +26,7 @@ export function Review({ dark }: { dark: boolean }) {
   const bar: ReactNode = (
     <>
       <h2>{t`Review`}</h2>
-      <button aria-pressed={open} title={open ? t`Hides the list of jobs and images` : t`Shows the list of jobs and images`} onClick={() => setPanel(open ? 'closed' : 'open')}>{t`Jobs`}</button>
+      <button aria-pressed={open} title={open ? t`Hides the list of jobs and images` : t`Shows the list of jobs and images`} onClick={() => setPanel(open ? 'closed' : 'open')}>{t`Job list`}</button>
       <div className="pair" role="group" aria-label={t`View`}>
         <button aria-pressed={app.view === 'gallery'} title={t`Every target as a small picture`} onClick={() => app.review('gallery')}>{t`Gallery`}</button>
         <button aria-pressed={app.view === 'map'} title={t`The targets in their image, on the map`} onClick={() => (toMap.current ?? (() => app.review('map')))()}>{t`Map`}</button>
@@ -61,12 +62,7 @@ function useFresh(one: Workflow | undefined): Set<string> {
   const app = useApp();
   const [fresh, setFresh] = useState(kept);
   kept = fresh;
-  const [visible, setVisible] = useState(document.visibilityState === 'visible');
-  useEffect(() => {
-    const change = () => setVisible(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', change);
-    return () => document.removeEventListener('visibilitychange', change);
-  }, []);
+  const visible = useVisible();
   const id = one?.id ?? '';
   const unseen = one?.counts.unseen ?? 0;
   useEffect(() => {

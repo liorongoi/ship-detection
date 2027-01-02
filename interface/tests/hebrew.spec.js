@@ -108,6 +108,7 @@ for (const [width, height] of SIZES) {
     await page.locator('.search .item input').first().check();
     await fits('found images');
     await go('Review');
+    await page.getByLabel(he('Show all images')).click();
     await page.selectOption(`[aria-label="${he('Show')}"]`, 'all');
     await fits('gallery');
     await page.locator('.crop > button').first().click();

@@ -88,7 +88,7 @@ test('an answer arrives while another screen is open', async ({ page }) => {
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
   await ask(page, 'How many targets move?');
-  await page.click('nav button:has-text("Map")');
+  await page.click('nav button:has-text("Review")');
   await page.waitForTimeout(2000);
   await page.click('nav button:has-text("Insights")');
   await expect(page.locator('.talk')).toContainText('There are 9 targets.');

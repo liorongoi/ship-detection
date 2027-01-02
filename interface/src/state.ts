@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status, type Workflow } from './api';
 import { many, t, word } from './language';
 
-export type Screen = 'home' | 'missions' | 'review' | 'insights' | 'settings';
+export type Screen = 'home' | 'jobs' | 'review' | 'insights' | 'settings';
 /** How Review shows its targets: as small pictures, or in their image on the map. */
 export type View = 'gallery' | 'map';
 export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -23,9 +23,8 @@ export interface App {
   groups: Group[];
   /** What jobs do by themselves, the newest first. */
   workflows: Workflow[];
-  /** The job whose workflow is open on the Missions screen. */
-  missionId: string | null;
-  openMission: (id: string | null) => void;
+  /** Opens a job on the Jobs screen. */
+  openJob: (id: string) => void;
   /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
   folded: Set<string>;
   fold: (id: string, away: boolean) => void;
@@ -35,7 +34,7 @@ export interface App {
   /** Where AIS targets should be in the images. */
   ais: Targets;
   screen: Screen;
-  /** The job that Review and Insights are about. Null for all of them, and empty for the images in none. */
+  /** The job that Jobs, Review and Insights are about. Null for all of them, and empty for the images in none. */
   jobId: string | null;
   /** Its images. */
   jobImages: Image[];

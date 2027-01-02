@@ -13,15 +13,17 @@ from visint_contracts.api import (
     Download,
     FoundImage,
     GroupChoice,
+    JobAction,
     WorkflowAction,
     WorkflowPlan,
     WorkflowRequest,
 )
-from visint_service import backup, search, workflows
+from visint_service import backup, search, sources, workflows
+from visint_service.folders import products_in
 from visint_service.jobs import JobProblem
 from visint_service.language import told
+from visint_service.sources import NOTES
 from visint_service.store import Store
-from visint_service.workflows import NOTES, products_in
 
 from .conftest import large_sentinel2
 from .test_language import english
@@ -34,7 +36,7 @@ AWAY = [[10.0, 50.0], [11.0, 50.0], [11.0, 51.0], [10.0, 51.0], [10.0, 50.0]]
 
 @pytest.fixture
 def bench(tmp_path, monkeypatch):
-    monkeypatch.setattr(workflows, "SETTLE_S", 0)
+    monkeypatch.setattr(sources, "SETTLE_S", 0)
     monkeypatch.setattr(workflows, "TURN_S", 0.05)
     bench = Bench(tmp_path / "library")
     yield bench
@@ -101,12 +103,12 @@ def test_an_unfinished_copy_waits(bench, watched, monkeypatch):
     number = begin(bench, folder=str(watched))
     looked(bench, number)
     sizes = iter(["1", "2", "3"])
-    monkeypatch.setattr(workflows, "signature", lambda path: next(sizes, "3"))
+    monkeypatch.setattr(sources, "signature", lambda path: next(sizes, "3"))
     new = large_sentinel2(watched, 21)
     seen = []
-    inspect = workflows.inspect
+    inspect = sources.inspect
     monkeypatch.setattr(
-        workflows, "inspect", lambda *a: seen.append(next(sizes, None)) or inspect(*a)
+        sources, "inspect", lambda *a: seen.append(next(sizes, None)) or inspect(*a)
     )
     check(bench, number)
     wait(lambda: states(bench, number) == {new.name: "done"})
@@ -114,7 +116,7 @@ def test_an_unfinished_copy_waits(bench, watched, monkeypatch):
 
 
 def test_a_damaged_file_fails_and_a_new_copy_of_it_is_taken(bench, watched, monkeypatch):
-    monkeypatch.setattr(workflows, "FOLDER_TRIES", 1)
+    monkeypatch.setattr(sources.Folder, "tries", 1)
     bad = watched / "image.zip"
     bad.write_bytes(b"PK")
     number = begin(bench, folder=str(watched), existing=True)
@@ -263,16 +265,17 @@ class Archive:
     def __init__(self, bench, folder, monkeypatch):
         self.bench, self.folder = bench, folder
         self.offers, self.asked, self.list = [], [], {}
-        self.broken = set()
+        self.broken, self.slow, self.removed = set(), set(), []
+        bench.service.internet.switch(True)
         monkeypatch.setattr(search, "every", self.every)
         monkeypatch.setattr(search, "earlier", lambda *_: None)
         for name in ("add", "remove", "all"):
             monkeypatch.setattr(bench.service.downloads, name, getattr(self, name))
 
-    def offer(self, day, covered=1.0):
+    def offer(self, day, covered=1.0, cloud=3.0):
         image = FoundImage(
             id=f"S2B_MSIL2A_202412{day}T070219_R063_T39PVS_202412{day}T101010", satellite="S2",
-            time_utc=f"2024-12-{day}T07:02:19Z", cloud=3.0, footprint={}, covered=covered,
+            time_utc=f"2024-12-{day}T07:02:19Z", cloud=cloud, footprint={}, covered=covered,
             in_library=False,
         )  # fmt: skip
         self.offers.append(image)
@@ -280,13 +283,18 @@ class Archive:
 
     def every(self, internet, area, satellites, start, end, most_cloud):
         self.asked.append((start, end))
-        return list(self.offers)
+        return [o for o in self.offers if o.cloud <= most_cloud]
 
     def add(self, numbers):
+        if not self.bench.service.internet.on:
+            raise JobProblem("off")
+        begun = [number for number in numbers if number not in self.list]
         for number in numbers:
             self.list[number] = Download(
                 id=number, name=number, state="queued", progress=0, megabytes=None, error=None
             )
+            if number in self.slow:
+                continue
             if number in self.broken:
                 self.list[number].state = "failed"
                 self.list[
@@ -297,8 +305,10 @@ class Archive:
             [answer] = self.bench.service.library.take([product])
             assert answer.image
             del self.list[number]
+        return begun
 
     def remove(self, number):
+        self.removed.append(number)
         self.list.pop(number, None)
 
     def all(self):
@@ -339,7 +349,7 @@ def test_a_hybrid_begins_in_the_past_and_goes_on(bench, archive):
 
 
 def test_a_broken_download_is_tried_again_and_then_given_up(bench, archive, monkeypatch):
-    monkeypatch.setattr(workflows, "ONLINE_TRIES", 2)
+    monkeypatch.setattr(sources.OnlineArchive, "tries", 2)
     number_of_image = archive.offer(20)
     archive.broken.add(number_of_image)
     number = begin(bench, mode="history", start=datetime(2024, 12, 1), **ONLINE)
@@ -381,6 +391,279 @@ def test_every_image_is_found_when_one_answer_cannot_hold_them(monkeypatch):
         Catalogue(), area(HERE), ["S2"], first, first + timedelta(days=60), most_cloud=50
     )
     assert [f.time_utc for f in found] == all_of_them
+    monkeypatch.setattr(search, "MOST_AT_ALL", 50)
+    with pytest.raises(JobProblem, match="shorter time"):
+        search.every(Catalogue(), area(HERE), ["S2"], first, first + timedelta(days=60), 50)
+
+
+# ---- what the code review of the first version found ----
+
+
+def sql(bench, words, *values):
+    with bench.service.store.transaction() as db:
+        return db.execute(words, values).fetchall()
+
+
+def settled(bench, number, seconds=0.6):
+    """The states again after some turns, in which nothing may change any more."""
+    before = [i.model_dump() for i in bench.service.workflows.items(number)]
+    threading.Event().wait(seconds)
+    assert [i.model_dump() for i in bench.service.workflows.items(number)] == before
+    return states(bench, number)
+
+
+def test_an_older_run_says_nothing_about_a_new_one_that_failed(bench, watched):
+    image = large_sentinel2(watched, 21)
+    [image_id] = bench.add(image)
+    [first] = bench.begin(image_id)
+    bench.until(first, "done")
+    number = begin(bench, mode="history", folder=str(watched))
+    wait(lambda: states(bench, number) == {image.name: "searching"})
+    newest = max(bench.service.jobs.jobs(), key=lambda job: job.position)
+    bench.service.jobs.act(newest.id, JobAction.STOP)
+    wait(lambda: states(bench, number) == {image.name: "failed"})
+    assert settled(bench, number) == {image.name: "failed"}
+    # The workflow has ended, and Try again still counts.
+    wait(lambda: one(bench, number).state == "ended")
+    bench.service.jobs.act(newest.id, JobAction.RETRY)
+    wait(lambda: states(bench, number) == {image.name: "done"})
+    assert one(bench, number).counts.targets == 6
+
+
+def test_without_the_internet_the_images_wait(bench, archive):
+    archive.slow = {archive.offer(day) for day in (17, 18, 19, 20)}
+    number = begin(bench, mode="history", start=datetime(2024, 12, 1), **ONLINE)
+    wait(lambda: sorted(states(bench, number).values()) == ["fetching"] * 2 + ["found"] * 2)
+    bench.service.internet.switch(False)
+    done = list(archive.list)
+    for name in done:
+        bench.service.library.take([large_sentinel2(archive.folder / name, int(name[17:19]))])
+        archive.list.pop(name)
+    wait(lambda: one(bench, number).counts.done == 2)
+    assert sorted(settled(bench, number).values()) == ["done"] * 2 + ["found"] * 2
+    archive.slow = set()
+    bench.service.internet.switch(True)
+    wait(lambda: one(bench, number).counts.done == 4)
+
+
+def test_other_wishes_do_not_make_new_images_old(bench, archive):
+    archive.offer(18), archive.offer(17, cloud=55.0)
+    number = begin(bench, mode="monitor", most_cloud=40, **ONLINE)
+    looked(bench, number)
+    archive.slow = {archive.offer(day) for day in (19, 20, 21)}
+    check(bench, number)
+    wait(lambda: one(bench, number).counts.waiting == 3)
+    cloudy = archive.offer(22, cloud=55.0)
+    plan = one(bench, number).plan.model_copy(update={"most_cloud": 60})
+    bench.service.workflows.change(number, plan)
+    wait(lambda: len(states(bench, number)) == 4)
+    assert set(states(bench, number)) == archive.slow | {cloudy}, "what was there stays old"
+    oldest = datetime(2024, 12, 21, 7, 2, 19, tzinfo=UTC)  # 19 and 20 are being fetched
+    assert archive.asked[-1][0] == oldest, "what is older was there when it began"
+
+
+def test_another_place_is_watched_from_the_beginning(bench, archive, watched):
+    archive.slow = {archive.offer(20)}
+    number = begin(bench, mode="hybrid", start=datetime(2024, 12, 1), **ONLINE)
+    wait(lambda: one(bench, number).counts.waiting == 1)
+    large_sentinel2(watched, 21)
+    plan = WorkflowPlan(mode="folder", source="folder", folder=str(watched))
+    bench.service.workflows.change(number, plan)
+    assert archive.removed == list(archive.slow), "its download is not wanted any more"
+    wait(lambda: one(bench, number).looked_utc)
+    assert states(bench, number) == {}
+
+
+def test_two_jobs_do_not_take_an_image_from_each_other(bench, watched):
+    image = large_sentinel2(watched, 21)
+    plans = [
+        {"mode": "history", "folder": str(watched), "area": area(HERE)},
+        {"mode": "history", "folder": str(watched)},
+    ]
+    numbers = [begin(bench, name, **plan) for name, plan in zip(("A", "B"), plans, strict=True)]
+    wait(lambda: all(one(bench, n).state == "ended" for n in numbers))
+    assert sorted(states(bench, n)[image.name] for n in numbers) == ["done", "skipped"]
+    [winner] = [n for n in numbers if states(bench, n)[image.name] == "done"]
+    assert bench.image().group_id == winner
+    assert len(bench.service.jobs.jobs()) == 1
+
+
+def test_a_lost_drive_costs_no_image(bench, watched, monkeypatch):
+    waiting = large_sentinel2(watched, 21)
+    monkeypatch.setattr(
+        sources, "inspect", lambda paths, _: [{"path": str(paths[0]), "problem": "x"}]
+    )
+    number = begin(bench, mode="history", folder=str(watched))
+    wait(lambda: one(bench, number).counts.waiting == 1)
+    watched.rename(watched.with_name("away"))
+    sql(bench, "UPDATE workflow_item SET after_utc = NULL, tries = 0, state = 'found'")
+    assert settled(bench, number) == {waiting.name: "found"}
+    monkeypatch.undo()
+    watched.with_name("away").rename(watched)
+    wait(lambda: states(bench, number) == {waiting.name: "done"})
+
+
+def test_a_file_that_was_taken_away_is_forgotten(bench, watched, monkeypatch):
+    monkeypatch.setattr(sources, "SETTLE_S", 1)
+    image = large_sentinel2(watched, 21)
+    number = begin(bench, mode="history", folder=str(watched))
+    wait(lambda: states(bench, number) == {image.name: "arriving"})
+    shutil.rmtree(image)
+    wait(lambda: one(bench, number).state == "ended")
+    assert states(bench, number) == {}
+
+
+def test_a_later_end_brings_back_what_was_too_late(bench, watched):
+    image = large_sentinel2(watched, 21)
+    number = begin(bench, mode="history", folder=str(watched), until=datetime(2024, 12, 20))
+    wait(lambda: one(bench, number).state == "ended")
+    assert states(bench, number) == {image.name: "skipped"}
+    plan = one(bench, number).plan.model_copy(update={"until": datetime(2024, 12, 31)})
+    bench.service.workflows.change(number, plan)
+    wait(lambda: states(bench, number) == {image.name: "done"})
+
+
+def test_a_count_does_not_look_into_the_future(bench, archive):
+    until = datetime.now(UTC) + timedelta(days=30)
+    plan = WorkflowPlan(mode="monitor", until=until, **ONLINE)
+    bench.service.workflows.preview(plan)
+    start, end = archive.asked[-1]
+    assert end <= datetime.now(UTC) and timedelta(days=29) < end - start < timedelta(days=31)
+
+
+def test_runs_go_on_with_their_job(bench, watched):
+    image = large_sentinel2(watched, 21)
+    number = begin(bench, folder=str(watched), existing=True)
+    wait(lambda: states(bench, number) == {image.name: "searching"})
+    bench.service.workflows.act(number, WorkflowAction.PAUSE)
+    bench.service.close()
+    bench.open()
+    [run] = bench.service.jobs.jobs()
+    if run.state != "done":  # else it was faster than the end of the app
+        assert run.state == "paused"
+    bench.service.workflows.act(number, WorkflowAction.RESUME)
+    wait(lambda: states(bench, number) == {image.name: "done"})
+
+
+@pytest.mark.parametrize("way", ["workflow", "group"])
+def test_a_deleted_workflow_ends_its_downloads(bench, archive, way):
+    both, mine = archive.offer(20), archive.offer(21)
+    archive.slow = {both, mine}
+    start = datetime(2024, 12, 1)
+    number = begin(bench, "A", mode="history", start=start, **ONLINE)
+    wait(lambda: len(archive.list) == 2)
+    archive.offers.pop()
+    other = begin(bench, "B", mode="history", start=start, **ONLINE)
+    wait(lambda: states(bench, other) == {both: "fetching"})
+    if way == "group":
+        bench.service.groups.delete(number, "images")
+    else:
+        bench.service.workflows.remove(number)
+    assert archive.removed == [mine]
+    assert [w.id for w in bench.service.workflows.all()] == [other]
+
+
+def test_one_bad_workflow_does_not_hold_up_the_others(bench, watched, archive):
+    with pytest.raises(JobProblem, match="1970 and 2100"):
+        begin(bench, "Never", mode="monitor", until=datetime(9999, 12, 31), **ONLINE)
+    bad = begin(bench, "Bad", mode="monitor", **ONLINE)
+    looked(bench, bad)
+    sql(bench, "UPDATE workflow SET plan = '{}', next_utc = '2020-01-01T00:00:00Z'")
+    row = wait(lambda: sql(bench, "SELECT * FROM workflow WHERE problem IS NOT NULL"))[0]
+    assert row["problem"].startswith("This did not work") and row["next_utc"] > "2021"
+    sql(bench, "DELETE FROM workflow")
+
+
+def test_a_restored_job_finds_again_what_was_under_way(bench, archive, tmp_path):
+    archive.slow = {archive.offer(20)}
+    number = begin(bench, mode="hybrid", start=datetime(2024, 1, 1), **ONLINE)
+    wait(lambda: one(bench, number).counts.waiting == 1)
+    file = tmp_path / "a.plusbackup"
+    backup.make(bench.service.store, bench.folder, file, False)
+    service = bench.service
+    backup.prepare(bench.folder, file, service.plugins.now, service.library.worker, service.try_out)
+    service.close()
+    bench.open()
+    assert one(bench, number).looked_utc is None, "the next look begins at the first date again"
+    assert states(bench, number) == {}
+
+
+def test_what_was_there_is_searched_when_it_is_asked_for_later(bench, watched):
+    image = large_sentinel2(watched, 21)
+    number = begin(bench, folder=str(watched))
+    looked(bench, number)
+    plan = one(bench, number).plan.model_copy(update={"existing": True})
+    bench.service.workflows.change(number, plan)
+    wait(lambda: states(bench, number) == {image.name: "done"})
+
+
+def test_what_the_operator_cancelled_stays_cancelled(bench, archive):
+    number = begin(bench, mode="monitor", **ONLINE)
+    looked(bench, number)
+    name = archive.offer(20)
+    archive.slow = {name}
+    check(bench, number)
+    wait(lambda: states(bench, number) == {name: "fetching"})
+    del archive.list[name]
+    wait(lambda: states(bench, number) == {name: "skipped"})
+    plan = one(bench, number).plan.model_copy(update={"most_cloud": 90})
+    times = len(archive.asked)
+    bench.service.workflows.change(number, plan)
+    wait(lambda: len(archive.asked) > times and not one(bench, number).looking)
+    assert settled(bench, number) == {name: "skipped"}
+
+
+def test_downloads_that_others_wait_for_go_on(bench, archive):
+    by_hand, helper = archive.offer(20), archive.offer(21)
+    archive.slow = {by_hand, helper}
+    archive.add([by_hand])
+    start = datetime(2024, 12, 1)
+    number = begin(bench, "A", mode="history", start=start, **ONLINE)
+    wait(lambda: states(bench, number) == dict.fromkeys(archive.slow, "fetching"))
+    # As if the other one were the older image that helps with its own.
+    archive.offers = [archive.offers[0]]
+    other = begin(bench, "B", mode="history", start=start, **ONLINE)
+    wait(lambda: states(bench, other) == {by_hand: "fetching"})
+    sql(bench, "UPDATE workflow_item SET earlier_key = ? WHERE group_id = ?", helper, other)
+    bench.service.workflows.remove(number)
+    assert archive.removed == []
+
+
+def test_a_job_that_could_not_be_deleted_keeps_its_workflow(bench, watched, monkeypatch):
+    large_sentinel2(watched, 21)
+    number = begin(bench, folder=str(watched), existing=True)
+    wait(lambda: one(bench, number).counts.done == 1)
+
+    def refuse(image_id):
+        raise JobProblem("open in another program")
+
+    monkeypatch.setattr(bench.service.library, "remove", refuse)
+    with pytest.raises(JobProblem, match="another program"):
+        bench.service.groups.delete(number, "images")
+    assert one(bench, number).counts.done == 1
+
+
+def test_a_read_error_is_not_a_missing_file(bench, watched, monkeypatch):
+    image = large_sentinel2(watched, 21)
+    lost = {"on": True}
+    signature = sources.signature
+    monkeypatch.setattr(sources, "signature", lambda path: "" if lost["on"] else signature(path))
+    monkeypatch.setattr(sources, "inspect", lambda paths, _: [{"path": "", "problem": "no answer"}])
+    number = begin(bench, mode="history", folder=str(watched))
+    wait(lambda: [i.note for i in bench.service.workflows.items(number)] == ["no answer"])
+    assert states(bench, number) == {image.name: "found"}
+
+
+def test_another_alert_does_not_start_a_paused_run(bench, watched):
+    for day in (20, 21):
+        large_sentinel2(watched, day)
+    number = begin(bench, folder=str(watched), existing=True)
+    waiting = wait(lambda: [j for j in bench.service.jobs.jobs() if j.state == "queued"])[0]
+    bench.service.jobs.act(waiting.id, JobAction.PAUSE)
+    plan = one(bench, number).plan.model_copy(update={"notify": "screen"})
+    bench.service.workflows.change(number, plan)
+    wait(lambda: one(bench, number).counts.done == 1)
+    assert bench.job(waiting.id).state == "paused"
 
 
 # ---- what is kept, and words ----
@@ -397,6 +680,32 @@ def test_products_are_known_by_their_names(tmp_path):
         "a/b/X.SAFE": "product", "a/LC09": "product", "a/f.tif": "picture", "c.tar.gz": "product",
         "d.mov": "movie",
     }  # fmt: skip
+
+
+def test_links_are_not_followed(tmp_path, watched):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "a.zip").write_bytes(b"x" * 1000)
+    (watched / "X.SAFE").mkdir()
+    (watched / "X.SAFE" / "manifest.safe").write_text("x")
+    (watched / "X.SAFE" / "a").symlink_to(outside / "a.zip")
+    (watched / "b.zip").symlink_to(outside / "a.zip")
+    (watched / "c").symlink_to(outside)
+    [(product, _)] = products_in(watched)
+    assert sources.signature(product).startswith("1 1 "), "only the file that is no link"
+    assert sources.signature(watched / "b.zip") == ""
+
+
+def test_a_file_that_only_appeared_does_not_take_the_place_of_an_image(bench, watched):
+    first = large_sentinel2(watched, 21)
+    bench.add(first)
+    first.rename(watched.parent / "offline")
+    [found] = sources.inspect([watched.parent / "offline"], bench.service.library.worker)
+    [(path,)] = sql(bench, "SELECT path FROM image")
+    bench.service.library.add_found(found | {"checksum": "0" * 64}, False)
+    assert sql(bench, "SELECT path FROM image")[0][0] == path
+    bench.service.library.add_found(found, False)
+    assert sql(bench, "SELECT path FROM image")[0][0] != path
 
 
 def test_a_library_of_the_first_version_gets_the_tables(tmp_path):
@@ -432,5 +741,11 @@ def test_a_restored_workflow_waits_and_forgets_a_network(bench, watched, tmp_pat
 
 
 def test_the_notes_have_their_hebrew():
-    said = [*NOTES.values(), "Not geo-registered. Geo-registration is not in this version yet."]
+    notes = (workflows.ELSEWHERE, workflows.TWICE, workflows.REMOVED, workflows.NO_RUN)
+    notes += (workflows.STOPPED, workflows.RUN_FAILED)
+    said = [
+        *NOTES.values(),
+        *notes,
+        "Not geo-registered. Geo-registration is not in this version yet.",
+    ]
     assert {text: left for text in said if (left := english(told(text, "he")))} == {}

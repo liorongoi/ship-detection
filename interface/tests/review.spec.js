@@ -1,7 +1,7 @@
 // Review: the jobs and images on the left, the gallery and the map beside them, and jobs that go on by themselves.
 import { expect, test } from '@playwright/test';
 import { misfits } from './misfits.js';
-import { grouped, missions, records, serve } from './service.js';
+import { grouped, working, records, serve } from './service.js';
 
 let service;
 let errors;
@@ -118,7 +118,7 @@ test('a job that is deleted or an image that moves does not leave Review empty',
 });
 
 test('a job that goes on shows its new images, and raises no alert where they are seen', async ({ page }) => {
-  const data = missions(records());
+  const data = working(records());
   await start(page, data);
   await expect(rows(page).first()).toContainText('2 new');
   await expect(page.locator('.alert')).toBeVisible();
@@ -149,7 +149,7 @@ test('a job that goes on shows its new images, and raises no alert where they ar
 });
 
 test('the insights of a job take in its new images, and keep what is shown meanwhile', async ({ page }) => {
-  const data = missions(records());
+  const data = working(records());
   for (const image of data.images) image.to_review = 0;
   await start(page, data);
   await rows(page).first().locator('.name').click();
@@ -175,7 +175,7 @@ test('the insights of a job take in its new images, and keep what is shown meanw
 });
 
 test('a job without results says so in the insights, and not the numbers of another', async ({ page }) => {
-  const data = missions(records());
+  const data = working(records());
   await start(page, data);
   await page.click('.side button[title^="Images from"]');
   await page.click('nav button:has-text("Insights")');
