@@ -108,7 +108,7 @@ function Images({ fresh }: { fresh: Set<string> }) {
 function Progress({ one }: { one: Workflow }) {
   const app = useApp();
   const { waiting, failed } = one.counts;
-  const images = [waiting > 0 && t`${many(waiting, 'image')} under way`, failed > 0 && t`${failed} failed`].filter(Boolean).join(', ');
+  const images = [failed > 0 && t`${failed} failed`, waiting > 0 && t`${many(waiting, 'image')} under way`].filter(Boolean).join(', ');
   const now = one.problem && one.state === 'active' ? one.problem
     : one.looking ? t`Looking for new images now…`
     : one.state === 'paused' ? t`The workflow is paused`
