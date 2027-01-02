@@ -4,6 +4,7 @@ import html
 import json
 import math
 import re
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -494,7 +495,8 @@ def test_the_report_is_saved_as_a_pdf(sea, tmp_path, caplog, language):
     name = Path(sea.maker.report(busy(sea), None, language).folder).name
     target = tmp_path / "דוח 1.pdf"
     sea.maker.save_pdf(name, target)
-    assert not caplog.records  # the first browser made it, in Windows that is Edge
+    if sys.platform == "win32":
+        assert not caplog.records  # the first browser made it, and that is Edge
     made = target.read_bytes()
     assert made.startswith(b"%PDF-") and len(made) > 50_000
     # A4 upright, and more than one page.

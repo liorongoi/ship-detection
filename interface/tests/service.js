@@ -153,11 +153,12 @@ export async function serve(data = records()) {
         if (path === '/') {
           const { name, features } = data.algorithm;
           const about = JSON.stringify({ name, noun: NOUNS[name] ?? PLAIN, wakes: features.includes('wakes') }).replaceAll('"', '&quot;');
-          return answer.end(file.toString().replace('<html lang="en">', `<html ${data.language === 'he' ? 'lang="he" dir="rtl"' : 'lang="en"'} data-algorithm="${about}">`));
+          return answer.end(file.toString().replace('<html lang="en">', `<html ${data.language === 'he' ? 'lang="he" dir="rtl"' : 'lang="en"'} ${data.me ? 'data-shared ' : ''}data-algorithm="${about}">`));
         }
         return answer.end(file);
       } catch { answer.statusCode = 404; return answer.end(); }
     }
+    if (path === '/api/take/ticket') { answer.setHeader('content-disposition', 'attachment; filename="log.zip"'); return answer.end('zip'); }
     if (request.headers['x-visint-session'] !== 'test') { answer.statusCode = 403; return json({ message: 'Open the app from its own icon to sign in.' }); }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -295,7 +296,7 @@ export async function serve(data = records()) {
         area_m2: p.area, target_type: p.target_type ?? p.kind, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tank beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', catalog_folder: data.folders?.find((f) => f.home)?.path ?? null, air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, georegistration: data.georegistration ?? null, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/status') return json({ me: data.me ?? null, version: '0.1.0', catalog_folder: data.folders?.find((f) => f.home)?.path ?? null, air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, georegistration: data.georegistration ?? null, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json(data.background ?? { type: 'FeatureCollection', features: [] });
     if (call === 'GET /api/algorithms') return json({ now: data.algorithm, ready: true, installed: Object.values(ALGORITHMS), problems: ['The plug-in roofs has no plugin.json that can be read.'] });
     if (call === 'PUT /api/algorithms') { data.algorithm = Object.values(ALGORITHMS).find((a) => a.name === JSON.parse(body).name); change(); }
@@ -305,6 +306,20 @@ export async function serve(data = records()) {
     if (call === 'PUT /api/detectors/in-use') { const { satellite, id } = JSON.parse(body); for (const v of data.detectors.find((d) => d.satellite === satellite).versions) v.in_use = v.id === id; change(); }
     if (call === 'GET /api/wakes') return json({ type: 'FeatureCollection', features: data.wakes ?? [] });
     if (call === 'POST /api/training') return json({ folder: 'C:\\out\\target training data', targets: 2, left_out: 1 });
+    if (call === 'GET /api/people') return json(data.people);
+    if (call === 'POST /api/people') {
+      const { name, role } = JSON.parse(body);
+      data.people.push({ id: name, name, role, created_utc: '2027-01-02T10:00:00Z', seen_utc: null });
+      return json({ name, address: 'https://ships.example:8443/#key=made-up' });
+    }
+    if (call === 'GET /api/server-files') {
+      const at = new URL(request.url, 'http://x').searchParams.get('path');
+      if (!at) return json({ path: null, parent: null, more: 0, entries: ['/data/images', '/data/maps'].map((one) => ({ name: one, path: one, folder: true, bytes: null })) });
+      return json({ path: at, parent: null, more: 0, entries: [{ name: 'week 51', path: `${at}/week 51`, folder: true, bytes: null }, ...Array.from({ length: 30 }, (_, i) => ({ name: `${data.images[i % 24].name}-${i}.zip`, path: `${at}/${i}.zip`, folder: false, bytes: 8e8 })), { name: 'notes.docx', path: `${at}/notes.docx`, folder: false, bytes: 10 }] });
+    }
+    if (call === 'POST /api/save-as') return json('/data/exchange/x/log.zip');
+    if (call === 'POST /api/fetch') return json('/api/take/ticket');
+    if (call.startsWith('PUT /api/uploads/')) return json('/data/exchange/x/area.geojson');
     if (call === 'POST /api/choose') return json(['C:\\images\\good.zip', 'C:\\images\\bad.zip']);
     if (call === 'POST /api/images') return json([{ path: 'good.zip', image: data.images[7], already_added: false, problem: null }, { path: 'C:\\images\\bad.zip', image: null, already_added: false, problem: 'bad.zip is damaged and cannot be read.' }]);
     if (call === 'POST /api/drops') return json('0'.repeat(32));

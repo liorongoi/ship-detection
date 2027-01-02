@@ -1,6 +1,6 @@
 // Adding images: from the Windows file window, or dropped into the page (IMP-1).
 import { useRef, useState } from 'react';
-import { api, type ImportResult } from './api';
+import { api, CHOOSING, type ImportResult } from './api';
 import { imageName } from './jobs';
 import { Pages } from './pages';
 import { useApp } from './state';
@@ -51,7 +51,7 @@ export function AddDialog({ dropped, close }: { dropped: Dropped[] | null; close
     setBusy('');
   };
   const choose = (kind: 'files' | 'folder') => run(async () => {
-    setBusy(t`Choose in the window that opened. It may be behind this one.`);
+    setBusy(CHOOSING);
     const paths = await api.choose(kind);
     if (!paths.length) return null;
     setBusy(app.copy || app.status?.catalog_folder ? t`Checking and copying. Large images take a minute.` : t`Checking the images.`);

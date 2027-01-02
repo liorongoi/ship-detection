@@ -12,7 +12,11 @@ concurrency:
 
 jobs:
   python:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

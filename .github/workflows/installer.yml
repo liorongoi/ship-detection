@@ -1,7 +1,8 @@
 name: Installer
 
-# Builds both Windows installers, installs them, and tests the installed copies. Takes a while, so
-# it runs only for commits that ask for it with [installer] in their message.
+# Builds both Windows installers and the package for Linux servers, installs them, and tests the
+# installed copies. Takes a while, so it runs only for commits that ask for it with [installer] in
+# their message.
 on:
   push:
   workflow_dispatch:
@@ -87,5 +88,80 @@ jobs:
           path: |
             work/navalytics-plus-*
             work/checksums.txt
+          compression-level: 0
+          retention-days: 30
+
+  linux:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[installer]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240 # almost all of it compiles llama.cpp, once for each of its versions
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Make room, because the package is large
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      # The tools need PyTorch only to convert the models, without a graphics card. Another version
+      # of it makes other files than the ones that plugin.json names.
+      - run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 torchvision==0.29.2
+          pip install -e .[dev] uv pip-audit shellcheck-py
+      - run: shellcheck -x -P . installer/linux/*.sh installer/linux/navalytics-plus
+      # The exceptions are explained in docs/security.md.
+      - name: Look for known weaknesses in the libraries
+        run: >-
+          pip-audit -r installer/linux/requirements.txt --no-deps --disable-pip
+          --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-4538 --ignore-vuln CVE-2025-3000
+          --ignore-vuln CVE-2025-3001 --ignore-vuln CVE-2026-24747
+      - name: Keep the models and the area package between runs
+        id: data
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: data
+          key: data-${{ hashFiles('tools/get_models.py', 'tools/make_fast_models.py', 'tools/convert_model.py', 'tools/make_area.py', 'plugins/ships/shipfinder/descriptions.py') }}
+      - if: steps.data.outputs.cache-hit != 'true'
+        run: python tools/get_models.py data/models && python tools/make_area.py data/area
+      - if: steps.data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: data
+          key: ${{ steps.data.outputs.cache-primary-key }}
+      - name: Keep the compiled llama.cpp between runs
+        id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: native
+          key: native-${{ hashFiles('installer/linux/native.sh', 'installer/linux/compiler.lock') }}
+      - if: steps.native.outputs.cache-hit != 'true'
+        run: bash installer/linux/native.sh native
+      - if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: native
+          key: ${{ steps.native.outputs.cache-primary-key }}
+      - name: Build
+        run: |
+          cp -R data/models plugins/ships/models
+          bash installer/linux/build.sh data/area work native
+      - name: Ask the language model, and use the app for one operator
+        run: |
+          python installer/get_chat_model.py work/model
+          ln -s "$PWD"/work/model/*.gguf work/app/chat
+          python installer/try.py work/app
+          rm -rf work/app work/model
+      - name: Install, use, update and remove it without sudo and without a network
+        run: bash installer/linux/try.sh work/navalytics-plus-*-linux
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: navalytics-plus-linux-server
+          path: work/navalytics-plus-*-linux
           compression-level: 0
           retention-days: 30

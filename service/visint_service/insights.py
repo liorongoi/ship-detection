@@ -216,11 +216,11 @@ class InsightsMaker:
 
     def open_report(self, name: str) -> None:
         """Shows a report in the browser, as a file of its own."""
-        webbrowser.open(self._report(name).resolve().as_uri())
+        webbrowser.open(self.page_of(name).resolve().as_uri())
 
     def save_pdf(self, name: str, path: Path) -> None:
         """Saves a written report as a PDF where the operator chose."""
-        made = pdf.make(self._report(name))
+        made = pdf.make(self.page_of(name))
         if made is None:
             raise JobProblem(
                 "Edge and Chrome could not make the PDF. Open the report, press Ctrl+P and choose "
@@ -234,7 +234,7 @@ class InsightsMaker:
                 "choose another name."
             ) from error
 
-    def _report(self, name: str) -> Path:
+    def page_of(self, name: str) -> Path:
         path = self.folder / name / "report.html"
         if safe_parts(name) != (name,) or not path.is_file():
             raise JobProblem("This report is not there any more.")

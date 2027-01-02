@@ -67,7 +67,9 @@ def _candidates(folder: Path) -> list[Path]:
     return [
         p
         for p in sorted(folder.iterdir())
-        if (p.is_dir() or p.suffix.lower() in archives) and not p.name.startswith(".")
+        if (p.is_dir() or p.suffix.lower() in archives)
+        and not p.name.startswith(".")
+        and not p.is_symlink()  # it could lead out of the folders that a server offers
     ][:MOST_PRODUCTS]
 
 

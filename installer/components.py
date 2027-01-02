@@ -34,6 +34,11 @@ if (place.parent / "chat").is_dir():
         f"llama.cpp  {release}  {about['program']['licence']}",
         f"{about['model']['name']}  {about['model']['licence']}",
     }
+if (place.parent / "server").is_dir():  # the Linux version, see installer/linux/native.sh
+    lines |= {
+        "libexpat  2  MIT",
+        "libstdc++, libgcc, libgomp  16  GPL-3.0 with the GCC Runtime Library Exception",
+    }
 place.write_text(
     "\n".join(["Libraries in this copy: name, version, licence", "", *sorted(lines, key=str.lower)])
     + f"\n\n{note}\n",

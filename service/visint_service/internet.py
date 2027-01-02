@@ -16,7 +16,7 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -153,8 +153,20 @@ class _Direct(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
         return self.do_open(kind, req, context=self._context)
 
 
+NOT_NAMED = (
+    "This map service is on the server's own network. Whoever runs the server must allow it first."
+)
+
+
 class Internet:
-    def __init__(self, folder: Path, locked: bool = False) -> None:
+    def __init__(
+        self, folder: Path, locked: bool = False, near: Sequence[str] | None = None
+    ) -> None:
+        """`near` names the map services of the own network that may be asked, or None for all.
+
+        On a shared server somebody far away adds them, who must not reach what the server reaches.
+        """
+        self._near = None if near is None else {one.lower() for one in near}
         self._file, self.locked = folder / "online", locked
         # A file that exists or not cannot be half written.
         self._on = self._file.exists() and not locked
@@ -205,6 +217,8 @@ class Internet:
         if local:
             if _server(url) != _server(saved):
                 raise JobProblem("An address that is not safe was refused.")
+            if self._near is not None and not self._near & {parts.netloc.lower(), parts.hostname}:
+                raise JobProblem(NOT_NAMED)
             # No proxy, which could lead outside.
             opener = urllib.request.build_opener(direct, _Direct(_own_network), _SameServer)
             return opener.open(request, timeout=60)

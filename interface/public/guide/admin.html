@@ -18,6 +18,7 @@
 <a href="#backup">Backup and moving</a>
 <a href="#train">Train the detectors</a>
 <a href="#algorithms">Algorithms</a>
+<a href="#server">One server for several people</a>
 <a href="#update">Update and remove</a>
 <a href="#check">Self-test and logs</a>
 <a href="#security">Security</a>
@@ -132,6 +133,23 @@
 </table>
 <p>To add one, close the app, copy the folder there, and open the app again. The folder <code>examples</code> beside it has three to begin with. Settings, Algorithm lists it, or says what is wrong with it. Then run the self-test.</p>
 <p>An update replaces the algorithm for ships, and leaves alone those that you added. <code>README.md</code> in <code>examples</code> tells how to make one.</p>
+</section>
+<section id="server">
+<h1>One server for several people</h1>
+<p>A Linux server with an NVIDIA card, such as the L40S, can serve several people. They share the library, the jobs and the card, and open the app in their own browser. Nobody has a password: each has a personal link.</p>
+<ol>
+<li>Copy the folder <code>navalytics-plus-…-linux</code> to the server. Put the two <code>.gguf</code> files into it for the chat assistant.</li>
+<li><code>bash precheck.sh</code> tells what is missing, and changes nothing. Only an administrator of the server can install the NVIDIA driver or open the port 8443 in the firewall. Nothing else needs <code>sudo</code>.</li>
+<li><code>bash install.sh --name ships.example.org --images /data/images</code> installs and starts it, and prints your personal link. People may choose images only from the folders you name.</li>
+<li>Open the link. Add the others under Settings, People, and give each their link. It is shown only once.</li>
+</ol>
+<table>
+<tr><td>Member</td><td>Adds images, starts jobs, reviews targets, makes reports, asks the assistant</td></tr>
+<tr><td>Administrator</td><td>Also adds and removes people, trains detectors, changes the algorithm, and makes and restores backups</td></tr>
+</table>
+<p>Whoever has a link can use the app in that person's name, so send it like a password. Under People you can make a new link, which stops the old one, or remove the person. What they decided stays, with their name.</p>
+<p>The browser warns once, because the app made its own certificate. Compare its fingerprint with <code>navalytics-plus show</code>, or give the certificate of your organisation with <code>navalytics-plus set --certificate FILE --key FILE</code>.</p>
+<p>On the server, <code>navalytics-plus help</code> lists the commands to start, stop, look at the log and change the settings. <code>install.sh</code> of a newer package updates and keeps the data. A map service of the server's own network must be named first, with <code>navalytics-plus set --map-servers NAME</code>. <code>uninstall.sh</code> keeps the data too, unless you add <code>--with-data</code>.</p>
 </section>
 <section id="update">
 <h1>Update and remove</h1>

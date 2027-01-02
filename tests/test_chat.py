@@ -14,6 +14,7 @@ import psutil
 import pytest
 from fastapi.testclient import TestClient
 from visint_contracts.api import ChatQuestion, Image
+from visint_service import chat
 from visint_service.app import Service, create_app
 from visint_service.chat import (
     MODEL,
@@ -607,3 +608,14 @@ def test_nothing_is_said_of_motion_that_the_algorithm_does_not_look_for(facts):
     for choices in ({"motion": "standing"}, {"group_by": "motion"}, {"min_speed_kn": 3}):
         with pytest.raises(NoSuchLookup, match="does not tell which targets move"):
             facts.look_up("count_targets", choices)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows finds them through PATH")
+def test_the_program_finds_the_libraries_of_pytorch(tmp_path, monkeypatch):
+    (tmp_path / "nvidia" / "cublas" / "lib").mkdir(parents=True)
+    monkeypatch.setattr(chat.sysconfig, "get_path", lambda _: str(tmp_path))
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/opt/other")
+    monkeypatch.setenv("LLAMA_ARG_HOST", "0.0.0.0")
+    found = chat._surroundings()
+    assert found["LD_LIBRARY_PATH"] == f"{tmp_path}/nvidia/cublas/lib:/opt/other"
+    assert "LLAMA_ARG_HOST" not in found
