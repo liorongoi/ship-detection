@@ -162,9 +162,10 @@ def main() -> None:
         port = listener.getsockname()[1]
         secret = new_secret()
         plugins = args.plugins.resolve()
+        address = page_address(f"http://127.0.0.1:{port}", secret)
 
         def make(library: Path, algorithm: str) -> Service:
-            return Service(
+            service = Service(
                 library,
                 plugins,
                 args.area or folder / "area",
@@ -173,10 +174,12 @@ def main() -> None:
                 chat_on_processor=args.chat_on_processor,
                 algorithm=algorithm,
             )
+            if not args.no_browser:  # brings the operator back to a mission's results
+                service.workflows.open_page = lambda: webbrowser.open(address)
+            return service
 
         app = Host(folder, plugins, make, secret, port, args.interface)
         _share_session(folder, port, secret)
-        address = page_address(f"http://127.0.0.1:{port}", secret)
         print(address, flush=True)
         if not args.no_browser:
             webbrowser.open(address)  # the listener already queues the request

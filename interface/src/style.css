@@ -260,6 +260,56 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
   .graphs { inset-inline: auto .5rem; bottom: .5rem; width: 17rem } .rose { height: 9rem } .days { height: 4rem }
 }
 
+/* Missions: jobs that work by themselves */
+nav button { position: relative }
+.new { font-style: normal; font-weight: 700; font-size: .85rem; line-height: 1.3; padding: 0 .4rem; border-radius: 1rem; background: var(--here); color: var(--on-here) }
+nav .new { position: absolute; top: .2rem; inset-inline-end: .3rem; outline: 2px solid var(--nav) }
+.sign { width: 1.6rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+.wrong { color: var(--bad) }
+.missions .side { grid-template-rows: auto minmax(0, 1fr) auto } .missions .state.two { text-align: end; line-height: 1.45 }
+.results, .editor { padding: 1rem 1.4rem; overflow: hidden; display: grid; gap: .7rem; background: var(--page) }
+.results { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto }
+.results h2 { flex: 0 1 auto }
+.results .item > span:first-child { width: 1.2rem; text-align: center; color: var(--state); font-weight: 700 }
+.results.start { grid-template-rows: auto auto auto; align-content: center; justify-items: center; text-align: center; gap: 1.4rem } .results.start .modes { max-width: 52rem }
+.flow { list-style: none; margin: 0; padding: 0; display: flex; gap: 1.5rem }
+.flow li { position: relative; display: flex; align-items: center; gap: .45rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--panel); font-weight: 600 }
+.flow li + li::before { content: ""; position: absolute; inset-inline-end: 100%; top: 50%; width: 1.5rem; border-top: 2px solid var(--line) }
+.flow [aria-current] { border-color: var(--main); box-shadow: 0 0 0 1px var(--main) } .flow .sign { width: 1.25rem; color: var(--main) }
+.tally { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem } .tally div { display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; padding: .35rem .8rem } .tally dd { font: 700 1.5rem/1.2 var(--heading), "Segoe UI", sans-serif } .tally dt { line-height: 1.2 }
+.editor { height: 100%; grid-template-rows: auto auto minmax(0, 1fr) auto }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem }
+.steps button { display: flex; align-items: center; justify-content: center; gap: .5rem; background: none; border: 0; border-bottom: 3px solid var(--line); border-radius: 0 }
+.steps button[aria-selected=true] { border-color: var(--main) } .steps i { font-style: normal; width: 1.6rem; height: 1.6rem; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--field) } .steps [aria-selected=true] i { background: var(--main); color: var(--on-main) }
+.step { overflow: hidden; display: grid; align-content: start; justify-items: center; gap: 1.2rem; padding: 3px } .step > * { width: 100% }
+.step:has(.picking) { align-content: stretch } .step:not(:has(.picking)) { padding-top: clamp(3px, 5vh, 4rem) }
+.naming { max-width: 62rem }
+.modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; max-width: 62rem }
+.modes > * { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .9rem; align-items: center; text-align: start; white-space: normal; padding: .8rem 1rem; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem }
+.modes .sign { grid-row: span 2; width: 2.2rem; color: var(--main) } .modes b { font-size: 1.1rem } .modes span { font-weight: 400; color: var(--soft) }
+.modes [aria-checked=true] { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); background: var(--chosen) }
+.picking { display: grid; grid-template-columns: 27rem minmax(0, 1fr); gap: 1rem } .picking .stage { border-radius: .5rem }
+.fields { display: grid; align-content: start; gap: .45rem; overflow: hidden; padding: 2px }
+.field label { white-space: nowrap } .field { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .6rem; align-items: center; min-height: 2.3rem } .field select, .field > .row > button, .field input[type=datetime-local] { width: 100% }
+.across .field { grid-template-columns: 15rem minmax(0, 24rem) } .count { width: 6rem; flex: none }
+input[type=datetime-local], input[type=number] { border-color: var(--line) }
+.process { display: grid; gap: .8rem; max-width: 62rem }
+.block { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem .9rem; padding: .7rem 1rem; background: var(--panel); border: 1px solid var(--line); border-inline-start: .3rem solid var(--line); border-radius: .5rem } .block.on { border-inline-start-color: var(--main) }
+.block .sign { grid-row: 1; color: var(--main) } .block > :not(.sign) { grid-column: 2 }
+.switch { appearance: none; width: 2.8rem !important; height: 1.5rem !important; padding: .15rem; border-radius: 1rem; background: var(--field); border: 1px solid var(--soft); cursor: pointer }
+.switch::before { content: ""; display: block; height: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--soft) } .switch:checked { background: var(--main); border-color: var(--main) } .switch:checked::before { margin-inline-start: auto; background: var(--on-main) } .switch:disabled { opacity: .5; cursor: default }
+.timing { display: grid; gap: .8rem; align-content: start; max-width: 62rem }
+.alert { position: fixed; top: 1.2rem; inset-inline-end: 1.2rem; z-index: 6; width: min(27rem, 92vw); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem .9rem; padding: 1rem; background: var(--panel); border: 2px solid var(--main); border-radius: .7rem; box-shadow: 0 .5rem 2rem #0009; animation: drop .25s ease-out }
+.alert .sign { width: 2rem; color: var(--main) } .alert > div:nth-child(2) { display: grid } .alert .row { grid-column: 1 / -1; justify-content: end }
+@keyframes drop { from { translate: 0 -2rem; opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .alert { animation: none } }
+@media (max-height: 760px) { .results, .editor { padding-block: .6rem; gap: .5rem } .modes > * { padding-block: .5rem } .fields { gap: .2rem } .step { gap: .6rem } }
+@media (max-width: 819px) {
+  .missions { grid-template-rows: 30% minmax(0, 1fr) } .missions .side { order: 0 } .results, .editor { padding: .6rem }
+  .modes > * { padding: .5rem .6rem } .steps button { font-size: .9rem; padding-inline: .1rem } .flow { gap: .6rem; font-size: .9rem } .flow li { padding-inline: .5rem } .flow li + li::before { width: .6rem }
+  .picking { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: .5rem } .across .field { grid-template-columns: 12rem minmax(0, 1fr) } .tally div { padding-inline: .4rem }
+}
+
 /* Hebrew runs from right to left. The heading fonts have no Hebrew letters, and maps and the compass keep east on the right. */
 :root[dir=rtl] { --heading: "Segoe UI Variable Display"; --h2: 1.35rem }
 [dir=rtl] :is(h1, h2, .brand, .cycle b) { letter-spacing: 0 }
@@ -275,8 +325,8 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
   & .home header { margin: 0 2.4vw 1.4rem; padding: 1.2rem 1.4rem 1.3rem; width: fit-content; max-width: min(88rem, calc(100% - 4.8vw)); background: #fff; color: var(--ink); border: 2px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -8px }
   & .home { --arrow: #12263a } & .cycle button { background: #cfe8f4; color: var(--ink) }
   & .work { border-top: 2px solid var(--ink) }
-  & .side .item, & .work .item { background: #fff; border: 1px solid var(--line) } & .item[aria-selected=true] { background: var(--chosen) }
-  & .gallery, & .options { background: #e3f2f9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cpath d='M0 0H140M0 0V140' fill='none' stroke='%23bfdcea' stroke-width='1.5'/%3E%3C/svg%3E") }
+  & .side .item, & .work .item, & .results .item { background: #fff; border: 1px solid var(--line) } & .item[aria-selected=true] { background: var(--chosen) }
+  & .gallery, & .options, & .results, & .editor { background: #e3f2f9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cpath d='M0 0H140M0 0V140' fill='none' stroke='%23bfdcea' stroke-width='1.5'/%3E%3C/svg%3E") }
   & .crop { background: #fff }
   & .tools, & .card, & .foot { box-shadow: none; border: 2px solid var(--ink); border-radius: .3rem }
 }
@@ -285,7 +335,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
   & .home header { background: linear-gradient(transparent, #06222bd0 55%) }
   & .home { --arrow: #ffb238 } & .cycle button { background: #06222be6; color: var(--ink); border-color: #4be0c480 }
   & .work { border-top: 4px solid #ff5a3c }
-  & .side, & .gallery, & .options { background: var(--page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cpath d='M0 30Q30 10 60 30T120 30M0 60Q30 40 60 60T120 60M0 0Q30-20 60 0T120 0' fill='none' stroke='%230f3a44' stroke-width='1.5'/%3E%3C/svg%3E") }
+  & .side, & .gallery, & .options, & .results, & .editor { background: var(--page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cpath d='M0 30Q30 10 60 30T120 30M0 60Q30 40 60 60T120 60M0 0Q30-20 60 0T120 0' fill='none' stroke='%230f3a44' stroke-width='1.5'/%3E%3C/svg%3E") }
   & .bar i { background: linear-gradient(90deg, #ff5a3c, #ffb238) }
 }
 @media (max-width: 500px) { [data-theme] .brand { display: none } }

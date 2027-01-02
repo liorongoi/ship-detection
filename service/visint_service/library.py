@@ -166,6 +166,11 @@ class Library:
         with self._adding:
             return [self._add(found, copy) for found in inspect(paths, self.worker)]
 
+    def add_found(self, found: dict, copy: bool) -> ImportResult:
+        """Registers one product that `inspect` has looked at already."""
+        with self._adding:
+            return self._add(found, copy)
+
     def _add(self, found: dict, copy: bool, move: bool = False) -> ImportResult:
         path = Path(found["path"])
         if found.get("problem"):

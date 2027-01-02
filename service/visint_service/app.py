@@ -78,6 +78,12 @@ from visint_contracts.api import (
     TrainingRequest,
     TrainRequest,
     VersionChoice,
+    Workflow,
+    WorkflowAction,
+    WorkflowItem,
+    WorkflowPlan,
+    WorkflowPreview,
+    WorkflowRequest,
 )
 from visint_contracts.plugin import Plugin
 
@@ -103,6 +109,7 @@ from .shapefiles import ShapefileWriter
 from .store import Store
 from .targets import Targets
 from .trainer import Trainer
+from .workflows import Workflows
 
 VIEWS = ("true", "nir", "vv", "vh")
 BACKGROUND = "background.json"
@@ -162,6 +169,17 @@ class Service:
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
         self.internet = Internet(folder, locked=not may_go_online)
         self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
+        self.workflows = Workflows(
+            store,
+            self.library,
+            self.jobs,
+            self.groups,
+            self.downloads,
+            self.internet,
+            self.plugins,
+            self.library_changed,
+            worker,
+        )
         self.checkup = Checkup(store, folder, plugins, self.library_changed, worker)
         self.targets = Targets(store, self.shapefiles, self.library_changed)
         self.insights = InsightsMaker(store, folder / "insights", area, worker, self.plugins)
@@ -186,6 +204,8 @@ class Service:
         other.library.check_all()
         other.jobs.jobs()
         other.groups.all()
+        for one in other.workflows.all():
+            other.workflows.items(one.id)
         other.orthophotos.all()
         other.ais.layers()
         other.ais.on_map()
@@ -213,12 +233,14 @@ class Service:
         self.library.start()
         self.jobs.start()
         self.downloads.start()
+        self.workflows.start()
         self.checkup.start()
         self.chat.start()
 
     def close(self) -> None:
         self.chat.close()
         self.checkup.close()
+        self.workflows.close()
         self.downloads.close()
         self.trainer.close()
         self.jobs.close()
@@ -341,6 +363,7 @@ def create_app(
             processor=service.jobs.processor,
             packages=service.coverage(),
             algorithm=service.algorithm(service.plugins.now),
+            georegistration=(why := service.workflows.geo_problem()) and told(why),
             chat=service.chat.state,
         )
 
@@ -354,16 +377,20 @@ def create_app(
 
         async def stream() -> AsyncIterator[str]:
             last, quiet = -1, 0
-            while not await request.is_disconnected() and not app.state.ending:
-                if service.change != last:
-                    last, quiet = service.change, 0
-                    content = await asyncio.to_thread(service.now)
-                    yield f"data: {content.model_dump_json()}\n\n"
-                elif quiet >= 30:
-                    quiet = 0
-                    yield ": still here\n\n"
-                quiet += 1
-                await asyncio.sleep(0.5)
+            service.workflows.page_opened()
+            try:
+                while not await request.is_disconnected() and not app.state.ending:
+                    if service.change != last:
+                        last, quiet = service.change, 0
+                        content = await asyncio.to_thread(service.now)
+                        yield f"data: {content.model_dump_json()}\n\n"
+                    elif quiet >= 30:
+                        quiet = 0
+                        yield ": still here\n\n"
+                    quiet += 1
+                    await asyncio.sleep(0.5)
+            finally:
+                service.workflows.page_closed()
 
         return StreamingResponse(
             stream(), media_type="text/event-stream", headers={"cache-control": "no-store"}
@@ -678,6 +705,45 @@ def create_app(
     def delete_group(group_id: str, along: Annotated[With, Query()] = "nothing") -> None:
         """Deletes a group, and with it what `along` names."""
         service.groups.delete(group_id, along)
+
+    # ---- what a job does by itself ----
+
+    def in_their_words(one: Workflow) -> Workflow:
+        return one.model_copy(update={"problem": one.problem and told(one.problem)})
+
+    @app.get("/api/workflows", responses=problems)
+    def workflows() -> list[Workflow]:
+        return [in_their_words(one) for one in service.workflows.all()]
+
+    @app.post("/api/workflows", status_code=201, responses=problems)
+    def add_workflow(request: WorkflowRequest) -> Workflow:
+        """Begins at once."""
+        return in_their_words(service.workflows.add(request))
+
+    @app.post("/api/workflows/preview", responses=problems)
+    def preview_workflow(plan: WorkflowPlan) -> WorkflowPreview:
+        """How many images of an online archive fit this plan now."""
+        return service.workflows.preview(plan)
+
+    @app.put("/api/workflows/{group_id}", responses=problems)
+    def change_workflow(group_id: str, plan: WorkflowPlan) -> Workflow:
+        return in_their_words(service.workflows.change(group_id, plan))
+
+    @app.get("/api/workflows/{group_id}/items", responses=problems)
+    def workflow_items(group_id: str) -> list[WorkflowItem]:
+        return [
+            one.model_copy(update={"note": one.note and told(one.note)})
+            for one in service.workflows.items(group_id)
+        ]
+
+    @app.post("/api/workflows/{group_id}/{action}", status_code=204, responses=problems)
+    def act_on_workflow(group_id: str, action: WorkflowAction) -> None:
+        service.workflows.act(group_id, action)
+
+    @app.delete("/api/workflows/{group_id}", status_code=204, responses=problems)
+    def remove_workflow(group_id: str) -> None:
+        """Ends the workflow. The job, its images and its results stay."""
+        service.workflows.remove(group_id)
 
     # ---- targets ----
 

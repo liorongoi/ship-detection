@@ -52,7 +52,7 @@ function remove(app: App, group: Group, images: Image[]) {
   const along = ['nothing', 'runs', 'images'] as const;
   app.confirm({
     title: t`Delete the job ${group.name}?`,
-    about: images.length ? t`It holds ${many(images.length, 'image')} with ${many(found, 'detection')}. Your original image files always stay.` : t`It holds no images.`,
+    about: (app.workflows.some((w) => w.id === group.id) ? t`Its mission ends and is deleted too. ` : '') + (images.length ? t`It holds ${many(images.length, 'image')} with ${many(found, 'detection')}. Your original image files always stay.` : t`It holds no images.`),
     yes: t`Delete`,
     choices: images.length ? [t`Only the job. Its images and targets stay in the library`, t`The job and its runs, with their targets, your review and the shapefiles. The images stay`, t`Everything: the job, its runs, and its images in the library`] : undefined,
     step: ({ choice }) => api.deleteGroup(group.id, along[choice]!),

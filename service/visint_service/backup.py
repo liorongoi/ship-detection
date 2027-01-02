@@ -19,14 +19,14 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from visint_contracts.api import Orthophoto
+from visint_contracts.api import Orthophoto, WorkflowPlan
 from visint_contracts.plugin import Plugin
 
 from . import orthophotos
 from .jobs import JobProblem
 from .processes import WORKER
 from .shapefiles import free_name
-from .store import VERSION, Store, StoreError, safe_parts
+from .store import Store, StoreError, safe_parts
 
 DATABASE = "project.db"
 READY, DRAFT = ".restore-ready", ".restore-draft"
@@ -44,6 +44,8 @@ TABLES = (
     "ais_match",
     "ais_target",
     "decision",
+    "workflow",
+    "workflow_item",
 )
 # What this app gives to the rows whose numbers it uses as names.
 HEX, UUID = r"[0-9a-f]{32}", r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
@@ -52,10 +54,10 @@ NUMBERS = {"image_group": HEX, "image": HEX, "job": HEX, "ais_layer": HEX, "dete
 # Words reach the screen and the chat assistant, so they have an end. In bytes, up to 4 a letter:
 # a file name has at most 255 letters, and a note 1000.
 LONGEST, LONGEST_NOTE = 1300, 4000
-NOTES = ("note", "old_value", "new_value", "path", "source_path")
+NOTES = ("note", "old_value", "new_value", "path", "source_path", "key", "signature")
 # The app reads these itself, and `error` is cut before it is shown to the assistant.
 SHAPES = ("footprint", "usable_area", "settings", "outline", "line", "before_ais",
-          "column_mapping", "error", "about")  # fmt: skip
+          "column_mapping", "error", "about", "plan")  # fmt: skip
 LONGEST_S = 1800
 NAVALYTICS = 6  # the version of its database that can be taken over
 BAD = "This file is not a backup of this app, or it is damaged."
@@ -293,7 +295,7 @@ def _take_over(received: Path) -> None:
             db.execute(f"ALTER TABLE {old} TO {new}")
         db.execute("UPDATE decision SET field = 'target_type' WHERE field = 'ship_type'")
         db.execute("CREATE TABLE plugin (name TEXT, about TEXT)")
-        db.execute(f"PRAGMA user_version = {VERSION}")
+        db.execute("PRAGMA user_version = 1")  # the form made here. Store adds what came later
 
 
 def _same_algorithm(database: Path, now: Plugin | None) -> None:
@@ -355,11 +357,33 @@ def _rebuild(draft: Path, folder: Path) -> None:
             if path not in known and not (own_disk(path) and ".." not in Path(path).parts):
                 away = folder / "images" / number / "files not in the backup"
                 db.execute("UPDATE main.image SET path = ? WHERE id = ?", (str(away), number))
+        _quiet_workflows(db, known)
         if db.execute("PRAGMA main.foreign_key_check").fetchone():
             raise sqlite3.IntegrityError("rows point to nothing")
         db.execute("COMMIT")
         db.execute("DETACH received")
         db.execute("PRAGMA journal_mode = DELETE")  # so that the file is complete by itself
+
+
+def _quiet_workflows(db: sqlite3.Connection, known: set[str]) -> None:
+    """A restored workflow waits for the operator, and looks into no folder on a network."""
+    watched = {str(Path(path).parent) for path in known}
+    for group_id, text in db.execute("SELECT group_id, plan FROM main.workflow").fetchall():
+        plan = WorkflowPlan.model_validate_json(text)
+        if plan.area:
+            _check_shape(plan.area, "Polygon", 1)
+        folder = plan.folder
+        if folder and folder not in watched:
+            if not own_disk(folder) or ".." in Path(folder).parts:
+                plan = plan.model_copy(update={"folder": None})
+        db.execute(
+            "UPDATE main.workflow SET plan = ?, state = 'paused' WHERE group_id = ?",
+            (plan.model_dump_json(), group_id),
+        )
+    # What was under way is found again by the next look.
+    db.execute(
+        "DELETE FROM main.workflow_item WHERE state NOT IN ('before', 'done', 'failed', 'skipped')"
+    )
 
 
 def own_disk(path: str) -> bool:

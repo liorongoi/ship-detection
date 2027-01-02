@@ -80,6 +80,37 @@ export function grouped(data) {
   return data;
 }
 
+/** Jobs that work by themselves: one that watches an archive with results nobody saw, and two others. */
+export function missions(data) {
+  const area = { type: 'Polygon', coordinates: [[[50.2, 24.8], [51.6, 24.8], [51.6, 25.9], [50.2, 25.9], [50.2, 24.8]]] };
+  const plan = {
+    mode: 'hybrid', source: 'online', folder: null, existing: false, area, inside_only: true, radar: true, optical: true, most_cloud: 40, least_cover: 50,
+    start: '2026-12-01T00:00:00Z', until: null, minutes: 360, georegister: true, georegister_options: null, notify: 'alert', copy_to_library: false,
+  };
+  const counts = { waiting: 0, done: 0, failed: 0, skipped: 0, targets: 0, unseen: 0, unseen_targets: 0 };
+  const one = { looking: false, looked_utc: '2027-01-02T06:00:00Z', next_utc: '2027-01-02T12:00:00Z', problem: null, state: 'active' };
+  const names = ['Fujairah anchorage, daily', 'Images from the ground station', 'Strait of Hormuz, December'];
+  data.groups = names.map((name, i) => ({ id: `m${i}`, name }));
+  data.images.slice(5, 7).forEach((image) => { image.group_id = 'm0'; });
+  data.workflows = [
+    { ...one, id: 'm0', name: names[0], plan, counts: { waiting: 3, done: 12, failed: 1, skipped: 2, targets: 184, unseen: 2, unseen_targets: 31 } },
+    { ...one, id: 'm1', name: names[1], plan: { ...plan, mode: 'folder', source: 'folder', folder: '\\\\station\\images\\incoming', area: null, minutes: 5, georegister: false }, problem: 'The folder cannot be reached. Check the drive, or choose another one.', counts },
+    { ...one, id: 'm2', name: names[2], plan: { ...plan, mode: 'history', until: '2026-12-31T00:00:00Z', notify: 'screen' }, state: 'ended', next_utc: null, counts: { ...counts, done: 46, targets: 912 } },
+  ];
+  const item = (i, state, more = {}) => ({
+    key: `S1C_IW_GRDH_1SDV_2026122${i}T142350`, name: `S1C_IW_GRDH_1SDV_2026122${i}T142350`, state, image_id: null, satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-3${i % 2}T0${i}:43:01Z`,
+    cloud: i % 2 ? 12 : null, covered: 0.87, targets: 0, note: null, changed_utc: '2027-01-02T06:00:00Z', ...more,
+  });
+  data.items = [
+    item(1, 'fetching'), item(2, 'registering', { image_id: 'image7' }), item(3, 'searching', { image_id: 'image0' }),
+    item(4, 'done', { image_id: 'image5', targets: 17, note: 'Moved 14 m, check 6 m.' }), item(5, 'done', { image_id: 'image6', targets: 14 }),
+    item(6, 'failed', { note: 'The Level-1C product of this image is not available yet. Try later.' }), item(7, 'skipped', { covered: 0.12, note: 'It shows too little of the area.' }),
+    item(8, 'arriving', { satellite: null, time_utc: null, covered: null }),
+  ];
+  data.downloads = [{ id: data.items[0].key, name: data.items[0].key, state: 'running', progress: 0.62, megabytes: 812, error: null }];
+  return data;
+}
+
 export async function serve(data = records()) {
   const asked = [];
   const queries = [];
@@ -132,6 +163,25 @@ export async function serve(data = records()) {
     if (path.includes('/levels/')) return json({ stretch: '10-90,20-95,30-99@80' });
     if (call === 'GET /api/images') return json(data.images);
     if (call === 'GET /api/groups') return json(data.groups);
+    if (call === 'GET /api/workflows') return json(data.workflows ?? []);
+    if (path.endsWith('/items')) return json(data.items ?? []);
+    if (call === 'POST /api/workflows/preview') return json({ images: 46, first_utc: '2026-12-01T02:10:00Z', last_utc: '2026-12-31T02:10:00Z' });
+    if (path.startsWith('/api/workflows')) {
+      const sent = body ? JSON.parse(body) : null;
+      const id = path.split('/')[3];
+      const old = (data.workflows ??= []).find((w) => w.id === id);
+      if (call === 'POST /api/workflows') {
+        data.workflows.unshift({ id: 'new', name: sent.group.name ?? 'Week 51', plan: sent.plan, state: 'active', looking: false, looked_utc: null, next_utc: '2027-01-02T12:00:00Z', problem: null, counts: { waiting: 0, done: 0, failed: 0, skipped: 0, targets: 0, unseen: 0, unseen_targets: 0 } });
+        change();
+        return json(data.workflows[0]);
+      }
+      if (request.method === 'PUT') { old.plan = sent; change(); return json(old); }
+      if (path.endsWith('/seen')) Object.assign(old.counts, { unseen: 0, unseen_targets: 0 });
+      if (path.endsWith('/pause')) Object.assign(old, { state: 'paused', next_utc: null });
+      if (path.endsWith('/resume')) Object.assign(old, { state: 'active', next_utc: '2027-01-02T12:00:00Z' });
+      if (request.method === 'DELETE') data.workflows = data.workflows.filter((w) => w !== old);
+      change();
+    }
     if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
     if (call === 'POST /api/search') return json(data.found);
     if (call.endsWith('/size')) return json(812.4);
@@ -180,7 +230,7 @@ export async function serve(data = records()) {
         area_m2: p.area, target_type: p.target_type ?? p.kind, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tank beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, georegistration: data.georegistration ?? null, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
     if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
     if (call === 'GET /api/algorithms') return json({ now: data.algorithm, ready: true, installed: Object.values(ALGORITHMS), problems: ['The plug-in roofs has no plugin.json that can be read.'] });
     if (call === 'PUT /api/algorithms') { data.algorithm = Object.values(ALGORITHMS).find((a) => a.name === JSON.parse(body).name); change(); }

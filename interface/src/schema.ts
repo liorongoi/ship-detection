@@ -847,6 +847,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workflows */
+        get: operations["workflows_api_workflows_get"];
+        put?: never;
+        /**
+         * Add Workflow
+         * @description Begins at once.
+         */
+        post: operations["add_workflow_api_workflows_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Workflow
+         * @description How many images of an online archive fit this plan now.
+         */
+        post: operations["preview_workflow_api_workflows_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Workflow */
+        put: operations["change_workflow_api_workflows__group_id__put"];
+        post?: never;
+        /**
+         * Remove Workflow
+         * @description Ends the workflow. The job, its images and its results stay.
+         */
+        delete: operations["remove_workflow_api_workflows__group_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{group_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workflow Items */
+        get: operations["workflow_items_api_workflows__group_id__items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{group_id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Act On Workflow */
+        post: operations["act_on_workflow_api_workflows__group_id___action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/targets": {
         parameters: {
             query?: never;
@@ -2715,6 +2811,11 @@ export interface components {
             /** @description The one in use */
             algorithm: components["schemas"]["Algorithm"] | null;
             /**
+             * Georegistration
+             * @description Why a workflow cannot use it now, or empty if it can
+             */
+            georegistration: string | null;
+            /**
              * Chat
              * @description Whether questions can be asked (NVIDIA version only)
              * @enum {string}
@@ -2863,6 +2964,219 @@ export interface components {
              * @description Nothing goes back to the published detector
              */
             id: string | null;
+        };
+        /**
+         * Workflow
+         * @description The workflow of a job. It has the id and the name of its group.
+         */
+        Workflow: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            plan: components["schemas"]["WorkflowPlan"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "paused" | "ended";
+            /**
+             * Looking
+             * @description Whether it looks for new images at this moment
+             */
+            looking: boolean;
+            /**
+             * Looked Utc
+             * @description The last look that worked
+             */
+            looked_utc: string | null;
+            /** Next Utc */
+            next_utc: string | null;
+            /**
+             * Problem
+             * @description Why the last look did not work
+             */
+            problem: string | null;
+            counts: components["schemas"]["WorkflowCounts"];
+        };
+        /**
+         * WorkflowAction
+         * @enum {string}
+         */
+        WorkflowAction: "pause" | "resume" | "check" | "seen";
+        /** WorkflowCounts */
+        WorkflowCounts: {
+            /**
+             * Waiting
+             * @description Found, and not finished yet
+             */
+            waiting: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Skipped
+             * @description Did not fit what was asked for
+             */
+            skipped: number;
+            /** Targets */
+            targets: number;
+            /**
+             * Unseen
+             * @description Finished or failed since the operator looked
+             */
+            unseen: number;
+            /** Unseen Targets */
+            unseen_targets: number;
+        };
+        /**
+         * WorkflowItem
+         * @description One image that a workflow found.
+         */
+        WorkflowItem: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "arriving" | "found" | "fetching" | "ready" | "registering" | "searching" | "done" | "failed" | "skipped";
+            /** Image Id */
+            image_id: string | null;
+            satellite: components["schemas"]["Satellite"] | null;
+            /** Time Utc */
+            time_utc: string | null;
+            /** Cloud */
+            cloud: number | null;
+            /**
+             * Covered
+             * @description Share of the area that it shows, from 0 to 1
+             */
+            covered: number | null;
+            /** Targets */
+            targets: number;
+            /** Note */
+            note: string | null;
+            /**
+             * Changed Utc
+             * Format: date-time
+             */
+            changed_utc: string;
+        };
+        /**
+         * WorkflowPlan
+         * @description What a job does by itself: where images come from, which ones, and what follows.
+         */
+        WorkflowPlan: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "folder" | "monitor" | "history" | "hybrid";
+            /**
+             * Source
+             * @description An online archive, or a folder on this computer or its network
+             * @enum {string}
+             */
+            source: "online" | "folder";
+            /** Folder */
+            folder?: string | null;
+            /**
+             * Existing
+             * @description Folder mode: also what is there at the start
+             * @default false
+             */
+            existing: boolean;
+            /**
+             * Area
+             * @description GeoJSON polygon; empty: anywhere
+             */
+            area?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Inside Only
+             * @description Search for targets only inside the area
+             * @default true
+             */
+            inside_only: boolean;
+            /**
+             * Radar
+             * @default true
+             */
+            radar: boolean;
+            /**
+             * Optical
+             * @default true
+             */
+            optical: boolean;
+            /**
+             * Most Cloud
+             * @description Percent, for optical images
+             * @default 40
+             */
+            most_cloud: number;
+            /**
+             * Least Cover
+             * @description Percent of the area; 100: all of it
+             * @default 1
+             */
+            least_cover: number;
+            /**
+             * Start
+             * @description Of the images, for history and hybrid
+             */
+            start?: string | null;
+            /**
+             * Until
+             * @description Empty: without an end
+             */
+            until?: string | null;
+            /**
+             * Minutes
+             * @description Between two looks for new images
+             * @default 60
+             */
+            minutes: number;
+            /**
+             * Georegister
+             * @default false
+             */
+            georegister: boolean;
+            /** Georegister Options */
+            georegister_options?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Notify
+             * @description screen: the results open by themselves. alert: a message pops up
+             * @default alert
+             * @enum {string}
+             */
+            notify: "screen" | "alert";
+            /**
+             * Copy To Library
+             * @default false
+             */
+            copy_to_library: boolean;
+        };
+        /** WorkflowPreview */
+        WorkflowPreview: {
+            /** Images */
+            images: number;
+            /** First Utc */
+            first_utc: string | null;
+            /** Last Utc */
+            last_utc: string | null;
+        };
+        /** WorkflowRequest */
+        WorkflowRequest: {
+            /** @description A new job, or one that has no workflow yet */
+            group: components["schemas"]["GroupChoice"];
+            plan: components["schemas"]["WorkflowPlan"];
         };
     };
     responses: never;
@@ -6072,6 +6386,469 @@ export interface operations {
             header?: never;
             path: {
                 group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflows_api_workflows_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_workflow_api_workflows_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_workflow_api_workflows_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowPlan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPreview"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_workflow_api_workflows__group_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowPlan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_workflow_api_workflows__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_items_api_workflows__group_id__items_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowItem"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    act_on_workflow_api_workflows__group_id___action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+                action: components["schemas"]["WorkflowAction"];
             };
             cookie?: never;
         };

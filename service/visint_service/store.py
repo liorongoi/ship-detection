@@ -10,12 +10,51 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
-VERSION = 1
+VERSION = 2
 UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f]|[. ]$')
 # Names of devices in Windows, also with an ending.
 RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)", re.I)
 # What brings a library of an earlier version up to date, one step at a time (DAT-4).
-STEPS: dict[int, str] = {}
+STEPS: dict[int, str] = {
+    1: """
+-- What a job does by itself: looks for new images and searches them. At most one for each group.
+CREATE TABLE workflow (
+    group_id    TEXT PRIMARY KEY REFERENCES image_group (id) ON DELETE CASCADE,
+    plan        TEXT NOT NULL,                       -- JSON: WorkflowPlan
+    state       TEXT NOT NULL CHECK (state IN ('active', 'paused', 'ended')),
+    looked_utc  TEXT,                                -- the last look that worked
+    next_utc    TEXT NOT NULL,
+    problem     TEXT,                                -- why the last look did not work
+    created_utc TEXT NOT NULL
+) STRICT;
+
+-- Every image that a workflow saw, so that none is taken twice.
+CREATE TABLE workflow_item (
+    group_id    TEXT NOT NULL REFERENCES workflow (group_id) ON DELETE CASCADE,
+    key         TEXT NOT NULL,                       -- its path, or its number in the archive
+    name        TEXT NOT NULL,
+    -- before: it was there when the workflow began to watch, so it is left alone.
+    state       TEXT NOT NULL CHECK (state IN
+                    ('before', 'arriving', 'found', 'fetching', 'ready', 'registering',
+                     'searching', 'done', 'failed', 'skipped')),
+    image_id    TEXT REFERENCES image (id) ON DELETE SET NULL,
+    satellite   TEXT,
+    time_utc    TEXT,
+    cloud       REAL,
+    covered     REAL,
+    signature   TEXT,                                -- of a path: changes while it is copied
+    earlier_key TEXT,                                -- the older radar image fetched along with it
+    tries       INTEGER NOT NULL DEFAULT 0,
+    after_utc   TEXT,                                -- not tried again before this
+    note        TEXT,
+    seen        INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1)),
+    changed_utc TEXT NOT NULL,
+    PRIMARY KEY (group_id, key)
+) STRICT;
+CREATE INDEX workflow_item_state ON workflow_item (group_id, state);
+CREATE INDEX workflow_item_image ON workflow_item (image_id);
+""",
+}
 
 
 def own(folder: Path, number: str) -> Path:

@@ -48,6 +48,7 @@ def _product(path: Path) -> dict:
         "time_utc": product.time.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "orbit_direction": product.orbit_direction,
         "footprint": outline,
+        "cloud": product.cloud,
         "checksum": fingerprint(path),
     }
 

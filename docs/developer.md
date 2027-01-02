@@ -25,6 +25,17 @@ What the screens call a **job** holds several runs, and is a **group** in the co
 **run** on one image on the screens. An image keeps only its last result, so the group belongs to
 the image, and all runs of an image are in the same one.
 
+## Missions
+
+A **mission** on the screens is a **workflow** in the code (`workflows.py`, `missions.tsx`). It belongs
+to one group and has the same id. One thread of the service looks for images when it is time, and
+writes each one down in `workflow_item`. It then takes each item a step further: a download, the
+import, the optional geo-registration, the run. Every step is stored, so a mission goes on after a restart.
+Downloads, imports and runs go through the same code as those the operator starts.
+
+Geo-registration is an object with three methods, `GeoRegistration` in `workflows.py`, set as
+`service.workflows.geo`. Without one, the switch is off and says so.
+
 ## The way of an image
 
 1. `library.py` asks a worker to recognise it (`products.py`) and to make its map pictures.

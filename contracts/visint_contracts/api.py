@@ -128,6 +128,9 @@ class Status(Record):
     self_test: Literal["none", "running", "passed", "failed"]
     packages: Coverage
     algorithm: Algorithm | None = Field(description="The one in use")
+    georegistration: str | None = Field(
+        description="Why a workflow cannot use it now, or empty if it can"
+    )
     chat: ChatState = Field(description="Whether questions can be asked (NVIDIA version only)")
 
 
@@ -291,6 +294,98 @@ class FoundImage(Record):
     footprint: dict[str, Any]
     covered: float = Field(description="Share of the area that it shows, from 0 to 1")
     in_library: bool
+
+
+# folder: what is added to a folder. monitor: what an archive gets from now on. history: what an
+# archive holds already. hybrid: first history, then monitor.
+WorkflowMode = Literal["folder", "monitor", "history", "hybrid"]
+
+
+class WorkflowPlan(Record):
+    """What a job does by itself: where images come from, which ones, and what follows."""
+
+    mode: WorkflowMode
+    source: Literal["online", "folder"] = Field(
+        description="An online archive, or a folder on this computer or its network"
+    )
+    folder: str | None = Field(None, max_length=1000)
+    existing: bool = Field(False, description="Folder mode: also what is there at the start")
+    area: dict[str, Any] | None = Field(None, description="GeoJSON polygon; empty: anywhere")
+    inside_only: bool = Field(True, description="Search for targets only inside the area")
+    radar: bool = True
+    optical: bool = True
+    most_cloud: int = Field(40, ge=0, le=100, description="Percent, for optical images")
+    least_cover: int = Field(1, ge=1, le=100, description="Percent of the area; 100: all of it")
+    start: datetime | None = Field(None, description="Of the images, for history and hybrid")
+    until: datetime | None = Field(None, description="Empty: without an end")
+    minutes: int = Field(60, ge=1, le=43_200, description="Between two looks for new images")
+    georegister: bool = False
+    georegister_options: dict[str, Any] | None = None
+    notify: Literal["screen", "alert"] = Field(
+        "alert", description="screen: the results open by themselves. alert: a message pops up"
+    )
+    copy_to_library: bool = False
+
+
+class WorkflowRequest(Record):
+    group: GroupChoice = Field(description="A new job, or one that has no workflow yet")
+    plan: WorkflowPlan
+
+
+class WorkflowAction(StrEnum):
+    PAUSE = "pause"
+    RESUME = "resume"
+    CHECK = "check"
+    SEEN = "seen"
+
+
+class WorkflowCounts(Record):
+    waiting: int = Field(description="Found, and not finished yet")
+    done: int
+    failed: int
+    skipped: int = Field(description="Did not fit what was asked for")
+    targets: int
+    unseen: int = Field(description="Finished or failed since the operator looked")
+    unseen_targets: int
+
+
+class Workflow(Record):
+    """The workflow of a job. It has the id and the name of its group."""
+
+    id: str
+    name: str
+    plan: WorkflowPlan
+    state: Literal["active", "paused", "ended"]
+    looking: bool = Field(description="Whether it looks for new images at this moment")
+    looked_utc: datetime | None = Field(description="The last look that worked")
+    next_utc: datetime | None
+    problem: str | None = Field(description="Why the last look did not work")
+    counts: WorkflowCounts
+
+
+class WorkflowItem(Record):
+    """One image that a workflow found."""
+
+    key: str
+    name: str
+    state: Literal[
+        "arriving", "found", "fetching", "ready", "registering", "searching", "done", "failed",
+        "skipped",
+    ]  # fmt: skip
+    image_id: str | None
+    satellite: Satellite | None
+    time_utc: datetime | None
+    cloud: float | None
+    covered: float | None = Field(description="Share of the area that it shows, from 0 to 1")
+    targets: int
+    note: str | None
+    changed_utc: datetime
+
+
+class WorkflowPreview(Record):
+    images: int
+    first_utc: datetime | None
+    last_utc: datetime | None
 
 
 class AreaRequest(Record):

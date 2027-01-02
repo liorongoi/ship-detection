@@ -1,9 +1,9 @@
 // What all screens share: the library, the jobs and the targets, kept up to date by the service.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status } from './api';
+import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status, type Workflow } from './api';
 import { many, t, word } from './language';
 
-export type Screen = 'home' | 'map' | 'gallery' | 'insights' | 'settings';
+export type Screen = 'home' | 'missions' | 'map' | 'gallery' | 'insights' | 'settings';
 export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
@@ -19,6 +19,11 @@ export interface App {
   images: Image[];
   /** What the screens call jobs, the newest first. */
   groups: Group[];
+  /** What jobs do by themselves, the newest first. */
+  workflows: Workflow[];
+  /** The job whose workflow is open on the Missions screen. */
+  missionId: string | null;
+  openMission: (id: string | null) => void;
   /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
   folded: Set<string>;
   fold: (id: string, away: boolean) => void;
@@ -104,6 +109,7 @@ export function useLive(say: (message: string) => void) {
   const [now, setNow] = useState<Now>(NOTHING);
   const [images, setImages] = useState<Image[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [targets, setTargets] = useState<Targets>(NO_TARGETS);
   const [orthophotos, setOrthophotos] = useState<Orthophoto[]>([]);
   const [aisLayers, setAisLayers] = useState<AisLayer[]>([]);
@@ -115,10 +121,11 @@ export function useLive(say: (message: string) => void) {
   const refresh = useCallback(async () => {
     const turn = ++newest.current;
     try {
-      const [images, groups, targets, orthophotos, status, aisLayers, ais] = await Promise.all([api.images(), api.groups(), api.targets(), api.orthophotos(), api.status(), api.aisLayers(), api.aisTargets()]);
+      const [images, groups, targets, orthophotos, status, aisLayers, ais, workflows] = await Promise.all([api.images(), api.groups(), api.targets(), api.orthophotos(), api.status(), api.aisLayers(), api.aisTargets(), api.workflows()]);
       if (turn !== newest.current) return; // a later answer is on its way
       setImages(images);
       setGroups(groups);
+      setWorkflows(workflows);
       setTargets(targets);
       setOrthophotos(orthophotos);
       setStatus(status);
@@ -193,7 +200,7 @@ export function useLive(say: (message: string) => void) {
   useEffect(() => {
     if (now.library >= 0) void refresh();
   }, [now.library, now.making_pictures, refresh]);
-  return { now, images, groups, targets, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
+  return { now, images, groups, workflows, targets, orthophotos, aisLayers, ais, status, lost, decide, correct, undo, canUndo };
 }
 
 /** A choice that this browser remembers. */
