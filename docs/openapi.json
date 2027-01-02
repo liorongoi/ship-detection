@@ -11366,10 +11366,11 @@
             "type": "string",
             "enum": [
               "online",
+              "catalog",
               "folder"
             ],
             "title": "Source",
-            "description": "An online archive, or a folder on this computer or its network"
+            "description": "An online archive, the catalog of the operator's own images, or a folder on this computer or its network"
           },
           "folder": {
             "anyOf": [

@@ -698,6 +698,7 @@ export const HEBREW: Record<string, string> = {
   'A job can look for new images, search each one for targets, and tell you when there are results.': 'עבודה יכולה לחפש הדמאות חדשות, לאתר מטרות בכל אחת ולהודיע לכם כשיש תוצאות.',
   'Online archive': 'ארכיון מקוון',
   'Folder': 'תיקייה',
+  'Your catalog': 'הקטלוג שלכם',
   'Local archive': 'ארכיון מקומי',
   'Find targets': 'איתור מטרות',
   'Alert': 'התראה',

@@ -18,7 +18,7 @@ from visint_contracts.api import (
     WorkflowPlan,
     WorkflowRequest,
 )
-from visint_service import backup, search, sources, workflows
+from visint_service import backup, catalog, search, sources, workflows
 from visint_service.folders import products_in
 from visint_service.jobs import JobProblem
 from visint_service.language import told
@@ -749,3 +749,132 @@ def test_the_notes_have_their_hebrew():
         "Not geo-registered. Geo-registration is not in this version yet.",
     ]
     assert {text: left for text in said if (left := english(told(text, "he")))} == {}
+
+
+# ---- the catalog of the operator's own images ----
+
+
+@pytest.fixture
+def listed(bench, watched, monkeypatch):
+    """The watched folder, which the catalog reads."""
+    monkeypatch.setattr(catalog, "SETTLE_S", 0)
+    monkeypatch.setattr(catalog, "SPARE", 0)
+    bench.service.catalog.add_folder(watched, False)
+    reread(bench)
+    return watched
+
+
+def reread(bench):
+    """Has the catalog look into its folders, and waits for the end."""
+    for folder in bench.service.catalog.folders():
+        bench.service.catalog.look(folder.id)
+    wait(lambda: 0 not in bench.service.catalog._due.values())
+    wait(lambda: not bench.service.catalog._progress)
+
+
+def test_the_past_of_the_catalog_is_searched(bench, listed):
+    image = large_sentinel2(listed, 21)
+    large_sentinel2(listed, 22)
+    reread(bench)
+    plan = {"mode": "history", "source": "catalog", "until": datetime(2024, 12, 22)}
+    assert bench.service.workflows.preview(WorkflowPlan(**plan)).images == 1
+    number = begin(bench, **plan, area=area(HERE))
+    wait(lambda: one(bench, number).state == "ended")
+    [item] = bench.service.workflows.items(number)
+    assert (item.name, item.state) == (image.stem, "done")
+    nothing = WorkflowPlan(**plan, area=area(AWAY))
+    assert bench.service.workflows.preview(nothing).images == 0
+
+
+def test_the_catalog_is_watched(bench, listed):
+    large_sentinel2(listed, 20)
+    reread(bench)
+    number = begin(bench, mode="monitor", source="catalog")
+    looked(bench, number)
+    assert one(bench, number).counts.waiting == 0, "what was there before is left alone"
+    new = large_sentinel2(listed, 21)
+    reread(bench)
+    check(bench, number)
+    wait(lambda: one(bench, number).counts.done == 1)
+    [item] = bench.service.workflows.items(number)
+    assert item.name == new.stem
+    [[path]] = sql(bench, "SELECT path FROM image")
+    assert Path(path).is_relative_to(listed), "it stays where it is"
+
+
+def test_what_the_app_saved_is_no_new_arrival(bench, listed, watched):
+    bench.service.catalog.set_home(bench.service.catalog.folders()[0].id)
+    jobs = [
+        begin(bench, mode="monitor", source="catalog"),
+        begin(bench, name="Folder", folder=str(watched)),
+    ]
+    for number in jobs:
+        looked(bench, number)
+    bench.add(large_sentinel2(watched.parent / "elsewhere", 21))
+    assert list(watched.iterdir()), "the import was saved there"
+    for number in jobs:
+        before = one(bench, number).looked_utc
+        threading.Event().wait(1.1)  # times have whole seconds
+        check(bench, number)
+        wait(lambda number=number, before=before: one(bench, number).looked_utc != before)
+        assert not states(bench, number)
+
+
+def test_images_wait_while_the_folder_of_imports_is_away(bench, listed, watched, tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    bench.service.catalog.add_folder(home, True)
+    reread(bench)
+    home.rename(tmp_path / "unplugged")
+    image = large_sentinel2(tmp_path / "other", 21)
+    number = begin(bench, folder=str(image.parent), existing=True)
+    wait(lambda: one(bench, number).problem == catalog.HOME_AWAY)
+    assert settled(bench, number) == {image.name: "arriving"}
+    (tmp_path / "unplugged").rename(home)
+    wait(lambda: states(bench, number) == {image.name: "done"})
+    assert one(bench, number).problem is None
+
+
+def test_an_image_on_a_drive_that_is_away_lets_the_others_go_first(
+    bench, listed, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(sources.CatalogSource, "wait", lambda *_: timedelta(seconds=1))
+    drive = tmp_path / "drive"
+    first, second = large_sentinel2(drive, 20), large_sentinel2(listed, 21)
+    bench.service.catalog.add_folder(drive, False)
+    reread(bench)
+    drive.rename(tmp_path / "unplugged")
+    number = begin(bench, mode="history", source="catalog")
+    wait(lambda: one(bench, number).counts.done == 1)
+    assert states_by_name(bench, number) == {first.stem: "found", second.stem: "done"}
+    assert sql(bench, "SELECT max(tries) FROM workflow_item")[0][0] == 0
+    (tmp_path / "unplugged").rename(drive)
+    wait(lambda: states_by_name(bench, number)[first.stem] == "done")
+
+
+def test_the_catalog_first_reads_a_new_folder(bench, listed, monkeypatch):
+    folders = bench.service.catalog.folders()
+    unread = [folders[0].model_copy(update={"looked_utc": None, "looking": True})]
+    monkeypatch.setattr(bench.service.catalog, "folders", lambda: unread)
+    number = begin(bench, mode="monitor", source="catalog")
+    wait(lambda: one(bench, number).problem == sources.STILL_READING)
+    assert one(bench, number).looked_utc is None
+
+
+def test_a_wider_search_of_a_watched_catalog_finds_what_waited(bench, listed):
+    number = begin(bench, mode="monitor", source="catalog")
+    looked(bench, number)
+    db = [("2024-12-21T00:00:00Z", "2026-01-01T00:00:00Z"), (None, None)]
+    plan = one(bench, number).plan
+    assert sources.count_from(plan, "2027-01-01T00:00:00Z", db) == "2026-01-01T00:00:00Z"
+    online = plan.model_copy(update={"source": "online"})
+    assert sources.count_from(online, "2027-01-01T00:00:00Z", db) == "2024-12-31T00:00:00Z"
+
+
+def test_an_empty_catalog_is_told_at_once(bench):
+    with pytest.raises(JobProblem, match="no folder yet"):
+        begin(bench, mode="monitor", source="catalog")
+
+
+def states_by_name(bench, number):
+    return {i.name: i.state for i in bench.service.workflows.items(number)}

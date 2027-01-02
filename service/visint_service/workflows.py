@@ -41,10 +41,10 @@ from .library import Library
 from .plugins import Plugins
 from .processes import WORKER
 from .sources import (
-    LATE,
     NOTES,
     WATCHING,
     Arrived,
+    CatalogSource,
     Change,
     Folder,
     Gone,
@@ -52,6 +52,7 @@ from .sources import (
     OnlineArchive,
     Source,
     TryLater,
+    count_from,
     text,
     utc,
 )
@@ -104,7 +105,8 @@ class Workflows:
         self.store, self.library, self.jobs, self.groups = store, library, jobs, groups
         self.sources: dict[str, Source] = {
             "online": OnlineArchive(store, library, downloads, internet, plugins),
-            "folder": Folder(library, plugins, worker),
+            "catalog": CatalogSource(library.catalog, library, plugins, worker),
+            "folder": Folder(library.catalog, library, plugins, worker),
         }
         groups.leaving = self.remove
         self.geo: GeoRegistration | None = None
@@ -113,6 +115,7 @@ class Workflows:
         self._work = threading.Condition()
         self._closing = self._woken = False
         self._looking: str | None = None
+        self._away: str | None = None  # why imports cannot be saved now
         self._dirty, self._told = False, 0.0
         self._pages, self._left, self._called = 0, time.monotonic(), False
         self._thread = threading.Thread(target=self._loop, name="workflows", daemon=True)
@@ -217,7 +220,8 @@ class Workflows:
             looking=self._looking == row["group_id"],
             looked_utc=row["looked_utc"],
             next_utc=row["next_utc"] if row["state"] == "active" else None,
-            problem=row["problem"],
+            problem=row["problem"]
+            or (self._away if counts["waiting"] and row["state"] == "active" else None),
             counts=WorkflowCounts(**dict(counts)),
         )
 
@@ -338,13 +342,13 @@ class Workflows:
             self.sources[plan.source].let_go(keys)
 
     def preview(self, plan: WorkflowPlan) -> WorkflowPreview:
-        """How many images an online archive has that fit, before the work begins."""
+        """How many images the source has that fit, before the work begins."""
         self._check(plan)
-        if plan.source != "online":
-            raise JobProblem("Only an online archive can tell this beforehand.")
         end = min(utc(plan.until) or datetime.now(UTC), datetime.now(UTC))
-        start = utc(plan.start) or end - timedelta(days=30)
-        found = self.sources["online"].fitting(plan, start, end)
+        start = utc(plan.start)
+        if start is None and plan.mode not in ("history", "hybrid"):
+            start = end - timedelta(days=30)
+        found = self.sources[plan.source].fitting(plan, start, end)
         return WorkflowPreview(
             images=len(found),
             first_utc=found[0].time_utc if found else None,
@@ -511,12 +515,16 @@ class Workflows:
                 (group_id, now(), max(0, source.at_once - fetching)),
             ).fetchall()
         ready = not rows or source.ready(plan)
+        if rows:  # while images cannot be saved, they wait, and no try is counted
+            away = self.library.catalog.away()
+            self._dirty = self._dirty or away != self._away
+            self._away = away
         for row in rows:
             if self._closing:
                 return
             try:
                 if row["state"] in ("arriving", "found", "fetching"):
-                    if ready or row["state"] == "fetching":
+                    if (ready or row["state"] == "fetching") and not self._away:
                         self._from_source(source, plan, row)
                 elif change := getattr(self, f"_{row['state']}")(plan, row):
                     self._set(row, change)
@@ -714,24 +722,25 @@ def ask_again(
     the first one and take all that is new for old. Another place is watched from the beginning.
     """
     places = [
-        (p.mode, p.source, p.folder, p.source == "online" and p.area) for p in (plan, old) if p
+        (p.mode, p.source, p.folder, p.source != "folder" and p.area) for p in (plan, old) if p
     ]
     same = places[0] == places[-1]
     # Also what is there already, which was not wanted before.
     more = plan.mode == "folder" and plan.existing and old is not None and not old.existing
     if same and plan.mode in WATCHING and not more:
-        # The archive is asked only for the time since the last look, so the oldest counts.
-        row = db.execute(
-            """SELECT looked_utc, (SELECT min(time_utc) FROM workflow_item i
-                       WHERE i.group_id = w.group_id AND state IN ('found', 'skipped')) AS oldest
-                 FROM workflow w WHERE group_id = ?""",
-            (group_id,),
+        # Sources are asked only for what is new since the last look, so the oldest counts.
+        [looked] = db.execute(
+            "SELECT looked_utc FROM workflow WHERE group_id = ?", (group_id,)
         ).fetchone()
-        if plan.source == "online" and row[0] and row[1]:
-            since = text(datetime.fromisoformat(row[1]) + LATE)  # `look` goes back by LATE
+        waiting = db.execute(
+            """SELECT time_utc, signature FROM workflow_item
+                WHERE group_id = ? AND state IN ('found', 'skipped')""",
+            (group_id,),
+        ).fetchall()
+        if looked:
             db.execute(
                 "UPDATE workflow SET looked_utc = ? WHERE group_id = ?",
-                (min(row[0], since), group_id),
+                (count_from(plan, looked, waiting), group_id),
             )
     else:
         db.execute("UPDATE workflow SET looked_utc = NULL WHERE group_id = ?", (group_id,))

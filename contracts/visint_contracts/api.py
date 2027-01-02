@@ -368,8 +368,9 @@ class WorkflowPlan(Record):
     """What a job does by itself: where images come from, which ones, and what follows."""
 
     mode: WorkflowMode
-    source: Literal["online", "folder"] = Field(
-        description="An online archive, or a folder on this computer or its network"
+    source: Literal["online", "catalog", "folder"] = Field(
+        description="An online archive, the catalog of the operator's own images, or a folder on "
+        "this computer or its network"
     )
     folder: str | None = Field(None, max_length=1000)
     existing: bool = Field(False, description="Folder mode: also what is there at the start")

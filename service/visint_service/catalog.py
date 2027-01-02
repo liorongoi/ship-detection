@@ -215,8 +215,12 @@ class Catalog:
         end: datetime | None,
         most_cloud: float = 100,
         added_after: datetime | None = None,
+        arrived: bool = False,
     ) -> list[CatalogImage]:
-        """Every satellite image that fits, the oldest first."""
+        """Every satellite image that fits, the oldest first.
+
+        With `arrived` those are left out that the app itself saved in the home folder.
+        """
         wanted = list(satellites)
         if not wanted:
             return []
@@ -224,6 +228,7 @@ class Catalog:
         tests += [("e.time_utc >= ?", (_text(start),))] if start else []
         tests += [("e.time_utc <= ?", (_text(end),))] if end else []
         tests += [("e.added_utc >= ?", (_text(added_after),))] if added_after else []
+        tests += [("e.saved = 0", ())] if arrived else []
         found = self._find(tests, area)[::-1]
         shares = dict(found)
         return [
@@ -348,6 +353,15 @@ class Catalog:
             f"The files of {name} are not in {Path(rows[0]['path']).parent} any more. "
             "Check that the drive is connected."
         )
+
+    def reachable(self, number: str) -> bool:
+        """Whether the folder that holds this image is there. Its drive may be away."""
+        with self.store.reading() as db:
+            row = db.execute(
+                "SELECT f.path FROM entry e JOIN folder f ON f.id = e.folder_id WHERE e.id = ?",
+                (number,),
+            ).fetchone()
+        return row is None or Path(row["path"]).is_dir()
 
     # ---- saving what is imported ----
 

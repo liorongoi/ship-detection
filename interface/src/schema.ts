@@ -3357,10 +3357,10 @@ export interface components {
             mode: "folder" | "monitor" | "history" | "hybrid";
             /**
              * Source
-             * @description An online archive, or a folder on this computer or its network
+             * @description An online archive, the catalog of the operator's own images, or a folder on this computer or its network
              * @enum {string}
              */
-            source: "online" | "folder";
+            source: "online" | "catalog" | "folder";
             /** Folder */
             folder?: string | null;
             /**
