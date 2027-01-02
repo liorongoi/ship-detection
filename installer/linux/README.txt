@@ -11,8 +11,10 @@ WHAT THE SERVER NEEDS
   - one ordinary user who owns the app. Do not use root.
 
 INSTALL
-  1. Copy this whole folder to the server. For the chat assistant, put the two .gguf files that are
-     named in checksums.txt into it too.
+  1. Copy this whole folder to the server. For the chat assistant (26 GB more), put these two files into
+     it too. They are the same as for Windows. Fetch them on a computer with internet:
+       https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf
+       https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf
   2. Look whether the server is ready. This changes nothing:
          bash precheck.sh
   3. Install. Name the folders that people may choose images from, and how browsers reach the server:
