@@ -102,7 +102,7 @@ done < <(models)
 if [[ -n $before && -d $app/$before/plugins ]]; then # algorithms that were added here
     for one in "$app/$before/plugins"/*/; do
         one=$(basename "$one")
-        [[ -e $program/plugins/$one ]] || cp -a "$app/$before/plugins/$one" "$program/plugins/"
+        [[ ! -d $app/$before/plugins/$one || -e $program/plugins/$one ]] || cp -a "$app/$before/plugins/$one" "$program/plugins/"
     done
 fi
 
