@@ -281,7 +281,13 @@ class Workflows:
             self._resume_runs(group_id)
         return self._after(group_id)
 
-    def act(self, group_id: str, action: WorkflowAction) -> None:
+    def act(
+        self,
+        group_id: str,
+        action: WorkflowAction,
+        allowed: Callable[[WorkflowPlan], WorkflowPlan] = lambda plan: plan,
+    ) -> None:
+        """`allowed` raises a JobProblem for a plan that may not go on here."""
         with self.store.transaction() as db:
             row = self._row(db, group_id)
             if action == WorkflowAction.SEEN:
@@ -295,7 +301,7 @@ class Workflows:
                     raise JobProblem("This workflow is not running.")
                 db.execute("UPDATE workflow SET state = 'paused' WHERE group_id = ?", (group_id,))
             else:
-                self._check(WorkflowPlan.model_validate_json(row["plan"]))
+                self._check(allowed(WorkflowPlan.model_validate_json(row["plan"])))
                 db.execute(
                     "UPDATE workflow SET state = 'active', next_utc = ? WHERE group_id = ?",
                     (now(), group_id),

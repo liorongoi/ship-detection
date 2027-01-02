@@ -196,8 +196,10 @@ CREATE TABLE decision (
     time_utc     TEXT NOT NULL,
     field        TEXT NOT NULL,
     old_value    TEXT,
-    new_value    TEXT
+    new_value    TEXT,
+    person       TEXT                                -- who it was, on a shared server
 ) STRICT;
+CREATE INDEX decision_detection ON decision (detection_id, id);
 CREATE TRIGGER decision_is_final BEFORE UPDATE ON decision BEGIN
     SELECT RAISE(ABORT, 'the decision log cannot be changed');
 END;
@@ -259,4 +261,4 @@ CREATE TABLE workflow_item (
 CREATE INDEX workflow_item_state ON workflow_item (group_id, state);
 CREATE INDEX workflow_item_image ON workflow_item (image_id);
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

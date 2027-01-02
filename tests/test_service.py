@@ -141,7 +141,7 @@ def test_database_rules(tmp_path):
     with store.transaction() as db:
         db.execute(IMAGE, ("i", "c"))
         db.execute(TARGET)
-        db.execute("INSERT INTO decision VALUES (NULL, 'd', 't', 'review', 'a', 'b')")
+        db.execute("INSERT INTO decision VALUES (NULL, 'd', 't', 'review', 'a', 'b', NULL)")
         db.execute("UPDATE detection SET lon = 51")
     near = "SELECT number FROM detection_place WHERE min_lon >= 50.9 AND max_lon <= 51.1"
     with store.transaction() as db:

@@ -20,6 +20,7 @@ from .app import Service, create_app
 from .checkup import REPORT
 from .plugins import usual
 from .problems import JobProblem
+from .shared import Shared
 
 LIBRARIES, CHOSEN = "libraries", "algorithm"
 # What the operator chose for the app, and not for one library.
@@ -37,9 +38,11 @@ class Host:
         secret: str,
         port: int,
         interface: Path | None = None,
+        shared: Shared | None = None,
     ) -> None:
         self.folder, self.plugins, self._make = folder, plugins, make
         self._secret, self._port, self._interface = secret, port, interface
+        self._shared = shared
         self._close: Callable[[], None] = lambda: None
         self._changing = asyncio.Lock()
         self._life: AbstractAsyncContextManager | None = None
@@ -60,7 +63,7 @@ class Host:
     def _open(self, name: str) -> None:
         self.service = self._make(self._library(name), name)
         self.app: FastAPI = create_app(
-            self.service, self._secret, self._port, self._interface, self.change
+            self.service, self._secret, self._port, self._interface, self.change, self._shared
         )
         self.app.state.close = self._close
 

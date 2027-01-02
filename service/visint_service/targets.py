@@ -23,13 +23,16 @@ from visint_contracts.api import (
 )
 
 from .jobs import JobProblem, now
+from .people import name_now
 from .places import METRES_PER_DEGREE, bearing, box, distance_m, fixed_objects_at, zone
 from .shapefiles import ShapefileWriter
 from .store import Store
 
 ALL = """
     SELECT d.*, p.mmsi, m.distance_m AS ais_distance_m,
-           m.made_by IS 'operator' AS ais_by_operator FROM detection d
+           m.made_by IS 'operator' AS ais_by_operator,
+           (SELECT person FROM decision WHERE detection_id = d.id AND field IN ('review', 'drawn')
+             ORDER BY id DESC LIMIT 1) AS decided_by FROM detection d
       LEFT JOIN ais_match m ON m.detection_id = d.id
       LEFT JOIN ais_position p ON p.id = m.position_id
 """
@@ -134,9 +137,17 @@ class Targets:
                 continue
             db.execute(f"UPDATE detection SET {field} = ? WHERE id = ?", (value, old["id"]))  # noqa: S608
             db.execute(
-                """INSERT INTO decision (detection_id, time_utc, field, old_value, new_value)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (old["id"], now(), field, old[field], None if value is None else str(value)),
+                """INSERT INTO decision (detection_id, time_utc, field, old_value, new_value,
+                                         person)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    old["id"],
+                    now(),
+                    field,
+                    old[field],
+                    None if value is None else str(value),
+                    name_now(),
+                ),
             )
         finished = db.execute(
             "SELECT 1 FROM job WHERE image_id = ? AND state = 'done'", (old["image_id"],)
@@ -215,9 +226,9 @@ class Targets:
                 (target_id, new.image_id, zone(values["lon"], values["lat"]), *values.values()),
             )
             db.execute(
-                """INSERT INTO decision (detection_id, time_utc, field, new_value)
-                   VALUES (?, ?, 'drawn', ?)""",
-                (target_id, now(), drawn),
+                """INSERT INTO decision (detection_id, time_utc, field, new_value, person)
+                   VALUES (?, ?, 'drawn', ?, ?)""",
+                (target_id, now(), drawn, name_now()),
             )
             ShapefileWriter.mark(db, new.image_id)
             answer = self._record(self._row(db, target_id))

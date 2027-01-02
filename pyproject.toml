@@ -8,6 +8,7 @@ version = "1.0.0"
 description = "Finds targets in Sentinel-1, Sentinel-2 and Landsat 8/9 images on a Windows computer, offline"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "cryptography>=46",  # for the certificate of a shared server
     "defusedxml>=0.7.1",
     "fastapi>=0.115",
     "numpy>=2.1",

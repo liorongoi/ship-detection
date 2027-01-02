@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,6 +28,10 @@ PREFIX = re.compile("(^|[\\s(])([ובלמהשכ]{1,2})-(?=\u2068?[א-ת])")
 SENTENCE = re.compile(r"(?<=[.;]) (?=\S)")
 
 
+# On a shared server, the language of who asks, while a request is answered.
+ASKED_IN: ContextVar[Language | None] = ContextVar("language", default=None)
+
+
 class Choice:
     """The language of the operator, kept in the library folder. Without a file it is English."""
 
@@ -35,6 +40,8 @@ class Choice:
 
     @property
     def now(self) -> Language:
+        if asked := ASKED_IN.get():
+            return asked
         try:
             return "he" if self._file.read_text("ascii") == "he" else "en"
         except (OSError, ValueError):

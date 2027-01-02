@@ -28,6 +28,7 @@ from .matching import (
     targets_at_image,
     unreliable,
 )
+from .people import name_now
 from .places import METRES_PER_DEGREE, distance_m
 from .store import Store
 
@@ -263,13 +264,15 @@ class Matcher:
                     "INSERT INTO ais_match VALUES (?, ?, NULL, 'operator')", (target_id, position)
                 )
             db.execute(
-                """INSERT INTO decision (detection_id, time_utc, field, old_value, new_value)
-                   VALUES (?, ?, 'ais', ?, ?)""",
+                """INSERT INTO decision (detection_id, time_utc, field, old_value, new_value,
+                                         person)
+                   VALUES (?, ?, 'ais', ?, ?, ?)""",
                 (
                     target_id,
                     now(),
                     old["mmsi"] if old else None,
                     "automatic" if choice.automatic else choice.mmsi or "none",
+                    name_now(),
                 ),
             )
             self._match(db, target["image_id"])

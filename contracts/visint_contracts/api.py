@@ -113,6 +113,74 @@ ProcessorShare = Literal["all", "half", "quarter"]
 ChatState = Literal["none", "no_card", "ready"]
 
 
+Role = Literal["member", "administrator"]
+
+
+class Person(Record):
+    """Someone who may use a shared server."""
+
+    id: str
+    name: str
+    role: Role
+    created_utc: str
+    seen_utc: str | None
+
+
+class NewPerson(Record):
+    name: str = Field(min_length=1, max_length=40)
+    role: Role = "member"
+
+
+class RoleChange(Record):
+    role: Role
+
+
+class PersonalLink(Record):
+    """Opens the app under the name of a person. It is shown once and kept nowhere."""
+
+    name: str
+    address: str
+
+
+class Me(Record):
+    """Who uses this page of a shared server."""
+
+    name: str
+    administrator: bool = Field(description="Whether the settings for everyone may be changed")
+    makes_pdf: bool = Field(description="Whether the server has a browser that writes a PDF")
+
+
+class ServerEntry(Record):
+    name: str
+    path: str
+    folder: bool
+    bytes: int | None
+
+
+class ServerFolder(Record):
+    """What lies in a folder of a shared server, for choosing in the page."""
+
+    path: str | None = Field(description="Empty: the list of the folders that may be used")
+    parent: str | None
+    entries: list[ServerEntry]
+    more: int = Field(description="So many entries are left out, because there are too many")
+
+
+class SaveAs(Record):
+    """Asks a shared server for a place to write a file that is then fetched by the page."""
+
+    kind: Literal["new_backup", "new_log", "new_pdf", "new_training"]
+
+
+class Fetch(Record):
+    """What the page wants to save on the computer of its user. One of these."""
+
+    path: str | None = Field(None, max_length=4000, description="A file or folder written before")
+    shapefile_of: str | None = Field(None, max_length=40, description="An image")
+    report: str | None = Field(None, max_length=200)
+    to_read: bool = Field(False, description="Only the page of the report, to be read in a tab")
+
+
 class Status(Record):
     version: str
     air_gapped: bool
@@ -133,6 +201,7 @@ class Status(Record):
     )
     chat: ChatState = Field(description="Whether questions can be asked (NVIDIA version only)")
     catalog_folder: str | None = Field(description="Where imported images are saved, if chosen")
+    me: Me | None = Field(None, description="Only on a shared server")
 
 
 class RegistrationOptions(Record):
@@ -832,6 +901,7 @@ class Target(Record):
     filter_reason: str | None
     zone: str
     note: str | None
+    decided_by: str | None = Field(None, description="Who reviewed it, on a shared server")
 
 
 class ChatTurn(Record):

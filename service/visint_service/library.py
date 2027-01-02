@@ -22,7 +22,7 @@ from .jobs import JobProblem, _earlier_image, now
 from .moves import shown
 from .plugins import Plugins
 from .processes import QUIET, WORKER, inspect
-from .shapefiles import file_name, free_name, remove
+from .shapefiles import EXTRA, PARTS, file_name, free_name, remove
 from .store import Store, own, safe_parts
 
 log = logging.getLogger(__name__)
@@ -273,6 +273,15 @@ class Library:
         return self.images_folder / number / path.name
 
     # ---- files dropped into the window ----
+
+    def shapefiles_of(self, image_id: str) -> list[Path]:
+        """All files of an image that a map program needs, as far as they are written."""
+        if (name := self.name_of(image_id)) is None:
+            return []
+        places = (
+            self.output / (file_name(name) + kind + part) for kind in ("", *EXTRA) for part in PARTS
+        )
+        return [path for path in places if path.is_file()]
 
     def upload_path(self, batch: str, name: str) -> Path:
         """Where a dropped file is kept until its product is complete. Refuses unsafe names."""

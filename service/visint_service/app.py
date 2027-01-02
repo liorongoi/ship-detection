@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import html
 import json
 import logging
@@ -15,7 +16,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import BackgroundTasks, Body, FastAPI, Query, Request, Response
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from visint_contracts.api import (
@@ -120,8 +121,9 @@ from .places import load_fixed_objects
 from .plugins import Plugins
 from .processes import WORKER
 from .registration import Registrations
-from .security import LocalOnly
+from .security import HEADER, LANGUAGE, LocalOnly, PeopleOnly
 from .shapefiles import ShapefileWriter
+from .shared import Shared, add_routes, may, me
 from .store import Store
 from .targets import Targets
 from .trainer import Trainer
@@ -380,7 +382,10 @@ def create_app(
     port: int,
     interface: Path | None = None,
     change: Callable[[str], Awaitable[None]] | None = None,
+    shared: Shared | None = None,
 ) -> FastAPI:
+    """`shared` makes it a server for several people, and `secret` and `port` then mean nothing."""
+
     @asynccontextmanager
     async def life(_: FastAPI) -> AsyncIterator[None]:
         service.start()
@@ -389,11 +394,39 @@ def create_app(
 
     # No interactive documentation: that page loads files from the internet.
     app = FastAPI(
-        title="Navalytics Plus", version="1", docs_url=None, redoc_url=None, lifespan=life
+        title="Navalytics Plus",
+        version="1",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None if shared else "/openapi.json",
+        lifespan=life,
+        dependencies=[Depends(may(shared))],
     )
     problems: dict[int | str, dict] = {n: {"model": Problem} for n in (403, 404, 409, 500)}
     library, jobs, targets = service.library, service.jobs, service.targets
     told = service.language.told
+    # A path of a request. On a server it must be in a folder that its people may use.
+    given: Callable[[str], Path] = shared.exchange.given if shared else Path
+    on_server: Callable[[str], Path] = shared.exchange.on_server if shared else Path
+    fresh: Callable[[str], Path] = shared.exchange.fresh if shared else Path
+
+    def allowed(plan: WorkflowPlan) -> WorkflowPlan:
+        if plan.folder:
+            on_server(plan.folder)
+        return plan
+
+    async def receive(request: Request, path: Path) -> None:
+        """Writes what a request holds into a file."""
+        size = checked = 0
+        with path.open("wb") as file:
+            async for part in request.stream():
+                size += len(part)
+                if size > LARGEST_UPLOAD:
+                    raise JobProblem("This file is too large to be a satellite product.")
+                if shared and size - checked > 64 * 10**6:
+                    checked = size
+                    shared.exchange.check_room()
+                await asyncio.to_thread(file.write, part)
 
     @app.exception_handler(Exception)
     async def failed(request: Request, error: Exception) -> JSONResponse:
@@ -432,6 +465,7 @@ def create_app(
             georegistration=(why := service.workflows.geo_problem()) and told(why),
             chat=service.chat.state,
             catalog_folder=service.catalog.home,
+            me=me(),
         )
 
     @app.get("/api/now", responses=problems)
@@ -441,6 +475,11 @@ def create_app(
     @app.get("/api/events", response_class=StreamingResponse, responses=problems)
     async def events(request: Request) -> StreamingResponse:
         """Sends `Now` again after every change, for as long as the page is open."""
+        key = request.headers.get(HEADER, "")
+
+        def welcome() -> bool:
+            """A page that is open must close too when its link is taken away."""
+            return shared is None or shared.people.enter(key) is not None
 
         async def stream() -> AsyncIterator[str]:
             last, quiet = -1, 0
@@ -453,6 +492,8 @@ def create_app(
                         yield f"data: {content.model_dump_json()}\n\n"
                     elif quiet >= 30:
                         quiet = 0
+                        if not await asyncio.to_thread(welcome):
+                            return
                         yield ": still here\n\n"
                     quiet += 1
                     await asyncio.sleep(0.5)
@@ -473,14 +514,14 @@ def create_app(
 
     @app.post("/api/backup", status_code=204, responses=problems)
     def make_backup(request: BackupRequest) -> None:
-        backup.make(service.store, service.folder, Path(request.path), request.with_images)
+        backup.make(service.store, service.folder, fresh(request.path), request.with_images)
 
     @app.post("/api/restore", status_code=204, responses=problems)
     def restore(request: RestoreRequest) -> None:
         """Gets a backup ready. It takes the place of this library at the next start."""
         backup.prepare(
             service.folder,
-            Path(request.path),
+            given(request.path),
             service.plugins.now,
             service.library.worker,
             service.try_out,
@@ -490,7 +531,7 @@ def create_app(
     def export_training_data(request: TrainingRequest) -> TrainingExport:
         """Reviewed targets with their pixels, for whoever improves the detectors (OUT-9)."""
         folder, targets, left_out = training.export(
-            service.store, Path(request.folder), service.library.worker
+            service.store, fresh(request.folder), service.library.worker
         )
         return TrainingExport(folder=str(folder), targets=targets, left_out=left_out)
 
@@ -546,7 +587,7 @@ def create_app(
     @app.post("/api/support", status_code=204, responses=problems)
     def save_support_file(request: SupportRequest) -> None:
         """Logs, the self-test and how each job ended, in one file (REL-3)."""
-        service.checkup.save(Path(request.path))
+        service.checkup.save(fresh(request.path))
 
     @app.put("/api/extra-shapefiles", status_code=204, responses=problems)
     def switch_extra_shapefiles(change: Switch) -> None:
@@ -555,8 +596,18 @@ def create_app(
         service.library_changed()
 
     @app.put("/api/language", status_code=204, responses=problems)
-    def choose_language(choice: LanguageChoice) -> None:
+    def choose_language(choice: LanguageChoice, response: Response) -> None:
         """Of the page, its messages and the report. The page has to be loaded again (UI-10)."""
+        if shared:  # each person has their own, kept by their browser
+            response.set_cookie(
+                LANGUAGE,
+                choice.language,
+                max_age=365 * 86400,
+                secure=True,
+                httponly=True,
+                samesite="strict",
+            )
+            return
         service.language.set(choice.language)
         service.library_changed()
 
@@ -609,7 +660,7 @@ def create_app(
     @app.post("/api/area", responses=problems)
     def load_area(request: AreaRequest) -> LoadedArea:
         """Reads a search area from the operator's own file (SRC-1)."""
-        return areas.load(Path(request.path))
+        return areas.load(given(request.path))
 
     # ---- AIS ----
 
@@ -620,11 +671,11 @@ def create_app(
     @app.post("/api/ais/look", responses=problems)
     def look_at_ais(request: AisLook) -> AisFile:
         """Shows how a file is understood, before it is added."""
-        return service.ais.look(Path(request.path), request.columns, request.day_first)
+        return service.ais.look(given(request.path), request.columns, request.day_first)
 
     @app.post("/api/ais", responses=problems)
     def add_ais(request: AisImport) -> AisLayer:
-        layer = service.ais.add(request)
+        layer = service.ais.add(request.model_copy(update={"path": str(given(request.path))}))
         service.shapefiles.look()
         return layer
 
@@ -672,7 +723,7 @@ def create_app(
     @app.post("/api/images", responses=problems)
     def add_images(request: ImportRequest) -> list[ImportResult]:
         return in_words(
-            library.add([Path(path) for path in request.paths], request.copy_to_library)
+            library.add([on_server(path) for path in request.paths], request.copy_to_library)
         )
 
     @app.delete("/api/images/{image_id}", status_code=204, responses=problems)
@@ -691,14 +742,9 @@ def create_app(
     @app.put("/api/drops/{batch}/{name:path}", status_code=204, responses=problems)
     async def drop_file(batch: str, name: str, request: Request) -> None:
         """Receives one dropped file. A browser gives a page the content, never the place."""
-        path = library.upload_path(batch, name)
-        size = 0
-        with path.open("wb") as file:
-            async for part in request.stream():
-                size += len(part)
-                if size > LARGEST_UPLOAD:
-                    raise JobProblem("This file is too large to be a satellite product.")
-                await asyncio.to_thread(file.write, part)
+        if shared:
+            shared.exchange.check_room()
+        await receive(request, library.upload_path(batch, name))
 
     @app.post("/api/drops/{batch}", responses=problems)
     def end_drop(batch: str) -> list[ImportResult]:
@@ -763,7 +809,7 @@ def create_app(
     @app.post("/api/catalog/folders", status_code=204, responses=problems)
     def add_catalog_folder(request: CatalogFolderRequest) -> None:
         """Reads what the folder holds, now and from now on. Its files stay as they are."""
-        service.catalog.add_folder(Path(request.path), request.home, service.root)
+        service.catalog.add_folder(on_server(request.path), request.home, service.root)
         service.library_changed()
 
     @app.put("/api/catalog/folders/{folder_id}/home", status_code=204, responses=problems)
@@ -874,16 +920,17 @@ def create_app(
     @app.post("/api/workflows", status_code=201, responses=problems)
     def add_workflow(request: WorkflowRequest) -> Workflow:
         """Begins at once."""
+        allowed(request.plan)
         return in_their_words(service.workflows.add(request))
 
     @app.post("/api/workflows/preview", responses=problems)
     def preview_workflow(plan: WorkflowPlan) -> WorkflowPreview:
         """How many images of an online archive fit this plan now."""
-        return service.workflows.preview(plan)
+        return service.workflows.preview(allowed(plan))
 
     @app.put("/api/workflows/{group_id}", responses=problems)
     def change_workflow(group_id: str, plan: WorkflowPlan) -> Workflow:
-        return in_their_words(service.workflows.change(group_id, plan))
+        return in_their_words(service.workflows.change(group_id, allowed(plan)))
 
     @app.get("/api/workflows/{group_id}/items", responses=problems)
     def workflow_items(group_id: str) -> list[WorkflowItem]:
@@ -894,7 +941,7 @@ def create_app(
 
     @app.post("/api/workflows/{group_id}/{action}", status_code=204, responses=problems)
     def act_on_workflow(group_id: str, action: WorkflowAction) -> None:
-        service.workflows.act(group_id, action)
+        service.workflows.act(group_id, action, allowed)
 
     @app.delete("/api/workflows/{group_id}", status_code=204, responses=problems)
     def remove_workflow(group_id: str) -> None:
@@ -999,7 +1046,9 @@ def create_app(
                 tell(ChatStep(step="failed", problem=told("This did not work. Ask again.")))
 
         async def stream() -> AsyncIterator[str]:
-            threading.Thread(target=work, name="question", daemon=True).start()
+            # With who asks, and in which language.
+            here = contextvars.copy_context()
+            threading.Thread(target=here.run, args=(work,), name="question", daemon=True).start()
             try:
                 while True:
                     step = await steps.get()
@@ -1038,7 +1087,7 @@ def create_app(
     @app.post("/api/insights/report/{name}/pdf", status_code=204, responses=problems)
     def save_report_as_pdf(name: str, request: PdfRequest) -> None:
         """Made by the Edge or Chrome of this computer, without a window and without internet."""
-        service.insights.save_pdf(name, Path(request.path))
+        service.insights.save_pdf(name, fresh(request.path))
 
     # ---- the page itself ----
 
@@ -1072,7 +1121,7 @@ def create_app(
 
     @app.post("/api/sources/folder", responses=problems)
     def add_heights(request: SourceFolder) -> Source:
-        return service.sources.add_folder(Path(request.path))
+        return service.sources.add_folder(on_server(request.path))
 
     @app.post("/api/sources/{number}/check", responses=problems)
     def check_source(number: str) -> SourceCheck:
@@ -1100,7 +1149,7 @@ def create_app(
 
     @app.post("/api/orthophotos", status_code=204, responses=problems)
     def add_orthophoto(request: OrthophotoRequest) -> None:
-        service.orthophotos.add(Path(request.path))
+        service.orthophotos.add(given(request.path))
 
     @app.delete("/api/orthophotos/{number}", status_code=204, responses=problems)
     def remove_orthophoto(number: str) -> None:
@@ -1111,6 +1160,8 @@ def create_app(
     )
     def orthophoto_tile(number: str, z: int, x: int, y: int) -> Response:
         return _picture(service.orthophotos.picture(number), z, x, y)
+
+    add_routes(app, shared, library.shapefiles_of, service.insights.page_of, receive, problems)
 
     if interface and interface.is_dir():
 
@@ -1144,5 +1195,14 @@ def create_app(
 
         app.mount("/", StaticFiles(directory=interface, html=True), name="interface")
 
-    app.add_middleware(LocalOnly, secret=secret, port=port, told=told)
+    if shared:
+        app.add_middleware(
+            PeopleOnly,
+            hosts=shared.hosts,
+            who=shared.people.enter,
+            language=shared.language,
+            told=told,
+        )
+    else:
+        app.add_middleware(LocalOnly, secret=secret, port=port, told=told)
     return app
