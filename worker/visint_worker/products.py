@@ -11,7 +11,7 @@ import re
 import tarfile
 import zipfile
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from xml.etree.ElementTree import Element, ParseError
@@ -46,6 +46,9 @@ class Product:
     offset: int = 0
     # Sentinel-1: ASCENDING or DESCENDING.
     orbit_direction: str | None = None
+    # Sentinel-1: the sea is taken where it is, and not at height 0 of the product (`geoid.py`).
+    # False for images from before the app knew this, so that they stay as they were shown.
+    sea_level: bool = True
     path: Path = Path()
     # Path that GDAL opens for the product's own map of clouds, if it has one.
     clouds: str | None = None
@@ -284,8 +287,12 @@ def _product_name(container: Container, metadata_file: str) -> str:
     return re.sub(r"(?i)\.(SAFE|zip|tar|tar\.gz|tgz)$", "", name)
 
 
-def recognise(path: Path) -> Product:
-    """Opens a product folder, .zip or .tar and says what it is."""
+def recognise(path: Path, sea_level: bool = True) -> Product:
+    """Opens a product folder, .zip or .tar and says what it is. For `sea_level` see `Product`."""
+    return replace(_recognised(path), sea_level=sea_level)
+
+
+def _recognised(path: Path) -> Product:
     container = Container(path)
     if found := container.find(r"MTD_MSIL\w+\.xml"):
         metadata = read_xml(container, found[0])

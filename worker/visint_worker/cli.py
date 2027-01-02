@@ -116,7 +116,7 @@ def _picture(args: argparse.Namespace) -> None:
     from .picture import make_picture
 
     limit_memory()
-    make_picture(recognise(args.product), args.output)
+    make_picture(recognise(args.product, not args.sea_at_zero), args.output)
 
 
 def _orthophoto(args: argparse.Namespace) -> int:
@@ -213,6 +213,7 @@ def main() -> int:
     command.set_defaults(run=_read)
 
     command = commands.add_parser("picture", help="make a copy of an image for the map")
+    command.add_argument("--sea-at-zero", action="store_true", help="for images of older libraries")
     command.add_argument("product", type=Path)
     command.add_argument("output", type=Path)
     command.set_defaults(run=_picture)

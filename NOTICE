@@ -23,6 +23,9 @@ The NVIDIA installer can install a chat assistant. It holds llama.cpp, MIT Licen
 installer/llama-licence.txt, and uses the language model Qwen4-35B-A3B by Alibaba Cloud, Apache
 License, Version 2.0, https://huggingface.co/Qwen/Qwen4-35B-A3B, made smaller by Unsloth. The model is not stored in this repository.
 
+worker/visint_worker/egm96.npz holds heights of the EGM96 geoid, by NIMA and NASA Goddard Space Flight
+Center, public domain, made from the grid that GeographicLib distributes.
+
 The area package that tools/make_area.py makes holds data from:
 
   ESA WorldCover 10 m 2021 v200, CC BY 4.0. Contains modified Copernicus Sentinel data (2021)

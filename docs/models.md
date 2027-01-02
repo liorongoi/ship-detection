@@ -211,6 +211,27 @@ A straight coast shows a shift across it well and a shift along it poorly. A thi
 change; there the wide sand beach is as dark as the sea in the radar image, so the coast line
 itself cannot be compared.
 
+The heights of these points count from the ellipsoid, and a product gives the sea the height 0. The real
+sea lies up to 107 m below it or 85 m above it. Since January 2027, the points are moved by that height
+too. It comes from the public EGM96 model (`geoid.py`), at every half degree. Between its points that is
+within 0.6 m of the model at 99 of 100 places, and within about 2 m everywhere.
+
+Images that were in a library before stay as they were: `image.sea_level` is 0 for them, and their map
+picture, their targets, later searches and geo-registration all keep the old place. So nothing that
+was reviewed or exported moves, and a registration is not added to a second correction. Such an
+image takes the new place only if it is removed and added again.
+
+Checked in January 2027 against a Sentinel-2 map, at the places that geo-registration compares, without
+moving the image. "Side" is the median towards the satellite:
+
+| Image off Fujairah | Places | Side before | Side after |
+|---|---|---|---|
+| Sentinel-1C evening, 19 Oct 2026 | 36, then 34 | 38 m | -4 m |
+| Sentinel-1D morning, 16 Oct 2026 | 49, then 52 | 33 m | 5 m |
+
+For the evening image, the error that holds for 90 percent of the 12 check places fell from 57 m to 21 m. That is
+what geo-registration reached before, and it now finds nothing more to correct in this image.
+
 ## How radar and optical images fit
 
 `align.py` compares the edges of the coast in two images, in squares of 2.56 km, and takes the shift
@@ -237,8 +258,8 @@ morning and evening pass lie on opposite sides. The likely reason is the height 
 product places the sea on the ellipsoid, but off Fujairah the sea is 25 m below it (EGM96). With the angle of the radar
 there, that moves the morning image by 26 m W and 5 m N, and the evening image by 36 m E and
 7 m N, which is what was measured within its doubt. So ships shift like the coast, and the insights
-move the radar ships by the measured shift. The map and the shapefile do not: they keep the
-position of the product.
+move the radar ships by the measured shift. This table was made before the height of the sea was taken
+into account (see above).
 
 ## Insights
 

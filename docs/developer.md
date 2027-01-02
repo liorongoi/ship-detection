@@ -52,7 +52,9 @@ Geo-registration is an object with three methods, `GeoRegistration` in `workflow
 squares of 2.56 km with coast or land, `map_sources.py` fetches the map and the heights there, and the
 worker (`fit`) measures how far the image must be moved. The move, in metres to the east and north, is
 kept in the table `registration`. `moves.py` applies it to everything that is shown or stored, and the
-runs get it in `order.json`. Product files are never changed. `image_use.py` keeps a run and a
+runs get it in `order.json`. Product files are never changed. Whatever opens an image of the library
+must also pass on `image.sea_level` (see `docs/models.md`), or a radar image from an older library lies
+beside its targets. `image_use.py` keeps a run and a
 registration from using one image together.
 
 The comparison uses the direction of edges, whichever side is brighter, so that radar and optical images
