@@ -113,6 +113,9 @@ class Source(Protocol):
     ) -> list[FoundImage]:
         """What fits between two moments, the oldest first, to tell its number beforehand."""
 
+    def saves(self, plan: WorkflowPlan) -> bool:
+        """Whether its images are saved in the folder of imports, which may be away."""
+
     def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
         """One step of an item that is `arriving`, `found` or `fetching`. May raise TryLater."""
 
@@ -132,6 +135,9 @@ class _Common:
     def satellites(self, plan: WorkflowPlan) -> list[str]:
         kinds = (RADAR if plan.radar else ()) + (OPTICAL if plan.optical else ())
         return [one for one in kinds if self.plugins.detector(one)]
+
+    def saves(self, plan: WorkflowPlan) -> bool:
+        return True
 
     def let_go(self, numbers: Sequence[str]) -> None:
         """Nothing goes on between two steps."""
@@ -279,7 +285,8 @@ class _Files(_Common):
         super().__init__(plugins)
         self.library, self.worker = library, tuple(worker)
 
-    def _read(self, plan: WorkflowPlan, path: Path) -> Step:
+    def _read(self, plan: WorkflowPlan, path: Path, covered: float | None = None) -> Step:
+        """`covered` is the share of the area that it shows, if the source knows it."""
         [found, *others] = inspect([path], self.worker)
         if problem := found.get("problem"):
             raise TryLater(problem)
@@ -287,7 +294,11 @@ class _Files(_Common):
             return LeftOut(NOTES["picture"])
         about = {name: found[name] for name in ("name", "satellite", "time_utc", "cloud")}
         if plan.area:
-            about["covered"] = search._covered(_ring(plan.area), found["footprint"])
+            about["covered"] = (
+                search._covered(_ring(plan.area), found["footprint"])
+                if covered is None
+                else covered
+            )
         if why := self._unwanted(plan, about):
             return LeftOut(NOTES[why], about)
         answer = self.library.add_found(found, plan.copy_to_library)
@@ -302,8 +313,8 @@ class _Files(_Common):
         if plan.mode in ("history", "hybrid"):
             if (start := utc(plan.start)) and taken < start:
                 return "early"
-            if (until := utc(plan.until)) and taken > until:
-                return "late"
+        if plan.mode != "folder" and (until := utc(plan.until)) and taken > until:
+            return "late"
         if about["cloud"] is not None and about["cloud"] > plan.most_cloud:
             return "cloud"
         if plan.area and not covers(plan, about["covered"]):
@@ -312,9 +323,10 @@ class _Files(_Common):
 
 
 class CatalogSource(_Files):
-    """The catalog of the operator's own images. The key of an item is its number there.
+    """The catalog of the operator's own images.
 
-    The column `signature` keeps when the catalog got the image, which is later if it was replaced.
+    The key of an item is its number there and when the catalog got it, which changes if another
+    image takes the place of this one. The column `signature` has that moment too.
     """
 
     tries = 5
@@ -332,68 +344,75 @@ class CatalogSource(_Files):
     def ready(self, plan: WorkflowPlan) -> bool:
         return True  # `step` asks for each image, because its folders may lie on many drives
 
+    def saves(self, plan: WorkflowPlan) -> bool:
+        return False  # what lies in a folder of the catalog stays there
+
     def wait(self, plan: WorkflowPlan) -> timedelta:
         return timedelta(minutes=2)  # the catalog reads a changed file again meanwhile
 
     def look(self, plan: WorkflowPlan, looked: datetime | None, began: datetime) -> list[dict]:
         if problem := self.catalog.problem():
             raise JobProblem(problem)
-        folders = self.catalog.folders() if looked is None else []
-        if any(f.looked_utc is None and (f.looking or not f.problem) for f in folders):
-            # Or else the rest of an old folder would count as new, or be missed.
-            raise JobProblem(STILL_READING)
-        start, until = utc(plan.start), utc(plan.until)
-        if plan.mode == "monitor":
-            start = until = None  # `until` is then the last look, and not of the images
-        first = looked is None
-        if plan.mode == "history" or (first and plan.mode == "hybrid"):
-            found = self._search(plan, start, until)
-        elif first:
+        if plan.mode == "monitor" and looked is None:
             # Only what came in the last minutes, which the next look asks for once more.
-            whole = plan.model_copy(
-                update={"radar": True, "optical": True, "most_cloud": 100, "area": None}
-            )
-            found = self._search(whole, None, None, began - OVERLAP)
-            return [{"key": one.id, "name": one.name, "state": "before"} for one in found]
-        else:
-            found = self._search(plan, start, until, looked - OVERLAP)
-        return [
-            {
-                "key": one.id, "name": one.name, "state": "found", "satellite": one.satellite,
-                "time_utc": text(one.time_utc), "cloud": one.cloud,
-                "covered": one.covered if plan.area else None, "signature": text(one.added_utc),
-            }
-            for one in found
-        ]  # fmt: skip
+            return [
+                {"key": _key(one), "name": one.name, "state": "before"}
+                for one in self._arrived(None, began - OVERLAP)
+            ]
+        if plan.mode != "history" and looked:
+            return self._new(plan, looked - OVERLAP)
+        if any(
+            f.looked_utc is None and (f.looking or not f.problem) for f in self.catalog.folders()
+        ):
+            raise JobProblem(STILL_READING)
+        found = self.fitting(plan, utc(plan.start), utc(plan.until))
+        return [self._item(one, one.covered if plan.area else None) for one in found]
 
-    def _search(
-        self,
-        plan: WorkflowPlan,
-        start: datetime | None,
-        end: datetime | None,
-        added: datetime | None = None,
-    ) -> list[CatalogImage]:
-        """With `added` only what came from outside, and not what the app saved itself."""
-        found = self.catalog.search(
-            plan.area, self.satellites(plan), start, end, plan.most_cloud, added, added is not None
+    def _new(self, plan: WorkflowPlan, since: datetime) -> list[dict]:
+        """All that came, so that the job can say why it left one out, and take it later."""
+        shares = {one.id: one.covered for one in self._arrived(plan.area, since)}
+        items = []
+        for one in self._arrived(None, since):
+            item = self._item(one, shares.get(one.id, 0.0) if plan.area else None)
+            if why := self._unwanted(plan, item):
+                item |= {"state": "skipped", "note": NOTES[why]}
+            items.append(item)
+        return items
+
+    def _arrived(self, area: dict | None, since: datetime) -> list[CatalogImage]:
+        return self.catalog.search(
+            area, RADAR + OPTICAL, None, None, added_after=since, arrived=True
         )
-        return [one for one in found if covers(plan, one.covered)]
+
+    @staticmethod
+    def _item(one: CatalogImage, covered: float | None) -> dict:
+        return {
+            "key": _key(one), "name": one.name, "state": "found", "satellite": one.satellite,
+            "time_utc": text(one.time_utc), "cloud": one.cloud, "covered": covered,
+            "signature": text(one.added_utc),
+        }  # fmt: skip
 
     def fitting(
-        self, plan: WorkflowPlan, start: datetime | None, end: datetime
+        self, plan: WorkflowPlan, start: datetime | None, end: datetime | None
     ) -> list[FoundImage]:
-        return list(self._search(plan, start, end))
+        found = self.catalog.search(plan.area, self.satellites(plan), start, end, plan.most_cloud)
+        return [one for one in found if covers(plan, one.covered)]
 
     def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
+        number = row["key"].split()[0]
         try:
-            path = self.catalog.fetch(row["key"])
+            path = self.catalog.fetch(number)
         except JobProblem as problem:
-            if not self.catalog.reachable(row["key"]):
+            if not self.catalog.reachable(number):
                 # It waits without a count of tries, and lets images on other drives go first.
                 after = text(datetime.now(UTC) + self.wait(plan))
                 return Change({"note": str(problem), "after_utc": after})
             raise TryLater(str(problem)) from problem
-        return self._read(plan, path)
+        return self._read(plan, path, row["covered"])
+
+
+def _key(one: CatalogImage) -> str:
+    return f"{one.id} {text(one.added_utc)}"
 
 
 class Folder(_Files):
@@ -430,16 +449,12 @@ class Folder(_Files):
             raise JobProblem(GONE)
         existing = plan.mode == "folder" and plan.existing
         leave = looked is None and plan.mode in WATCHING and not existing
-        # A watched folder may be where the app saves the images that other jobs fetched.
-        folder, saved = Path(plan.folder), set()
-        if plan.mode == "folder":
-            real, saved = folder.resolve(), self.catalog.saved()
         items = []
-        for path, kind in products_in(folder):
-            if saved and str(real / path.relative_to(folder)) in saved:
-                continue
+        listed = products_in(Path(plan.folder))
+        saved = set() if looked is None else self._saved(plan)  # after the files were listed
+        for path, kind in listed:
             item = {"key": str(path), "name": path.name, "signature": signature(path)}
-            if leave:
+            if leave or path in saved:
                 item["state"] = "before"
             elif kind == "product":
                 item["state"] = "arriving"
@@ -450,6 +465,15 @@ class Folder(_Files):
             items.append(item)
         return items
 
+    def _saved(self, plan: WorkflowPlan) -> set[Path]:
+        """What the app saved in this folder. Other jobs fetched it, so it is no new arrival."""
+        folder = Path(plan.folder)
+        if plan.mode != "folder" or not (saved := self.catalog.saved()):
+            return set()
+        real = folder.resolve()
+        inside = (Path(one) for one in saved)
+        return {folder / one.relative_to(real) for one in inside if one.is_relative_to(real)}
+
     def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
         path = Path(row["key"])
         seen = signature(path)
@@ -458,7 +482,11 @@ class Folder(_Files):
         if row["state"] == "arriving":
             if seconds_since(row["changed_utc"]) < SETTLE_S:
                 return None
-            return Change({"signature": seen} if seen != row["signature"] else {"state": "found"})
+            if seen != row["signature"]:
+                return Change({"signature": seen})
+            # It may have been listed in the moment in which the app saved it.
+            own = plan.mode == "folder" and not plan.existing and path in self._saved(plan)
+            return Change({"state": "before" if own else "found"})
         try:
             return self._read(plan, path)
         except TryLater:

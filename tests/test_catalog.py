@@ -233,6 +233,18 @@ def test_a_damaged_catalog_begins_again(tmp_path):
     assert list(folder.glob("damaged-*.db"))
 
 
+def test_an_older_catalog_is_kept(catalog, images, sentinel2):
+    add(catalog, images)
+    place = catalog.store.path.parent
+    catalog.close()
+    with catalog.store.transaction() as db:
+        db.execute("ALTER TABLE folder DROP COLUMN first_utc")
+        db.execute("PRAGMA user_version = 1")
+    with Catalog(place).store.transaction() as db:
+        [(first, last)] = db.execute("SELECT first_utc, looked_utc FROM folder").fetchall()
+    assert first == last is not None
+
+
 def test_a_newer_catalog_is_left_alone(tmp_path):
     with Catalog(tmp_path).store.transaction() as db:
         db.execute("PRAGMA user_version = 99")

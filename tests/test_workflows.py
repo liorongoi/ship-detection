@@ -761,7 +761,13 @@ def listed(bench, watched, monkeypatch):
     monkeypatch.setattr(catalog, "SPARE", 0)
     bench.service.catalog.add_folder(watched, False)
     reread(bench)
+    a_second()
     return watched
+
+
+def a_second():
+    """Times have whole seconds, and this one is over."""
+    threading.Event().wait(1.1)
 
 
 def reread(bench):
@@ -789,6 +795,7 @@ def test_the_past_of_the_catalog_is_searched(bench, listed):
 def test_the_catalog_is_watched(bench, listed):
     large_sentinel2(listed, 20)
     reread(bench)
+    a_second()
     number = begin(bench, mode="monitor", source="catalog")
     looked(bench, number)
     assert one(bench, number).counts.waiting == 0, "what was there before is left alone"
@@ -813,10 +820,7 @@ def test_what_the_app_saved_is_no_new_arrival(bench, listed, watched):
     bench.add(large_sentinel2(watched.parent / "elsewhere", 21))
     assert list(watched.iterdir()), "the import was saved there"
     for number in jobs:
-        before = one(bench, number).looked_utc
-        threading.Event().wait(1.1)  # times have whole seconds
-        check(bench, number)
-        wait(lambda number=number, before=before: one(bench, number).looked_utc != before)
+        look_again(bench, number)
         assert not states(bench, number)
 
 
@@ -833,6 +837,95 @@ def test_images_wait_while_the_folder_of_imports_is_away(bench, listed, watched,
     (tmp_path / "unplugged").rename(home)
     wait(lambda: states(bench, number) == {image.name: "done"})
     assert one(bench, number).problem is None
+
+
+def test_images_that_are_not_saved_need_no_folder_of_imports(bench, listed, tmp_path):
+    image = large_sentinel2(listed, 21)
+    (home := tmp_path / "home").mkdir()
+    bench.service.catalog.add_folder(home, True)
+    reread(bench)
+    home.rename(tmp_path / "unplugged")
+    number = begin(bench, mode="history", source="catalog")
+    wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
+
+
+def test_what_the_app_saved_is_searched_if_asked(bench, listed):
+    """Also what is there at the start means every image, whoever put it there."""
+    bench.service.catalog.set_home(bench.service.catalog.folders()[0].id)
+    bench.add(large_sentinel2(listed.parent / "elsewhere", 21))
+    number = begin(bench, folder=str(listed), existing=True)
+    wait(lambda: list(states(bench, number).values()) == ["done"])
+
+
+def test_what_the_app_saved_stays_old_without_the_catalog(bench, listed):
+    bench.service.catalog.set_home(bench.service.catalog.folders()[0].id)
+    number = begin(bench, folder=str(listed))
+    looked(bench, number)
+    bench.add(large_sentinel2(listed.parent / "elsewhere", 21))
+    look_again(bench, number)
+    bench.service.catalog.remove_folder(bench.service.catalog.folders()[0].id)
+    look_again(bench, number)
+    assert not states(bench, number)
+
+
+def test_an_image_saved_during_the_look_is_no_new_arrival(bench, listed, monkeypatch):
+    number = begin(bench, folder=str(listed))
+    looked(bench, number)
+    image = large_sentinel2(listed, 21)
+    answers = iter([set()])
+    monkeypatch.setattr(
+        bench.service.catalog, "saved", lambda: next(answers, {str(image.resolve())})
+    )
+    look_again(bench, number)
+    wait(lambda: not states(bench, number))
+    assert not bench.service.library.images()
+
+
+def test_only_new_arrivals_in_known_folders_count(bench, listed, tmp_path):
+    """Not what a folder held when it was added, and not a file that got another place."""
+    image = large_sentinel2(listed, 20)
+    reread(bench)
+    a_second()
+    number = begin(bench, mode="monitor", source="catalog")
+    looked(bench, number)
+    large_sentinel2(tmp_path / "old", 21)
+    bench.service.catalog.add_folder(tmp_path / "old", False)
+    (listed / "2024").mkdir()
+    image.rename(listed / "2024" / image.name)
+    reread(bench)
+    look_again(bench, number)
+    assert not states(bench, number)
+
+
+def test_a_wider_search_finds_what_was_left_out(bench, listed):
+    number = begin(bench, mode="monitor", source="catalog", most_cloud=40, optical=False)
+    looked(bench, number)
+    image = large_sentinel2(listed, 21)
+    reread(bench)
+    look_again(bench, number)
+    [item] = bench.service.workflows.items(number)
+    assert (item.state, item.note) == ("skipped", NOTES["kind"])
+    with bench.service.store.transaction() as db:  # as after a day
+        db.execute("UPDATE workflow SET looked_utc = '2099-01-01T00:00:00Z'")
+    plan = one(bench, number).plan.model_copy(update={"optical": True})
+    bench.service.workflows.change(number, plan)
+    wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
+
+
+def test_another_image_in_the_place_of_an_old_one_is_searched(bench, listed, tmp_path):
+    def latest(day):
+        made = large_sentinel2(tmp_path / f"made{day}", day)
+        shutil.make_archive(str(listed / "latest"), "zip", made.parent, made.name)
+        reread(bench)
+
+    number = begin(bench, mode="monitor", source="catalog")
+    looked(bench, number)
+    for count, day in enumerate((20, 21), 1):
+        latest(day)
+        check(bench, number)
+        wait(lambda count=count: one(bench, number).counts.done == count)
+        a_second()
+    assert len(bench.service.library.images()) == 2
 
 
 def test_an_image_on_a_drive_that_is_away_lets_the_others_go_first(
@@ -856,7 +949,7 @@ def test_the_catalog_first_reads_a_new_folder(bench, listed, monkeypatch):
     folders = bench.service.catalog.folders()
     unread = [folders[0].model_copy(update={"looked_utc": None, "looking": True})]
     monkeypatch.setattr(bench.service.catalog, "folders", lambda: unread)
-    number = begin(bench, mode="monitor", source="catalog")
+    number = begin(bench, mode="history", source="catalog")
     wait(lambda: one(bench, number).problem == sources.STILL_READING)
     assert one(bench, number).looked_utc is None
 
@@ -871,6 +964,29 @@ def test_a_wider_search_of_a_watched_catalog_finds_what_waited(bench, listed):
     assert sources.count_from(online, "2027-01-01T00:00:00Z", db) == "2024-12-31T00:00:00Z"
 
 
+def test_an_area_on_a_repeated_map_covers_the_same(bench, listed):
+    image = large_sentinel2(listed, 21)
+    reread(bench)
+    further = [[x + 360, y] for x, y in HERE]
+    plan = {"mode": "history", "source": "catalog", "area": area(further), "inside_only": False}
+    assert bench.service.workflows.preview(WorkflowPlan(**plan)).images == 1
+    number = begin(bench, **plan)
+    wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
+
+
+def test_a_restored_watch_of_the_catalog_begins_anew(bench, listed, tmp_path):
+    """Another computer has another catalog, in which all is newer than the backup."""
+    number = begin(bench, mode="monitor", source="catalog")
+    looked(bench, number)
+    file = tmp_path / "a.plusbackup"
+    backup.make(bench.service.store, bench.folder, file, False)
+    service = bench.service
+    backup.prepare(bench.folder, file, service.plugins.now, service.library.worker, service.try_out)
+    service.close()
+    bench.open()
+    assert one(bench, number).looked_utc is None
+
+
 def test_an_empty_catalog_is_told_at_once(bench):
     with pytest.raises(JobProblem, match="no folder yet"):
         begin(bench, mode="monitor", source="catalog")
@@ -878,3 +994,10 @@ def test_an_empty_catalog_is_told_at_once(bench):
 
 def states_by_name(bench, number):
     return {i.name: i.state for i in bench.service.workflows.items(number)}
+
+
+def look_again(bench, number):
+    before = one(bench, number).looked_utc
+    a_second()
+    check(bench, number)
+    wait(lambda: one(bench, number).looked_utc != before)

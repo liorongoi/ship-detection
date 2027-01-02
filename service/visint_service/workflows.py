@@ -63,7 +63,7 @@ log = logging.getLogger("visint.workflows")
 TURN_S = 1.0
 TELL_S = 2.0  # the page reads everything again after a change, so not more often
 AWAY_S = 15  # a page that is loaded again is gone for a moment
-GRACE = timedelta(days=2)  # after the last day, for the images of that day
+GRACE = timedelta(days=2)  # after the last day, for images of that day that come later
 PROBLEM_WAIT = timedelta(minutes=10)  # the longest until it looks again after a problem
 YEARS = range(1970, 2101)  # a date far outside is a slip, and cannot be counted with
 UNDER_WAY = ("arriving", "found", "fetching", "ready", "registering", "searching")
@@ -115,7 +115,7 @@ class Workflows:
         self._work = threading.Condition()
         self._closing = self._woken = False
         self._looking: str | None = None
-        self._away: str | None = None  # why imports cannot be saved now
+        self._away: dict[str, str | None] = {}  # of each workflow: why it cannot save images now
         self._dirty, self._told = False, 0.0
         self._pages, self._left, self._called = 0, time.monotonic(), False
         self._thread = threading.Thread(target=self._loop, name="workflows", daemon=True)
@@ -221,7 +221,7 @@ class Workflows:
             looked_utc=row["looked_utc"],
             next_utc=row["next_utc"] if row["state"] == "active" else None,
             problem=row["problem"]
-            or (self._away if counts["waiting"] and row["state"] == "active" else None),
+            or (self._away.get(row["group_id"]) if counts["waiting"] else None),
             counts=WorkflowCounts(**dict(counts)),
         )
 
@@ -515,16 +515,16 @@ class Workflows:
                 (group_id, now(), max(0, source.at_once - fetching)),
             ).fetchall()
         ready = not rows or source.ready(plan)
-        if rows:  # while images cannot be saved, they wait, and no try is counted
-            away = self.library.catalog.away()
-            self._dirty = self._dirty or away != self._away
-            self._away = away
+        # While images cannot be saved, they wait, and no try is counted.
+        away = self.library.catalog.away() if rows and source.saves(plan) else None
+        self._dirty = self._dirty or away != self._away.get(group_id)
+        self._away[group_id] = away
         for row in rows:
             if self._closing:
                 return
             try:
                 if row["state"] in ("arriving", "found", "fetching"):
-                    if (ready or row["state"] == "fetching") and not self._away:
+                    if (ready or row["state"] == "fetching") and not away:
                         self._from_source(source, plan, row)
                 elif change := getattr(self, f"_{row['state']}")(plan, row):
                     self._set(row, change)
@@ -685,7 +685,7 @@ class Workflows:
         until = utc(plan.until)
         if until is None or plan.mode == "history":
             return None
-        return until + GRACE if plan.source == "online" else until
+        return until if plan.source == "folder" else until + GRACE
 
     def _finish(self, group_id: str, plan: WorkflowPlan) -> None:
         end = self._end(plan)

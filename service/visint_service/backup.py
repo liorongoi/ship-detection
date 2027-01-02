@@ -388,6 +388,8 @@ def _quiet_workflows(db: sqlite3.Connection, known: set[str]) -> None:
             (group_id,),
         )
         ask_again(db, group_id, plan)
+        if plan.source == "catalog":  # it is not in the backup, and may be another one here
+            db.execute("UPDATE main.workflow SET looked_utc = NULL WHERE group_id = ?", (group_id,))
 
 
 def own_disk(path: str) -> bool:

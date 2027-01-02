@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import shapely
@@ -63,6 +64,10 @@ HOME_AWAY = "The catalog folder cannot be reached. Check that its drive is conne
 AWAY = "The folder cannot be reached. Check the drive, or choose another one."
 
 USABLE = "e.kind = 'product' AND e.problem IS NULL"
+ARRIVED = """e.saved = 0
+    AND e.added_utc > (SELECT f.first_utc FROM folder f WHERE f.id = e.folder_id)
+    AND NOT EXISTS (SELECT 1 FROM entry o WHERE o.checksum = e.checksum AND o.number <> e.number
+                       AND o.added_utc < e.added_utc AND o.problem IS NULL)"""
 SHOW = {
     "images": USABLE,
     "others": "e.kind <> 'product' AND e.problem IS NULL",
@@ -71,7 +76,11 @@ SHOW = {
 
 
 class CatalogStore(Store):
-    schema, version, steps = "catalog.sql", 1, {}
+    schema, version = "catalog.sql", 2
+    steps: ClassVar = {
+        1: """ALTER TABLE folder ADD COLUMN first_utc TEXT;
+              UPDATE folder SET first_utc = looked_utc;"""
+    }
 
     @contextmanager
     def reading(self) -> Iterator[sqlite3.Connection]:
@@ -114,7 +123,8 @@ class Catalog:
     def folders(self) -> list[CatalogFolder]:
         with self.store.reading() as db:
             rows = db.execute(
-                f"""SELECT f.*, count(*) FILTER (WHERE {SHOW["images"]}) AS images,
+                f"""SELECT f.id, f.path, f.home, f.looked_utc, f.problem,
+                           count(*) FILTER (WHERE {SHOW["images"]}) AS images,
                            count(*) FILTER (WHERE {SHOW["others"]}) AS others,
                            count(*) FILTER (WHERE {SHOW["unusable"]}) AS unusable
                       FROM folder f LEFT JOIN entry e ON e.folder_id = f.id AND e.gone = 0
@@ -219,7 +229,8 @@ class Catalog:
     ) -> list[CatalogImage]:
         """Every satellite image that fits, the oldest first.
 
-        With `arrived` those are left out that the app itself saved in the home folder.
+        With `arrived` only those that came from outside into a folder that was known already, and
+        not what a folder held when it was added, a moved file, or what the app saved itself.
         """
         wanted = list(satellites)
         if not wanted:
@@ -228,7 +239,7 @@ class Catalog:
         tests += [("e.time_utc >= ?", (_text(start),))] if start else []
         tests += [("e.time_utc <= ?", (_text(end),))] if end else []
         tests += [("e.added_utc >= ?", (_text(added_after),))] if added_after else []
-        tests += [("e.saved = 0", ())] if arrived else []
+        tests += [(ARRIVED, ())] if arrived else []
         found = self._find(tests, area)[::-1]
         shares = dict(found)
         return [
@@ -500,9 +511,10 @@ class Catalog:
             with self.store.transaction() as db:
                 db.execute(
                     """UPDATE folder SET problem = ?,
-                              looked_utc = CASE WHEN ? THEN looked_utc ELSE ? END
+                              looked_utc = iif(?, looked_utc, ?),
+                              first_utc = iif(?, first_utc, coalesce(first_utc, ?))
                         WHERE id = ?""",
-                    (problem, problem is not None, now(), number),
+                    (problem, *(problem is not None, now()) * 2, number),
                 )
         finally:
             del self._progress[number]
