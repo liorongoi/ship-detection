@@ -724,8 +724,8 @@ class Now(Record):
 
     jobs: list[Job]
     library: int = Field(description="Goes up when images or targets changed, so fetch them again")
-    registering: str | None = Field(None, description="What is being done to the image in work")
     catalog: int = Field(description="Goes up when the catalog changed, so fetch it again")
+    registering: str | None = Field(None, description="What is being done to the image in work")
     making_pictures: int
     downloads: list[Download]
     training: TrainingProgress | None = None

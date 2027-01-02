@@ -314,8 +314,8 @@ class Service:
                 for job in jobs
             ],
             library=self.library_change,
-            registering=(stage := self.registrations.stage) and told(stage),
             catalog=self.catalog_change,
+            registering=(stage := self.registrations.stage) and told(stage),
             making_pictures=self.library.pictures_left,
             downloads=[
                 one.model_copy(update={"error": told(one.error)}) if one.error else one

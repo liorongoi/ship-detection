@@ -2992,15 +2992,15 @@ export interface components {
              */
             library: number;
             /**
-             * Registering
-             * @description What is being done to the image in work
-             */
-            registering?: string | null;
-            /**
              * Catalog
              * @description Goes up when the catalog changed, so fetch it again
              */
             catalog: number;
+            /**
+             * Registering
+             * @description What is being done to the image in work
+             */
+            registering?: string | null;
             /** Making Pictures */
             making_pictures: number;
             /** Downloads */

@@ -10714,6 +10714,11 @@
             "title": "Library",
             "description": "Goes up when images or targets changed, so fetch them again"
           },
+          "catalog": {
+            "type": "integer",
+            "title": "Catalog",
+            "description": "Goes up when the catalog changed, so fetch it again"
+          },
           "registering": {
             "anyOf": [
               {
@@ -10725,11 +10730,6 @@
             ],
             "title": "Registering",
             "description": "What is being done to the image in work"
-          },
-          "catalog": {
-            "type": "integer",
-            "title": "Catalog",
-            "description": "Goes up when the catalog changed, so fetch it again"
           },
           "making_pictures": {
             "type": "integer",

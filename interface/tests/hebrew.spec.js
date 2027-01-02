@@ -194,7 +194,7 @@ test('geo-registration has no English left in Hebrew, and fits', async ({ page }
     expect(await page.evaluate(english), name).toEqual([]);
   };
   await page.goto(service.address);
-  await page.locator('nav button').nth(5).click();
+  await page.click(`nav button:has-text("${he('Settings')}")`);
   await page.locator('.set', { hasText: 'DTM' }).locator('button').click();
   await good('maps');
   await page.locator('dialog .tabs button').nth(1).click();
