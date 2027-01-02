@@ -124,6 +124,17 @@ test('the map shows all outlines, or only the chosen image', async ({ page }) =>
   await expect(all).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a connection that fails once leaves no list empty', async ({ page }) => {
+  const left = new Set(['/api/workflows', '/api/catalog/folders', '/api/catalog/search']);
+  await page.route('**/api/**', (route) => (left.delete(new URL(route.request().url()).pathname) ? route.abort('connectionfailed') : route.fallback()));
+  await open(page);
+  await expect(items(page).first()).toBeVisible();
+  await expect(page.locator('.catalog .side h2 ~ button .wrong')).toBeVisible(); // a folder has a problem
+  expect(left.size).toBe(0);
+  await page.click('nav button:has-text("Map")');
+  await expect(page.locator('.item').first()).toBeVisible();
+});
+
 test('a tick goes when its image leaves the list', async ({ page }) => {
   await open(page);
   await items(page).first().locator('input').check();

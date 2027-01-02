@@ -61,15 +61,21 @@ const LOST = t`The app does not answer. Open it again from its icon.`;
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const isFile = body instanceof Blob;
-  let answer: Response;
-  try {
-    answer = await fetch(`/api/${path}`, {
-      method, signal,
-      headers: body === undefined || isFile ? SIGNED : { ...SIGNED, 'content-type': 'application/json' },
-      body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
-    });
-  } catch {
-    throw new Problem(LOST);
+  const ask = () => fetch(`/api/${path}`, {
+    method, signal,
+    headers: body === undefined || isFile ? SIGNED : { ...SIGNED, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
+  });
+  // A connection can fail for a moment. What only reads is asked again, or a list would stay empty.
+  const reads = method === 'GET' || path === 'catalog/search';
+  let answer: Response | undefined;
+  for (let left = reads ? 2 : 0; !answer; left -= 1) {
+    try {
+      answer = await ask();
+    } catch {
+      if (!left || signal?.aborted) throw new Problem(LOST);
+      await new Promise((again) => setTimeout(again, 300));
+    }
   }
   if (!answer.ok) {
     const content = await answer.json().catch(() => null);
