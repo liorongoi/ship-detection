@@ -75,6 +75,13 @@ export function CatalogScreen({ dark }: { dark: boolean }) {
   const problem = folders?.find((f) => f.problem);
   const kind = Object.keys(KINDS).find((k) => String(KINDS[k]!.satellites) === String(wanted.satellites)) ?? 'all';
   const pictures = wanted.show === 'images';
+  const every = outlines === 'all';
+  const footprints = (
+    <button className="outlines push" aria-label={t`All footprints`} aria-pressed={every} onClick={() => setOutlines(every ? 'one' : 'all')}
+      title={every ? t`The map shows all footprints. Press to show only the chosen image` : t`The map shows only the chosen image. Press to show all footprints`}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8V3h13v13h-5M3 8h13v13H3z" /></svg>
+    </button>
+  );
   return (
     <div className="map catalog">
       <section className="side">
@@ -101,7 +108,7 @@ export function CatalogScreen({ dark }: { dark: boolean }) {
           <span className="soft cut" role="status">{looking ? t`Reading ${looking.done} of ${looking.total} new files` : found ? (found.total > entries.length ? t`The newest ${entries.length} of ${found.total}` : many(found.total, pictures ? 'image' : 'file')) : ''}</span>
           {JSON.stringify(wanted) !== JSON.stringify(NOTHING) && <button className="plain push" onClick={() => change(NOTHING)}>{t`Show all`}</button>}
         </div>
-        <Pages items={entries} height={3.6} mark={pointed} at={entries.findIndex((e) => e.id === pointed)} empty={found ? t`Nothing in the catalog fits.` : ''}>
+        <Pages items={entries} height={3.6} mark={pointed} at={entries.findIndex((e) => e.id === pointed)} empty={found ? t`Nothing in the catalog fits.` : ''} extra={footprints}>
           {(e) => (
             <div className="item" key={e.id} aria-selected={e.id === pointed}>
               {pictures ? <input type="checkbox" aria-label={t`Choose ${e.name}`} checked={ticked.has(e.id)} disabled={!canAdd(e)} onChange={() => tick(e.id)} /> : <span />}
@@ -113,10 +120,6 @@ export function CatalogScreen({ dark }: { dark: boolean }) {
             </div>
           )}
         </Pages>
-        <div className="row two-ways" role="group" aria-label={t`Footprints on the map`}>
-          <button aria-pressed={outlines === 'all'} onClick={() => setOutlines('all')}>{t`All footprints`}</button>
-          <button aria-pressed={outlines === 'one'} onClick={() => setOutlines('one')}>{t`Only the chosen image`}</button>
-        </div>
         <button className="main" disabled={!ticked.size || busy} onClick={add}>{busy ? t`Checking the images.` : ticked.size ? t`Add ${many(ticked.size, 'image')} to the library` : t`Tick images to add them to the library`}</button>
       </section>
       <AreaMap key={String(dark)} area={wanted.area as Polygon | null} set={(area) => change({ area })} optional dark={dark} outlines={{ images: shown, ticked, pointed, point }} />
