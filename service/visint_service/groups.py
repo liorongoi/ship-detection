@@ -23,6 +23,7 @@ class Groups:
         self, store: Store, library: Library, jobs: JobManager, changed: Callable[[], None]
     ) -> None:
         self.store, self.library, self.jobs, self._changed = store, library, jobs, changed
+        self.leaving: Callable[[str], None] = lambda group_id: None  # ends what works for a group
 
     def all(self) -> list[Group]:
         """The newest first."""
@@ -61,6 +62,7 @@ class Groups:
             ).fetchall()
         if along != "nothing" and any(run["state"] in UNFINISHED for run in runs):
             raise JobProblem("An image of this job is being processed. Stop its run first.")
+        self.leaving(group_id)
         if along == "images":
             for image_id in images:
                 self.library.remove(image_id)

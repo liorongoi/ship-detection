@@ -3,16 +3,16 @@ import { expect, test } from '@playwright/test';
 import { HEBREW } from '../src/he';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { ALGORITHMS, missions, records, serve } from './service.js';
+import { ALGORITHMS, working, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 let service;
 let errors;
 let asked;
 
-/** The page with made-up missions. `change` prepares them. */
+/** The page with made-up jobs. `change` prepares them. */
 async function open(page, change = () => undefined) {
-  const data = missions(records());
+  const data = working(records());
   data.algorithm = ALGORITHMS.ships;
   data.online = true;
   change(data);
@@ -43,7 +43,7 @@ async function draw(page) {
 
 for (const lang of ['en', 'he']) {
   for (const [width, height] of SIZES) {
-    test(`the missions fit ${width} x ${height} in ${lang}`, async ({ page }) => {
+    test(`the workflows fit ${width} x ${height} in ${lang}`, async ({ page }) => {
       test.setTimeout(180_000); // the map is drawn without a graphics card here, up to 4K
       await page.setViewportSize({ width, height });
       await open(page, (data) => { data.language = lang; });
@@ -53,9 +53,9 @@ for (const lang of ['en', 'he']) {
       await page.click('.alert .main');
       await expect(page.locator('.results .item').first()).toBeVisible();
       await fits('results');
-      await page.locator('.missions .side .item .name').nth(1).click();
+      await page.locator('.jobview .side .item .name').nth(1).click();
       await fits('a problem');
-      await page.locator('.missions .side .main').click();
+      await page.locator('.jobview .side .main').click();
       await fits('mode');
       await page.locator('.naming input').fill('Port');
       for (const mode of [0, 1, 2, 3]) {
@@ -81,9 +81,9 @@ for (const lang of ['en', 'he']) {
   }
 }
 
-test('the first mission is introduced', async ({ page }) => {
-  await open(page, (data) => { data.workflows = []; });
-  await page.click('nav button:has-text("Missions")');
+test('the first job is introduced', async ({ page }) => {
+  await open(page, (data) => { data.workflows = []; data.groups = []; data.images.forEach((image) => { image.group_id = null; }); });
+  await page.click('nav button:has-text("Jobs")');
   await expect(page.locator('.results.start')).toContainText('Let a job work by itself');
   expect(await page.evaluate(misfits)).toEqual([]);
   await page.locator('.results.start .main').click();
@@ -91,7 +91,7 @@ test('the first mission is introduced', async ({ page }) => {
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`words of the missions stand out in the ${theme} theme`, async ({ page }) => {
+  test(`words of the jobs stand out in the ${theme} theme`, async ({ page }) => {
     await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
     await open(page);
     const clear = async (name) => expect(await page.evaluate(faint), name).toEqual([]);
@@ -100,7 +100,7 @@ for (const theme of ['light', 'dark']) {
     await page.click('.alert .main');
     await expect(page.locator('.results .item').first()).toBeVisible();
     await clear('results');
-    await page.locator('.missions .side .main').click();
+    await page.locator('.jobview .side .main').click();
     for (const n of [0, 1, 2, 3]) {
       await step(page, n);
       await clear(`step ${n}`);
@@ -108,10 +108,10 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('a hybrid mission is made with all its choices', async ({ page }) => {
+test('a hybrid job is made with all its choices', async ({ page }) => {
   await open(page);
-  await page.click('nav button:has-text("Missions")');
-  await page.locator('.missions .side .main').click();
+  await page.click('nav button:has-text("Jobs")');
+  await page.locator('.jobview .side .main').click();
   await expect(page.locator('.editor button.main')).toBeDisabled();
   await page.locator('.naming input').fill('Haifa');
   await page.click('.modes button:has-text("Past and future")');
@@ -130,7 +130,7 @@ test('a hybrid mission is made with all its choices', async ({ page }) => {
   await page.getByLabel('Time between two looks').fill('2');
   await page.getByLabel('Unit of time').selectOption('1440');
   await page.click('.modes button:has-text("Open the results")');
-  await page.click('text=Start the mission');
+  await page.click('text=Start the job');
   await expect(page.locator('.results h2')).toHaveText('Haifa');
   const { group, plan } = JSON.parse(sent('POST /api/workflows'));
   expect(group).toEqual({ name: 'Haifa' });
@@ -143,8 +143,8 @@ test('a hybrid mission is made with all its choices', async ({ page }) => {
 
 test('a folder is watched, and geo-registration can say why it is not there', async ({ page }) => {
   await open(page, (data) => { data.georegistration = 'Geo-registration is not in this version yet.'; });
-  await page.click('nav button:has-text("Missions")');
-  await page.locator('.missions .side .main').click();
+  await page.click('nav button:has-text("Jobs")');
+  await page.locator('.jobview .side .main').click();
   await page.locator('.naming input').fill('Station');
   await page.click('.modes button:has-text("Watch a folder")');
   await next(page);
@@ -154,16 +154,16 @@ test('a folder is watched, and geo-registration can say why it is not there', as
   await expect(page.locator('.switch')).toBeDisabled();
   await expect(page.locator('.process')).toContainText('not in this version yet');
   await next(page);
-  await page.click('text=Start the mission');
+  await page.click('text=Start the job');
   await expect(page.locator('.results h2')).toHaveText('Station');
   const { plan } = JSON.parse(sent('POST /api/workflows'));
   expect(plan).toMatchObject({ mode: 'folder', source: 'folder', minutes: 5, georegister: false });
   expect(plan.folder).toBeTruthy();
 });
 
-test('a mission is changed, paused, resumed, checked and deleted', async ({ page }) => {
+test('a workflow is changed, paused, resumed, checked and deleted', async ({ page }) => {
   await open(page);
-  await page.click('nav button:has-text("Missions")');
+  await page.click('nav button:has-text("Jobs")');
   const button = (name) => page.locator(`.results button:text-is("${name}")`).first();
   await button('Pause').click();
   await expect(button('Check now')).toBeDisabled();
@@ -174,12 +174,34 @@ test('a mission is changed, paused, resumed, checked and deleted', async ({ page
   await page.getByLabel('Time between two looks').fill('12');
   await page.click('button:text-is("Save")');
   await expect(page.locator('.results')).toContainText('every 12 hours');
-  await button('Delete').click();
+  await button('Delete the workflow').click();
   await page.click('dialog button:text-is("Delete")');
-  await expect(page.locator('.missions .side .item')).toHaveCount(2);
+  await expect(page.locator('.jobview .side .item')).toHaveCount(3); // the job stays
+  await expect(button('Add a workflow')).toBeVisible();
   for (const call of ['POST /api/workflows/m0/pause', 'POST /api/workflows/m0/resume', 'POST /api/workflows/m0/check', 'DELETE /api/workflows/m0']) {
     expect(asked.map((one) => one.call)).toContain(call);
   }
+});
+
+test('a job without a workflow gets one, and shows its images', async ({ page }) => {
+  await open(page, (data) => { data.workflows.shift(); });
+  await page.click('nav button:has-text("Jobs")');
+  await expect(page.locator('.results.by-hand .item')).toHaveCount(2);
+  expect(await page.evaluate(misfits)).toEqual([]);
+  expect(await page.evaluate(faint)).toEqual([]);
+  await page.click('.results button:text-is("Rename")');
+  await expect(page.locator('dialog h2')).toHaveText('Rename the job');
+  await page.keyboard.press('Escape');
+  await page.click('text=Add a workflow');
+  await expect(page.locator('.naming select')).toHaveValue('m0');
+  await page.click('.modes button:has-text("Watch a folder")');
+  await next(page);
+  await page.click('.fields button:has-text("Choose a folder")');
+  await next(page);
+  await next(page);
+  await page.click('text=Start the job');
+  await expect(page.locator('.results .flow')).toBeVisible();
+  expect(JSON.parse(sent('POST /api/workflows')).group).toEqual({ id: 'm0' });
 });
 
 test('an alert waits after Later, comes back with more, and ends when the results were seen', async ({ page }) => {
@@ -193,6 +215,36 @@ test('an alert waits after Later, comes back with more, and ends when the result
   await expect(page.locator('.alert')).toContainText('3 new results');
   await page.click('.alert .main');
   await expect(page.locator('.results h2')).toHaveText('Fujairah anchorage, daily');
+  await expect(page.locator('nav .new')).toHaveCount(0);
+});
+
+test('after the results were seen, fewer new ones alert again', async ({ page }) => {
+  await open(page);
+  await page.click('.alert button:text-is("Later")');
+  await page.click('nav button:has-text("Jobs")');
+  await expect(page.locator('nav .new')).toHaveCount(0);
+  await page.click('nav button:has-text("Settings")');
+  service.data.workflows[0].counts.unseen = 1;
+  service.change();
+  await expect(page.locator('.alert')).toContainText('1 new result');
+});
+
+test('a page that nobody sees leaves the results new, and tells it outside of the page', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.told = [];
+    window.Notification = class { static permission = 'granted'; constructor(title) { window.told.push(title); } };
+    let hidden = false;
+    Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+    window.hide = (on) => { hidden = on; document.dispatchEvent(new Event('visibilitychange')); };
+  });
+  await open(page, (data) => { data.workflows[0].counts.unseen = 0; });
+  await page.click('nav button:has-text("Jobs")');
+  await page.evaluate(() => window.hide(true));
+  service.data.workflows[0].counts.unseen = 2;
+  service.change();
+  await expect.poll(() => page.evaluate(() => window.told)).toEqual(['Fujairah anchorage, daily']);
+  expect(sent('POST /api/workflows/m0/seen')).toBeUndefined();
+  await page.evaluate(() => window.hide(false));
   await expect(page.locator('nav .new')).toHaveCount(0);
 });
 
@@ -213,7 +265,7 @@ test('the results open by themselves, but not over a question', async ({ page })
   await expect(page.locator('.results h2')).toHaveText('Strait of Hormuz, December');
 });
 
-test('the missions have no English left in Hebrew', async ({ page }) => {
+test('the Jobs screen has no English left in Hebrew', async ({ page }) => {
   await open(page, (data) => {
     data.language = 'he';
     data.groups.forEach((group, i) => { group.name = `נמל ${i}`; });
@@ -235,7 +287,7 @@ test('the missions have no English left in Hebrew', async ({ page }) => {
   await page.click('.alert .main');
   await expect(page.locator('.results .item').first()).toBeVisible();
   expect(await english()).toEqual([]);
-  await page.locator('.missions .side .main').click();
+  await page.locator('.jobview .side .main').click();
   await page.click(`.modes button:has-text("${HEBREW['Past and future']}")`);
   for (const n of [0, 1, 2, 3]) {
     await step(page, n);

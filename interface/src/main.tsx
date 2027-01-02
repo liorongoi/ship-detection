@@ -6,11 +6,12 @@ import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
 import { useTalking } from './chat';
 import { Ask, Dialog, useCtrl } from './dialog';
+import { Alerts } from './alerts';
 import { Gallery } from './gallery';
 import { Home } from './home';
 import { InsightsScreen } from './insights';
 import { MapScreen } from './map';
-import { Alerts, Missions } from './missions';
+import { JobsScreen } from './jobs-screen';
 import { Settings } from './settings';
 import { APP } from './text';
 import { AppContext, useKept, useLive, type App, type Question, type Screen, type Search, type Theme } from './state';
@@ -18,7 +19,7 @@ import { finds, many, rtl, t } from './language';
 
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: t`Home`, icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
-  { id: 'missions', name: t`Missions`, icon: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8M20 4v4M20 4h-4' },
+  { id: 'jobs', name: t`Jobs`, icon: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8M20 4v4M20 4h-4' },
   { id: 'map', name: t`Map`, icon: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14' },
   { id: 'gallery', name: t`Review`, icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
   { id: 'insights', name: t`Insights`, icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' },
@@ -29,7 +30,7 @@ function Whole() {
   const [screen, go] = useState<Screen>('home');
   const [imageId, setImage] = useState<string | null>(null);
   const [targetId, setTarget] = useState<string | null>(null);
-  const [missionId, openMission] = useState<string | null>(null);
+  const [groupId, openGroup] = useState<string | null>(null);
   const [ticked, setTicked] = useState(new Set<string>());
   const [area, setArea] = useState<Polygon | null>(null);
   const [copy, setCopy] = useKept<'yes' | 'no'>('copy', 'no');
@@ -89,7 +90,7 @@ function Whole() {
     ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), wakes: !!live.status?.algorithm?.features.includes('wakes'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, missionId, openMission: (id) => { openMission(id); go('missions'); }, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
+    go, groupId, openJob: (id) => { openGroup(id); go('jobs'); }, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
@@ -120,7 +121,7 @@ function Whole() {
           {SCREENS.map(({ id, name, icon }) => (
             <button key={id} aria-current={screen === id ? 'page' : undefined} onClick={() => go(id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
-              {id === 'missions' && unseen > 0 && <i className="new" title={t`${unseen} new results`}>{unseen > 99 ? '99+' : unseen}</i>}
+              {id === 'jobs' && unseen > 0 && <i className="new" title={t`${unseen} new results`}>{unseen > 99 ? '99+' : unseen}</i>}
             </button>
           ))}
           <a href={`/guide/${rtl ? 'he/' : ''}index.html`} target="_blank" rel="noreferrer">
@@ -131,7 +132,7 @@ function Whole() {
         </nav>
         <main>
           {screen === 'home' && <Home />}
-          {screen === 'missions' && <Missions dark={dark} />}
+          {screen === 'jobs' && <JobsScreen dark={dark} />}
           {screen === 'map' && <MapScreen key={String(dark)} dark={dark} />}
           {screen === 'gallery' && <Gallery dark={dark} />}
           {screen === 'insights' && <InsightsScreen key={String(dark)} dark={dark} talking={talking} />}

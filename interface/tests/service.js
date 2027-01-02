@@ -81,7 +81,7 @@ export function grouped(data) {
 }
 
 /** Jobs that work by themselves: one that watches an archive with results nobody saw, and two others. */
-export function missions(data) {
+export function working(data) {
   const area = { type: 'Polygon', coordinates: [[[50.2, 24.8], [51.6, 24.8], [51.6, 25.9], [50.2, 25.9], [50.2, 24.8]]] };
   const plan = {
     mode: 'hybrid', source: 'online', folder: null, existing: false, area, inside_only: true, radar: true, optical: true, most_cloud: 40, least_cover: 50,
@@ -171,7 +171,9 @@ export async function serve(data = records()) {
       const id = path.split('/')[3];
       const old = (data.workflows ??= []).find((w) => w.id === id);
       if (call === 'POST /api/workflows') {
-        data.workflows.unshift({ id: 'new', name: sent.group.name ?? 'Week 51', plan: sent.plan, state: 'active', looking: false, looked_utc: null, next_utc: '2027-01-02T12:00:00Z', problem: null, counts: { waiting: 0, done: 0, failed: 0, skipped: 0, targets: 0, unseen: 0, unseen_targets: 0 } });
+        const group = sent.group.id ? data.groups.find((g) => g.id === sent.group.id) : { id: 'new', name: sent.group.name };
+        if (!sent.group.id) data.groups.unshift(group);
+        data.workflows.unshift({ ...group, plan: sent.plan, state: 'active', looking: false, looked_utc: null, next_utc: '2027-01-02T12:00:00Z', problem: null, counts: { waiting: 0, done: 0, failed: 0, skipped: 0, targets: 0, unseen: 0, unseen_targets: 0 } });
         change();
         return json(data.workflows[0]);
       }

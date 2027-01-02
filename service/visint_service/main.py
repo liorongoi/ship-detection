@@ -174,7 +174,7 @@ def main() -> None:
                 chat_on_processor=args.chat_on_processor,
                 algorithm=algorithm,
             )
-            if not args.no_browser:  # brings the operator back to a mission's results
+            if not args.no_browser:  # brings the operator back to the results of a workflow
                 service.workflows.open_page = lambda: webbrowser.open(address)
             return service
 

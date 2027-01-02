@@ -648,7 +648,7 @@ SENTENCES = {
     "PDF file": "קובץ PDF",
     "Area report": "דוח אזור",
     "Choose a product folder, or a folder with several": "בחרו תיקייה של הדמאה, או תיקייה שיש בה כמה",
-    # ---- missions ----
+    # ---- workflows ----
     "This is a movie. The algorithm needs Sentinel or Landsat images, so it is left out.": "זה סרט. האלגוריתם צריך הדמאות של Sentinel או Landsat, ולכן הוא הושמט.",
     "This picture has no satellite data with it, so it is left out.": "לתמונה הזאת לא מצורפים נתוני לוויין, ולכן היא הושמטה.",
     "This kind of image is not asked for, so it is left out.": "סוג ההדמאה הזה לא התבקש, ולכן היא הושמטה.",
@@ -677,6 +677,9 @@ SENTENCES = {
     "Check the drive, or choose another one.": "בדקו את הכונן, או בחרו תיקייה אחרת.",
     "Choose the area first.": "קודם בחרו את האזור.",
     "The algorithm in use cannot read the chosen kinds of images.": "האלגוריתם שבשימוש אינו יכול לקרוא את סוגי ההדמאות שנבחרו.",
+    "Choose dates between 1970 and 2100.": "בחרו תאריכים בין 1970 ל-2100.",
+    "More than 5,000 images fit.": "יותר מ-5,000 הדמאות מתאימות.",
+    "Choose a shorter time or a smaller area.": "בחרו זמן קצר יותר או אזור קטן יותר.",
     "Choose the first date.": "בחרו את התאריך הראשון.",
     "An online archive can be asked every 15 minutes at most.": "אפשר לפנות לארכיון מקוון לכל היותר פעם ב-15 דקות.",
 }

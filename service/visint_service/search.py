@@ -24,6 +24,7 @@ TOKEN = "https://planetarycomputer.microsoft.com/api/sas/v1/token/"  # noqa: S10
 GOOGLE = "https://storage.googleapis.com/"
 GOOGLE_LIST = GOOGLE + "storage/v1/b/gcp-public-data-sentinel-2/o"
 COLLECTIONS = {"S1": "sentinel-1-grd", "S2": "sentinel-2-l2a"}
+MOST_AT_ALL = 5000  # of one search, so that a slip does not fetch half the archive
 MOST = 250
 S1_FILES = ("vv", "vh", "safe-manifest", "schema-product-vv", "schema-product-vh")
 
@@ -79,6 +80,10 @@ def every(
                 if _usable(item, satellite):
                     record = _record(item, satellite, ring, [])
                     found[record.id] = record
+            if len(found) > MOST_AT_ALL:
+                raise JobProblem(
+                    "More than 5,000 images fit. Choose a shorter time or a smaller area."
+                )
     return sorted(found.values(), key=lambda f: f.time_utc)
 
 
