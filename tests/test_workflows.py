@@ -494,7 +494,8 @@ def test_a_lost_drive_costs_no_image(bench, watched, monkeypatch):
         sources, "inspect", lambda paths, _: [{"path": str(paths[0]), "problem": "x"}]
     )
     number = begin(bench, mode="history", folder=str(watched))
-    wait(lambda: one(bench, number).counts.waiting == 1)
+    # The first try has ended, so that it writes nothing after the folder is gone.
+    wait(lambda: [i.note for i in bench.service.workflows.items(number)] == ["x"])
     watched.rename(watched.with_name("away"))
     sql(bench, "UPDATE workflow_item SET after_utc = NULL, tries = 0, state = 'found'")
     assert settled(bench, number) == {waiting.name: "found"}

@@ -5,6 +5,8 @@ import io
 import json
 import logging
 import socket
+import subprocess
+import sys
 import time
 import urllib.error
 from dataclasses import replace
@@ -338,3 +340,10 @@ def test_a_map_as_webp_is_read(tmp_path):
     Image.new("RGB", (256, 256), (90, 90, 90)).save(path, "WEBP")
     with register.open_raster(path, register.MAPS) as source:
         assert source.count == 3
+
+
+def test_the_library_of_the_models_reports_nothing():
+    """OpenVINO brings a package that tells Google Analytics that it is used (SEC-2)."""
+    look = "import visint_worker.models, sys; print(sys.modules['openvino_telemetry'])"
+    done = subprocess.run([sys.executable, "-c", look], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "None"
