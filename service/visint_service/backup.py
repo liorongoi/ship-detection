@@ -7,6 +7,7 @@ place, and keeps what was there in a folder named `before restore …`.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -19,7 +20,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from visint_contracts.api import Orthophoto, WorkflowPlan
+from visint_contracts.api import Orthophoto, RegistrationOptions, WorkflowPlan
 from visint_contracts.plugin import Plugin
 
 from . import orthophotos
@@ -45,6 +46,7 @@ TABLES = (
     "ais_match",
     "ais_target",
     "decision",
+    "registration",
     "workflow",
     "workflow_item",
 )
@@ -58,7 +60,7 @@ LONGEST, LONGEST_NOTE = 1300, 4000
 NOTES = ("note", "old_value", "new_value", "path", "source_path", "key", "signature")
 # The app reads these itself, and `error` is cut before it is shown to the assistant.
 SHAPES = ("footprint", "usable_area", "settings", "outline", "line", "before_ais",
-          "column_mapping", "error", "about", "plan")  # fmt: skip
+          "column_mapping", "error", "about", "plan", "options", "run", "result")  # fmt: skip
 LONGEST_S = 1800
 NAVALYTICS = 6  # the version of its database that can be taken over
 BAD = "This file is not a backup of this app, or it is damaged."
@@ -296,7 +298,7 @@ def _take_over(received: Path) -> None:
             db.execute(f"ALTER TABLE {old} TO {new}")
         db.execute("UPDATE decision SET field = 'target_type' WHERE field = 'ship_type'")
         db.execute("CREATE TABLE plugin (name TEXT, about TEXT)")
-        db.execute("PRAGMA user_version = 1")  # the form made here. Store adds what came later
+        db.execute("PRAGMA user_version = 1")  # the first of this app, which lacks later tables
 
 
 def _same_algorithm(database: Path, now: Plugin | None) -> None:
@@ -359,11 +361,36 @@ def _rebuild(draft: Path, folder: Path) -> None:
                 away = folder / "images" / number / "files not in the backup"
                 db.execute("UPDATE main.image SET path = ? WHERE id = ?", (str(away), number))
         _quiet_workflows(db, known)
+        _quiet_registrations(db)
         if db.execute("PRAGMA main.foreign_key_check").fetchone():
             raise sqlite3.IntegrityError("rows point to nothing")
         db.execute("COMMIT")
         db.execute("DETACH received")
         db.execute("PRAGMA journal_mode = DELETE")  # so that the file is complete by itself
+
+
+def _quiet_registrations(db: sqlite3.Connection) -> None:
+    """Nothing begins by itself after a restore. The pictures of the check are not in a backup."""
+    for number, options, result in db.execute(
+        "SELECT image_id, options, result FROM main.registration"
+    ).fetchall():
+        options = RegistrationOptions.model_validate_json(options).model_dump_json()
+        found = json.loads(result) if result else {}
+        if not isinstance(found, dict):
+            raise ValueError("not what was measured")
+        kept = {name: float(found[name]) for name in ("before_m", "check_m") if found.get(name)}
+        if not all(map(math.isfinite, kept.values())):
+            raise ValueError("not a distance")
+        kept["places"] = int(found.get("places", 0))
+        db.execute(
+            "UPDATE main.registration SET options = ?, result = ?, run = NULL WHERE image_id = ?",
+            (options, json.dumps(kept), number),
+        )
+    db.execute(
+        "UPDATE main.registration SET state = 'failed', note = ?, result = NULL"
+        " WHERE state NOT IN ('done', 'failed')",
+        ("It was stopped.",),
+    )
 
 
 def _quiet_workflows(db: sqlite3.Connection, known: set[str]) -> None:

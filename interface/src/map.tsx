@@ -4,6 +4,7 @@ import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, ty
 import { useKeys } from './gallery';
 import { imageName, JobButtons, note } from './jobs';
 import { GroupOf } from './groups';
+import { Position } from './registration';
 import { type Targets, useApp, useKept } from './state';
 import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, kindOf, metres, percent, REMOVED, REVIEW, surface, time, VIEW } from './text';
 import { finds, many, t, word } from './language';
@@ -48,12 +49,16 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
   const [auto, setAuto] = useKept<'on' | 'off'>('auto', 'off');
   const [adjusting, setAdjusting] = useState(false);
   const [adjustment, setAdjustment] = useState(PLAIN);
-  const [base, setBase] = useKept<Base>('base', 'plain');
+  const [base, setBase] = useKept<string>('base', 'plain');
   const back = (event: KeyboardEvent) => { if (!event.repeat) app.review('gallery'); };
   const choose = (next: Tool) => { setTool(next); setCorrecting(null); };
   const online = app.status?.air_gapped === false;
   const switchMarks = () => app.setMarks(!app.marks);
   useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), ...(tool !== 'move' && { Escape: () => choose('move') }) });
+  /** A map service of the operator as the background. One in the own network works without the internet. */
+  const services = app.sources.filter((s) => typeof s.deepest === 'number' && s.kind !== 'online' && !s.problem);
+  const service = services.find((s) => s.id === base);
+  const known = online && base in BASE && base !== 'plain' ? base as 'satellite' | 'streets' : null;
   const searching = online && app.search.open;
   // The targets of other days would stand around nothing in this image.
   const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'one');
@@ -140,7 +145,7 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
   }, [dark]);
 
   useEffect(() => chart?.setOrthophotos(app.orthophotos), [chart, app.orthophotos]);
-  useEffect(() => chart?.setOnlineMaps(online && base !== 'plain' ? base : null, online && layers.seamarks.on), [chart, online, base, layers.seamarks.on, app.orthophotos]);
+  useEffect(() => chart?.setOnlineMaps(service ? { source: service.id, deepest: service.deepest! } : known, online && layers.seamarks.on), [chart, service?.id, known, online, layers.seamarks.on, app.orthophotos]);
   useEffect(() => chart?.setFound(foundOutlined, app.search.ticked, app.search.pointed), [chart, foundOutlined, app.search.ticked, app.search.pointed]);
   useEffect(() => chart?.setImages(outlined, app.imageId, (id) => {
     const job = app.jobOf(id);
@@ -149,7 +154,7 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
   useEffect(() => chart?.setAuto(auto === 'on'), [chart, auto]);
   useEffect(() => chart?.setPicture(image, shown ?? ''), [chart, image, shown]);
   // After the picture, which is a new layer for each image.
-  useEffect(() => chart?.setLayers(layers, app.marks), [chart, layers, app.marks, shown, image?.id, app.orthophotos, online, base]);
+  useEffect(() => chart?.setLayers(layers, app.marks), [chart, layers, app.marks, shown, image, app.orthophotos, online, service?.id, known]);
   useEffect(() => chart?.adjust(adjustment), [chart, image, shown, adjustment]);
   useEffect(() => chart?.setTargets(targets, app.targetId), [chart, targets, app.targetId]);
   useEffect(() => { if (!app.targetId) chart?.mark(ais.features.find((f) => aisKey(f.properties) === aisAt)); }, [chart, targets, ais, app.targetId, aisAt]);
@@ -196,7 +201,7 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
 
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
   const help = (tool: Tool) => (tool === 'target' && areas ? OUTLINE : HELP[tool]);
-  const credit = [CREDIT, online && base !== 'plain' && BASE[base].credit, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
+  const credit = [CREDIT, known ? BASE[known].credit : service?.credit || service?.name, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
   const switchOutlines = () => {
     setOutlines(alone ? 'all' : 'one');
     setLayers((l) => ({ ...l, footprints: { ...l.footprints, on: true } }));
@@ -251,9 +256,10 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
                 onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
             </div>
           ))}
-          {online && (
-            <select aria-label={t`Map background`} value={base} onChange={(e) => setBase(e.target.value as Base)}>
-              {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+          {(online || services.length > 0) && (
+            <select aria-label={t`Map background`} value={service || known ? base : 'plain'} onChange={(e) => setBase(e.target.value)}>
+              {Object.entries(BASE).filter(([id]) => online || id === 'plain').map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+              {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           )}
         </div>
@@ -285,8 +291,7 @@ const targetsOf = (targets: Targets, images: Set<string> | null): Targets => (im
 let wentTo: string | null = null;
 
 const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
-type Base = 'plain' | 'satellite' | 'streets';
-const BASE: Record<Base, { name: string; credit: string }> = {
+const BASE: Record<'plain' | 'satellite' | 'streets', { name: string; credit: string }> = {
   plain: { name: t`Plain map (offline)`, credit: '' },
   satellite: { name: t`Satellite map (online)`, credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
   streets: { name: t`Street map (online)`, credit: '© OpenStreetMap contributors' },
@@ -310,6 +315,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
       <GroupOf image={image} />
+      <Position image={image} busy={active} />
       {!active && app.algorithm && <span className="soft wide">{app.algorithm.satellites.includes(image.satellite) ? t`Algorithm: ${app.algorithm.title}` : t`${app.algorithm.title} cannot read images of this satellite`}</span>}
       {compares && (
         <span className="soft">{earlier ? t`Compared with the image of ${earlier.time_utc.slice(0, 10)}` : t`No earlier image in the library, so fixed objects may be reported as targets`}</span>

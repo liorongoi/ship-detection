@@ -1,9 +1,10 @@
 // A new workflow for a job, or another plan for an old one: mode, images, process, timing and alerts.
 import { useEffect, useState, type ReactNode } from 'react';
-import { api, type Polygon, type Workflow, type WorkflowPlan } from './api';
+import { api, type Polygon, type RegistrationOptions, type Workflow, type WorkflowPlan } from './api';
 import { AreaMap } from './area-map';
 import { BELL, Flow, GEO, MODE, SCREEN, type Mode } from './flow';
 import { Icon } from './icon';
+import { RegistrationChoice, usual } from './registration';
 import { useApp } from './state';
 import { leftToRight, many, t } from './language';
 
@@ -148,13 +149,15 @@ const Moment = ({ name, value, set }: { name: string; value?: string | null; set
 function Process({ plan, change }: Part) {
   const app = useApp();
   const why = app.status?.georegistration;
+  // What was saved is shown as it is, also if its map was removed since.
+  const options = plan.georegister_options ? { heights: null, target_m: 30, ...plan.georegister_options } as RegistrationOptions : usual(app.sources);
   return (
     <div className="process">
       <div className={`block${plan.georegister ? ' on' : ''}`}>
         <Icon path={GEO} />
-        <label><b>{t`Geo-registration`}</b><input type="checkbox" className="switch push" role="switch" disabled={!!why && !plan.georegister} checked={plan.georegister} onChange={(e) => change({ georegister: e.target.checked })} /></label>
+        <label><b>{t`Geo-registration`}</b><input type="checkbox" className="switch push" role="switch" disabled={!!why && !plan.georegister} checked={plan.georegister} onChange={(e) => change({ georegister: e.target.checked, georegister_options: options && { ...options } })} /></label>
         <span className="soft">{why || t`Corrects the place of each image before the search. If it does not work for an image, the image is searched as it is, and the result says so.`}</span>
-        {/* The choices of the geo-registration go here. They are kept in plan.georegister_options. */}
+        {plan.georegister && options && <RegistrationChoice value={options} onChange={(value) => change({ georegister_options: { ...value } })} />}
       </div>
       <div className="block on">
         <Icon path="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M14.5 14.500L20 20" />

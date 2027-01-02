@@ -60,6 +60,7 @@ export class Chart {
   private ready = false;
   private waiting: (() => void)[] = [];
   private picture = '';
+  private lies = ''; // where that picture is, which geo-registration changes
   private photos: string[] = [];
   private auto = false;
   private stretch = ''; // how the service shows the picture while `auto` is on
@@ -82,7 +83,7 @@ export class Chart {
       transformRequest: (url) => {
         if (!url.startsWith(`${location.origin}/api/`)) return { url };
         const stretched = this.stretch && url.includes(`/api/images/${this.picture}/`);
-        return { url: stretched ? `${url}?stretch=${this.stretch}` : url, headers: SIGNED };
+        return { url: stretched ? `${url}&stretch=${this.stretch}` : url, headers: SIGNED };
       },
       ...(at ? { center: at, zoom: CLOSE } : lastView),
       keyboard: !at, // the arrow keys go from target to target there
@@ -368,7 +369,9 @@ export class Chart {
     this.when(() => {
       this.source('hidden').setData(image?.hidden ? { type: 'Feature', properties: {}, geometry: image.hidden.outline as unknown as GeoJSON.MultiPolygon } : EMPTY);
       const wanted = image && image.views.includes(view) ? `${image.id}/tiles/${view}` : '';
-      if (wanted !== this.picture) {
+      const lies = wanted && String((image!.footprint as unknown as GeoJSON.Polygon).coordinates[0]?.[0]);
+      if (wanted !== this.picture || lies !== this.lies) {
+        this.lies = lies;
         if (this.map.getLayer('picture')) this.map.removeLayer('picture');
         if (this.map.getSource('picture')) this.map.removeSource('picture');
         this.picture = wanted;
@@ -376,7 +379,7 @@ export class Chart {
         if (wanted) {
           this.map.addSource('picture', {
             type: 'raster', tileSize: 512, maxzoom: 15, bounds: bounds(image!),
-            tiles: [`${location.origin}/api/images/${wanted}/{z}/{x}/{y}`],
+            tiles: [`${location.origin}/api/images/${wanted}/{z}/{x}/{y}?at=${lies}`],
           });
           this.map.addLayer({ id: 'picture', type: 'raster', source: 'picture', paint: { 'raster-fade-duration': 0 } }, 'hidden');
           this.fit();
@@ -451,13 +454,14 @@ export class Chart {
   }
 
   /** Online maps in place of the background, and sea marks. The service fetches them. */
-  setOnlineMaps(base: 'satellite' | 'streets' | null, seamarks: boolean) {
+  setOnlineMaps(base: 'satellite' | 'streets' | { source: string; deepest: number } | null, seamarks: boolean) {
     this.when(() => {
       for (const [id, name, under] of [['online', base, 'world-border'], ['seamarks', seamarks ? 'seamarks' : null, 'hidden']] as const) {
         if (this.map.getLayer(id)) this.map.removeLayer(id);
         if (this.map.getSource(id)) this.map.removeSource(id);
         if (!name) continue;
-        this.map.addSource(id, { type: 'raster', tileSize: 256, maxzoom: DEEPEST[name], tiles: [`${location.origin}/api/online-maps/${name}/{z}/{x}/{y}`] });
+        const [path, maxzoom] = typeof name === 'object' ? [`sources/${name.source}/tiles`, name.deepest] : [`online-maps/${name}`, DEEPEST[name]];
+        this.map.addSource(id, { type: 'raster', tileSize: 256, maxzoom, tiles: [`${location.origin}/api/${path}/{z}/{x}/{y}`] });
         // Under the orthophotos, which are the operator's own.
         this.map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0 } }, id === 'online' ? (this.photos[0] ?? under) : under);
       }

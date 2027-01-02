@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { ALGORITHMS, grouped, records, serve } from './service.js';
+import { ALGORITHMS, grouped, records, REGISTERED, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Targets', 'Unusual', 'Accuracy', 'Checks'];
@@ -232,7 +232,7 @@ test('Auto follows the map until it is switched off, and the sliders reset', asy
   expect(tiles.some((url) => url.includes('stretch'))).toBe(false);
   await auto.click();
   await expect(auto).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => tiles.filter((url) => url.endsWith('?stretch=10-90,20-95,30-99@80')).length).toBeGreaterThan(0);
+  await expect.poll(() => tiles.filter((url) => url.endsWith('&stretch=10-90,20-95,30-99@80')).length).toBeGreaterThan(0);
   const before = levels.length;
   await page.locator('canvas').hover();
   await page.mouse.wheel(0, -400);
@@ -325,7 +325,7 @@ test('another earlier radar image is chosen for the next run', async ({ page }) 
   await go(page, 'Map');
   const [image, older] = [service.data.images[12], service.data.images[4]];
   const row = page.locator(`.item button[title="${image.name}"]`);
-  while (!(await row.count())) await page.click('text=Next ›');
+  await turnTo(page, row);
   await row.click();
   await page.selectOption('[aria-label="Earlier image"]', older.id);
   await page.locator('.item[aria-selected=true] input').check();
@@ -710,16 +710,169 @@ test('nothing online is offered until it is switched on, and images are then dow
   await expect.poll(() => service.asked.at(-1)).toBe(`DELETE downloads/${service.data.found[0].id}`);
 });
 
-test('an orthophoto is added and removed', async ({ page }) => {
+const maps = async (page) => {
   await page.goto(service.address);
   await go(page, 'Settings');
-  const line = page.locator('.set:has-text("Orthophotos")');
-  await line.locator('text=Add').click();
-  await expect.poll(() => service.asked.at(-1)).toBe('POST orthophotos {"path":"C:\\\\images\\\\bad.zip"}');
-  await line.locator('text=Remove').click();
-  await page.click('dialog button:text-is("Remove")');
-  await expect.poll(() => service.asked.at(-1)).toBe(`DELETE orthophotos/${'f'.repeat(32)}`);
+  await page.locator('.set:has-text("Maps and heights") button').click();
+};
+
+test('an orthophoto is added and removed', async ({ page }) => {
+  await maps(page);
+  await page.click('dialog >> text=Add an orthophoto');
+  await expect.poll(() => service.asked).toContain('POST orthophotos {"path":"C:\\\\images\\\\bad.zip"}');
+  await page.click('[aria-label^="Remove Harbour orthophoto"]');
+  await page.click('dialog:has(h2:text("Remove Harbour")) button:text-is("Remove")');
+  await expect.poll(() => service.asked).toContain(`DELETE orthophotos/${'f'.repeat(32)}`);
 });
+
+test('the address of a service is put together, and a password is never shown in it', async ({ page }) => {
+  await maps(page);
+  await page.click('dialog >> text=Add a service');
+  const final = page.locator('dialog .final bdi');
+  await page.getByLabel('Address').fill('http://10.20.0.16:8080/');
+  await expect(final).toHaveText('http://10.20.0.16:8080/');
+  await page.getByLabel('User', { exact: true }).fill('navy');
+  await page.getByLabel('Password', { exact: true }).fill('example1234');
+  await page.getByLabel('Extension').fill('/wms');
+  await expect(final).toHaveText('http://10.20.0.16:8080/navy/••••••/wms');
+  await page.click('dialog button:text-is("Connect")');
+  await page.locator('dialog [role=status]').waitFor();
+  const asked = () => JSON.parse(service.asked.findLast((one) => one.startsWith('POST sources/look ')).slice(18));
+  expect(asked()).toMatchObject({ address: 'http://10.20.0.16:8080/{user}/{password}/wms', user: 'navy', password: 'example1234' });
+
+  await page.getByLabel('Sign in separately').check();
+  await expect(final).toHaveText('http://10.20.0.16:8080/wms');
+  await page.getByLabel('Extension').fill('{z}/{x}/{y}.png');
+  await page.click('dialog button:text-is("Connect")');
+  await page.locator('dialog [role=status]').waitFor();
+  expect(asked().address).toBe('http://10.20.0.16:8080/{z}/{x}/{y}.png');
+  await page.getByLabel('Name in the app').fill('Port map');
+  await page.click('dialog button:text-is("Add")');
+  await expect(page.locator('.sources')).toContainText('Port map');
+});
+
+test('an image is registered by itself or before a search, and its result can be taken back', async ({ page }) => {
+  service.data.images[13].registration = { ...REGISTERED, reference: 'Office map server' };
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const pick = async (image) => {
+    const row = page.locator(`.item button[title="${image.name}"]`);
+    await turnTo(page, row);
+    await row.click();
+  };
+  await pick(service.data.images[13]);
+  await page.locator('.position button').click();
+  await expect(page.locator('dialog h2')).toContainText('Moved 42 m');
+  await page.click('dialog button:text-is("Before")');
+  await page.click('dialog >> text=Put it back');
+  await expect.poll(() => service.asked).toContain('DELETE registrations/image13');
+
+  while (await page.locator('button:has-text("‹ Back"):enabled').count()) await page.click('text=‹ Back');
+  await page.locator('.side .item:not(.group) input:enabled').first().check();
+  await page.locator('.begin input[type=checkbox]').check();
+  await page.locator('.begin button.main').click();
+  await expect.poll(() => service.asked.findLast((one) => one.startsWith('POST registrations '))).toContain('"target_m":30');
+  expect(service.asked.some((one) => one.startsWith('POST jobs '))).toBe(false);
+});
+
+const ADDRESSES = [
+  // address, extension, and the two together with the user and the password
+  ['https://a.example/wms?map=sea', '', 'https://a.example/wms/{user}/{password}?map=sea'],
+  ['https://a.example/t/{z}/{x}/{y}', '.png', 'https://a.example/t/{user}/{password}/{z}/{x}/{y}.png'],
+  ['https://a.example/t/{z}/{x}/{y}.png', '?style=1', 'https://a.example/t/{user}/{password}/{z}/{x}/{y}.png?style=1'],
+  ['https://a.example/wms?map=sea', '&style=1', 'https://a.example/wms/{user}/{password}?map=sea&style=1'],
+  ['https://a.example/t/EPSG:3857:{z}/{x}/{y}.png', '', 'https://a.example/t/{user}/{password}/EPSG:3857:{z}/{x}/{y}.png'],
+  ['https://a.example/wms?key=', '', 'https://a.example/wms?key={user}/{password}'],
+];
+test('the user and the password come before a question and before the numbers of a tile', async ({ page }) => {
+  await maps(page);
+  await page.click('dialog >> text=Add a service');
+  await page.getByLabel('User', { exact: true }).fill('navy');
+  await page.getByLabel('Password', { exact: true }).fill('example1234');
+  for (const [address, extension, whole] of ADDRESSES) {
+    await page.getByLabel('Address', { exact: true }).fill(address);
+    await page.getByLabel('Extension').fill(extension);
+    await expect(page.locator('dialog .final bdi')).toHaveText(whole.replace('{user}', 'navy').replace('{password}', '••••••'));
+  }
+});
+
+test('the choices of the step before a search are the ones that are sent', async ({ page }) => {
+  await page.goto(service.address);
+  await go(page, 'Map');
+  await page.locator('.side .item:not(.group) input:enabled').first().check();
+  await page.locator('.begin input[type=checkbox]').check();
+  await page.locator('.begin .row.first button').click();
+  await page.getByLabel('Accepted error').selectOption('10');
+  await page.click('dialog >> text=Done');
+  await expect(page.locator('.begin .row.first button')).toContainText('10 m');
+  await page.locator('.begin button.main').click();
+  await expect.poll(() => service.asked.findLast((one) => one.startsWith('POST registrations '))).toContain('"target_m":10');
+});
+
+test('a correction that failed leaves the earlier one, and a problem is seen above the window', async ({ page }) => {
+  service.data.images[13].registration = { ...REGISTERED, state: 'failed', applied: true, before_m: null, check_m: null, pictures: 0, note: 'It was stopped.' };
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const row = page.locator(`.item button[title="${service.data.images[13].name}"]`);
+  await turnTo(page, row);
+  await row.click();
+  await expect(page.locator('.position b')).toHaveText('The earlier correction stays');
+  await page.locator('.position button').click();
+  await expect(page.locator('dialog')).not.toContainText('Error now');
+  await page.route('**/api/registrations/*', (route) => route.fulfill({ status: 409, json: { message: 'This image is being processed. Stop the run first.' } }));
+  await page.click('dialog >> text=Put it back');
+  await expect(page.locator('#toast')).toContainText('being processed');
+  const above = await page.locator('#toast').evaluate((e) => {
+    e.closest('body').querySelector('dialog').style.pointerEvents = 'none';
+    return e.matches(':popover-open');
+  });
+  expect(above).toBe(true);
+});
+
+test('keys do nothing behind the result of a geo-registration', async ({ page }) => {
+  service.data.images[13].registration = { ...REGISTERED, reference: 'Office map server' };
+  await page.goto(service.address);
+  await go(page, 'Map');
+  const row = page.locator(`.item button[title="${service.data.images[13].name}"]`);
+  await turnTo(page, row);
+  await row.click();
+  await page.locator('.position button').click();
+  await page.locator('dialog.alone').waitFor();
+  await page.keyboard.press('g');
+  await expect(page.locator('dialog.alone')).toBeVisible();
+  await page.click('dialog.alone >> text=Close');
+  await expect(page.locator('[aria-label=View] [aria-pressed=true]')).toHaveText('Map');
+});
+
+for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
+  test(`geo-registration fits ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    service.data.online = true;
+    service.data.images[5].registration = { ...REGISTERED, reference: 'Office map server' };
+    const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
+    await maps(page);
+    await fits('maps');
+    await page.click('dialog >> text=Heights (DTM)');
+    await fits('heights');
+    await page.click('dialog >> text=Add a service');
+    await page.getByLabel('Address').fill('http://10.20.0.16:8080/');
+    await page.getByLabel('User', { exact: true }).fill('navy');
+    await page.click('dialog button:text-is("Connect")');
+    await page.locator('dialog [role=status]').waitFor();
+    await fits('a service');
+    await page.click('dialog button:text-is("Back")');
+    await page.click('dialog button:text-is("Close")');
+    await go(page, 'Map');
+    const row = page.locator(`.item button[title="${service.data.images[5].name}"]`);
+    await turnTo(page, row);
+    await row.click();
+    await fits('the card');
+    await page.locator('.position button').click();
+    await fits('the result');
+    await page.click('dialog >> text=Geo-register again');
+    await fits('the choices');
+  });
+}
 
 test('a backup is saved and restored', async ({ page }) => {
   await page.goto(service.address);

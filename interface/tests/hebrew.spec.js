@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { HEBREW, NOUNS } from '../src/he';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { ALGORITHMS, grouped, records, serve } from './service.js';
+import { ALGORITHMS, grouped, records, REGISTERED, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 const TOPICS = ['In short', 'Crowding', 'Lanes', 'Standing', 'Spacing', 'Days', 'Targets', 'Unusual', 'Accuracy', 'Checks'];
@@ -37,7 +37,7 @@ async function open(page, name) {
 
 /** Texts and labels in English words. Names of files, satellites, formats and keys stay as they are. */
 function english() {
-  const names = /Navalytics Plus|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|Ships|Cargo|Tug|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
+  const names = /Navalytics Plus|https?:\S+|National orthophoto.*|Office map server|Map server of the harbour|Orthophoto 202\d|Coastline|Coast and harbours|D:\\\S+|DTM 10 m|copernicus-dem\S+|Copernicus heights, 90 m|maps\.example\.com|ArcGIS|ImageServer|\b(wms|wcs)\b|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|Ships|Cargo|Tug|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
   const found = new Set();
   const look = (text) => { if (/[a-z]{3,}/.test((text ?? '').replace(names, ''))) found.add(text); };
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -178,6 +178,36 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+test('geo-registration has no English left in Hebrew, and fits', async ({ page }) => {
+  service.data.images[5].registration = { ...REGISTERED, reference: 'Office map server' };
+  for (const one of service.data.sources) one.problem = null; // the service writes these in Hebrew
+  const good = async (name) => {
+    await expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
+    expect(await page.evaluate(english), name).toEqual([]);
+  };
+  await page.goto(service.address);
+  await page.locator('nav button').nth(5).click();
+  await page.locator('.set', { hasText: 'DTM' }).locator('button').click();
+  await good('maps');
+  await page.locator('dialog .tabs button').nth(1).click();
+  await good('heights');
+  await page.locator('dialog button.main').click();
+  await page.locator('dialog input').nth(0).fill('http://10.20.0.16:8080');
+  await page.locator('dialog input').nth(1).fill('123');
+  await page.locator('dialog button.main').click();
+  await page.locator('dialog [role=status]').waitFor();
+  await good('a service');
+  await page.locator('dialog form > .row:last-child button').last().click();
+  await page.locator('dialog .row.wrap button').last().click();
+  await page.locator('nav button').nth(2).click();
+  const row = page.locator(`.item button[title="${service.data.images[5].name}"]`);
+  while (!(await row.count())) await page.locator('.side .pages button').last().click();
+  await row.click();
+  await good('the card');
+  await page.locator('.position button').click();
+  await good('the result');
+});
 
 test('the word of the algorithm is in every text', async ({ page }) => {
   service.data.algorithm = { ...ALGORITHMS.ships, title: 'ספינות', classes: [{ name: 'cargo', title: 'משא' }] };

@@ -30,6 +30,17 @@ The area package that tools/make_area.py makes holds data from:
   Satlas marine infrastructure, Allen Institute for AI, ODC-BY 1.0
   Natural Earth, public domain
 
+Geo-registration (worker/visint_worker/register.py) follows the method of CFOG, by Yuanxin Ye, Lorenzo
+Bruzzone, Jie Shan, Francesca Bovolo and Qing Zhu, Fast and Robust Matching for Multimodal Remote
+Sensing Image Registration, 2019. It was written here and holds no code of the authors. If the operator
+allows the internet, it can compare images with
+
+  Sentinel-2 cloudless, https://s2maps.eu by EOX IT Services GmbH, which contains modified Copernicus
+  Sentinel data. Its licence limits commercial use. Nothing of it is stored in this repository.
+  Copernicus DEM GLO-90, produced using Copernicus WorldDEM-90, (c) DLR e.V. 2010-2014 and (c) Airbus
+  Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights
+  reserved.
+
 interface/public/fonts holds Noto Sans, SIL Open Font License 1.1, as packed by
 https://github.com/protomaps/basemaps-assets.
 

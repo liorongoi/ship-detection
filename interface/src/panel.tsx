@@ -1,11 +1,12 @@
 // The left side of Review: the jobs, then the images of the one that was chosen, and the online search.
 import { type RefObject } from 'react';
-import { api, type Algorithm, type Group, type Image, type Workflow } from './api';
+import { api, jobRequest, type Algorithm, type Group, type Image, type Workflow } from './api';
 import { JobTools, useGroupChoice } from './groups';
 import { Bar, imageName, stateText } from './jobs';
 import { type MapHandle } from './map';
 import { SearchPanel } from './online';
 import { Pages } from './pages';
+import { useRegistrationFirst } from './registration';
 import { useApp } from './state';
 import { SATELLITE, time } from './text';
 import { many, rtl, t } from './language';
@@ -150,10 +151,12 @@ function Tick({ images, label }: { images: Image[]; label: string }) {
 function Begin() {
   const app = useApp();
   const into = useGroupChoice();
+  const first = useRegistrationFirst();
   const start = async () => {
     const ids = [...app.ticked];
-    if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier, into.choice))) {
-      app.say(t`${many(ids.length, 'image')} added to the queue.`);
+    const run = jobRequest(ids, app.area, app.earlier, into.choice);
+    if (await app.attempt(() => (first.options ? api.register({ image_ids: ids, options: first.options, run }) : api.startJobs(run)))) {
+      app.say(first.options ? t`${many(ids.length, 'image')} will be geo-registered, and then searched.` : t`${many(ids.length, 'image')} added to the queue.`);
       app.tick(ids, false);
       into.clear();
     }
@@ -161,6 +164,7 @@ function Begin() {
   return (
     <div className="begin">
       {app.area && <div className="row"><span>{t`Only inside the drawn area`}</span><button className="plain" onClick={() => app.setArea(null)}>{t`Whole image`}</button></div>}
+      {app.ticked.size > 0 && first.field}
       {app.ticked.size > 0 && into.field}
       <button className="main" disabled={!app.ticked.size || into.unnamed} onClick={start}>
         {app.ticked.size ? t`Find targets in ${many(app.ticked.size, 'image')}` : t`Tick images to start`}

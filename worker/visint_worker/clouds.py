@@ -106,7 +106,9 @@ def read_clouds(product: Product, scene: Scene) -> Clouds | None:
     grid = from_origin(scene.transform.c, scene.transform.f, CELL_M, CELL_M)
     try:
         if product.clouds.lower().endswith(".gml"):
-            thick, thin = _polygons(product, product.clouds, grid, (height, width))
+            # These outlines are where the files say, and the scene may have been moved.
+            unmoved = Affine.translation(*(-v for v in scene.moved)) * grid
+            thick, thin = _polygons(product, product.clouds, unmoved, (height, width))
         else:
             thick, thin = _raster(product.clouds, product.satellite, (height, width))
         band = "B04" if product.satellite == Satellite.SENTINEL_2 else "B4"
