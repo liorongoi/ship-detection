@@ -76,9 +76,9 @@
 </section>
 <section id="internet">
 <h1>Internet</h1>
-<p>After installation the app is air-gapped: it contacts nothing outside the computer. The operator can switch the internet on in Settings, to search and download images.</p>
+<p>After installation the app is air-gapped: it contacts nothing outside the computer. The operator can switch the internet on in Settings, to search and download images. Map and height services on your own network work without that switch, once the operator has added their address.</p>
 <p>To take away that switch as well, tick “This computer must never use the internet” in the installer. Settings then says Not in this installation. For an installed copy, open the installer again, or add <code>--air-gapped</code> at the end of Target in the properties of both shortcuts, on the desktop and in the Start menu.</p>
-<p>When it is on, the app contacts only these providers, over HTTPS: Microsoft Planetary Computer and its storage for Sentinel-1, Google Cloud Storage for Sentinel-2, and EOX, OpenStreetMap and OpenSeaMap for map pictures. It sends the area and the dates of a search, never images, targets or names.</p>
+<p>When it is on, the app contacts only these providers, over HTTPS: Microsoft Planetary Computer and its storage for Sentinel-1, Google Cloud Storage for Sentinel-2, EOX, OpenStreetMap and OpenSeaMap for map pictures, and the Copernicus heights in Amazon storage for geo-registration. To these come the map and height services that an operator adds. It sends the area and the dates of a search, the part of the map that is shown, and the places at which an image is compared with a map. It never sends images, targets or names.</p>
 </section>
 <section id="library">
 <h1>The library folder</h1>

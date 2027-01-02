@@ -30,6 +30,8 @@ from visint_contracts.plugin import Detector
 from visint_worker.area import inside
 from visint_worker.land import LandMap
 
+from .image_use import UNFINISHED, refuse_registered, searched
+from .moves import move_of
 from .places import distance_m, judge, zone
 from .plugins import Plugins
 from .problems import JobProblem
@@ -39,7 +41,6 @@ from .store import Store, own
 
 log = logging.getLogger("visint.jobs")
 SHARES = {"half": 2, "quarter": 4}  # of the cores
-UNFINISHED = ("queued", "running", "paused")
 PAUSE_SECONDS = 8.0  # the promise is 10 (JOB-4)
 SAVE_SECONDS = 5.0
 LEAST_FREE_BYTES = 2 * 10**9
@@ -236,12 +237,9 @@ class JobManager:
                     image = db.execute("SELECT * FROM image WHERE id = ?", (image_id,)).fetchone()
                     if image is None:
                         raise JobProblem("This image is no longer in the library.")
-                    active = db.execute(
-                        "SELECT 1 FROM job WHERE image_id = ? AND state IN (?, ?, ?)",
-                        (image_id, *UNFINISHED),
-                    ).fetchone()
-                    if active:
+                    if searched(db, image_id):
                         continue
+                    refuse_registered(db, image_id)
                     chosen = request.earlier_image_ids.get(image_id)
                     about = self.plugins.needed(image["satellite"])
                     earlier = _earlier_image(db, image, chosen, about)
@@ -317,8 +315,11 @@ class JobManager:
                 self._set(job_id, "stopped", finished=True)
                 threading.Thread(target=self._keep_partial, args=(job_id,), daemon=True).start()
             else:
-                if state == "stopped":
-                    self._forget(job_id)  # a stopped job starts from the beginning
+                # A stopped run starts from the beginning, and so does one whose image was moved.
+                if action == JobAction.RETRY:
+                    same = self._take_up(job_id)
+                    if not same or state == "stopped":
+                        self._forget(job_id)
                 self._set(job_id, "queued")
             self._work.notify_all()
         self._changed()
@@ -365,6 +366,23 @@ class JobManager:
                 "UPDATE job SET state = ?, error = ?, finished_utc = ? WHERE id = ?",
                 (JobState(state), error, now() if finished else None, job_id),
             )
+
+    def _take_up(self, job_id: str) -> bool:
+        """Queues a run that ended. Says whether its image still lies where it did back then."""
+        with self.store.transaction() as db:
+            row = db.execute("SELECT image_id FROM job WHERE id = ?", (job_id,)).fetchone()
+            refuse_registered(db, row["image_id"])
+            # In one step with the question above, so that no registration comes in between.
+            db.execute("UPDATE job SET state = 'queued' WHERE id = ?", (job_id,))
+            return self._began_at(job_id) in (None, move_of(db, row["image_id"]))
+
+    def _began_at(self, job_id: str) -> tuple[float, float] | None:
+        try:
+            order = json.loads((own(self.folder, job_id) / "order.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        east, north = order.get("move") or (0.0, 0.0)
+        return east, north
 
     def _forget(self, job_id: str) -> None:
         """Drops saved progress and the targets found so far."""
@@ -500,6 +518,7 @@ class JobManager:
             "land": str(land) if (land / "blocks.json").is_file() else None,
             "threads": self.threads,
             "learned": trained,
+            "move": self._move(job["image_id"]),
         }
         path = folder / "order.json"
         if path.is_file():
@@ -509,6 +528,10 @@ class JobManager:
         new = path.with_name("order.json.new")
         new.write_text(json.dumps(order), "utf-8")
         new.replace(path)
+
+    def _move(self, image_id: str) -> tuple[float, float]:
+        with self.store.transaction() as db:
+            return move_of(db, image_id)
 
     def _work_through(self, folder: Path, live: Live) -> int:
         """Runs the worker and follows its progress until it ends."""
@@ -703,7 +726,9 @@ class JobManager:
                     "SELECT 1 FROM job WHERE image_id = ? AND state = 'done'", (job["image_id"],)
                 ).fetchone()
             )
-            if job and not other and (folder / "result.json").is_file():
+            # If the image was moved meanwhile, these targets would lie at its old place.
+            same = job and self._began_at(job_id) == move_of(db, job["image_id"])
+            if job and same and not other and (folder / "result.json").is_file():
                 result = json.loads((folder / "result.json").read_text("utf-8"))
                 db.execute("DELETE FROM detection WHERE job_id = ?", (job_id,))
                 self._insert_targets(db, job, result, [])

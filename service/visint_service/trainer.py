@@ -39,13 +39,14 @@ IN_USE = "in-use.json"
 NOT_SHOWN = ("detector", "sha256")
 
 REVIEWED = """
-    SELECT i.id AS image, i.path, earlier.path AS earlier, d.lon, d.lat,
+    SELECT i.id AS image, i.path, earlier.path AS earlier, r.east_m, r.north_m, d.lon, d.lat,
            CASE d.review WHEN 'unreviewed' THEN 'unknown' WHEN 'declined' THEN 'other'
                 ELSE 'target' END AS label
       FROM detection d
       JOIN image i ON i.id = d.image_id
       LEFT JOIN job j ON j.id = d.job_id
       LEFT JOIN image earlier ON earlier.id = j.earlier_image_id
+      LEFT JOIN registration r ON r.image_id = i.id
      WHERE i.satellite IN (SELECT value FROM json_each(?))
        AND (d.review <> 'unreviewed' OR d.score > ?)
        AND EXISTS (SELECT 1 FROM detection r WHERE r.image_id = i.id AND r.review <> 'unreviewed')
@@ -359,7 +360,13 @@ def _by_image(rows: list[sqlite3.Row]) -> list[dict]:
     images: dict[str, dict] = {}
     for row in rows:
         image = images.setdefault(
-            row["image"], {"path": row["path"], "earlier": None, "targets": []}
+            row["image"],
+            {
+                "path": row["path"],
+                "earlier": None,
+                "move": (row["east_m"] or 0, row["north_m"] or 0),
+                "targets": [],
+            },
         )
         image["earlier"] = image["earlier"] or row["earlier"]  # a drawn target has no job
         image["targets"].append({"lon": row["lon"], "lat": row["lat"], "label": row["label"]})

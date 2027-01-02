@@ -162,7 +162,7 @@ def _prepared(
 ) -> Iterator[tuple[Tensor, Example]]:
     product = recognise(Path(image["path"]))
     earlier = recognise(Path(image["earlier"])) if image["earlier"] else None
-    with open_scene(product, earlier) as scene:
+    with open_scene(product, earlier, move=image.get("move", (0, 0))) as scene:
         wanted = list(examples(scene, image["targets"], detector.description.tile_size))
         if len(wanted) > most:
             wanted = random.Random(0).sample(wanted, most)  # noqa: S311

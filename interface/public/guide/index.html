@@ -17,6 +17,7 @@
 <a href="#find">Find targets</a>
 <a href="#jobs">Group runs in jobs</a>
 <a href="#workflow">Let a job work by itself</a>
+<a href="#position">Right place</a>
 <a href="#map">Read the map</a>
 <a href="#compare">See a target clearly</a>
 <a href="#review">Review the targets</a>
@@ -135,6 +136,16 @@
 <li><b>Timing and alerts.</b> Choose the time between two looks: 15 minutes or more for the online archive. An alert can pop up, or the results can open by themselves.</li>
 </ol>
 <p>The job shows every image, with the reason if one was left out or failed. Movies, and pictures without satellite data, are always left out. The app must be open to look, but its browser window may be closed. Only workflows of the algorithm in use run.</p>
+</section>
+<section id="position">
+<h1>Put images in their right place</h1>
+<p>A satellite image can lie some tens of metres beside its true place. Geo-registration compares its coasts, roads and fields with a map and moves the image, with all its targets, AIS and outlines. The image files never change.</p>
+<ol>
+<li><b>Maps and heights.</b> In Settings, add a map service (WMS, WMTS, ArcGIS or map tiles) from the internet or your own network, or an orthophoto. Heights (DTM) come from a WCS or ArcGIS service or a folder. If the service wants a user and a password in its address, fill in the fields, and Final address shows what is asked. Otherwise tick “Sign in separately”. Two sources are built in and need the internet: a Sentinel-2 map and the Copernicus heights.</li>
+<li><b>Register.</b> Tick “Geo-register first” before you start images, switch the step on in the workflow of a job, or press Geo-register on the card of an image. Choose heights for Sentinel-1, because a radar image displaces high ground.</li>
+<li><b>Look at the result.</b> The squares show the map and the image in turn. The error is measured at places that did not take part in the correction. Put it back returns the image to where its files say.</li>
+</ol>
+<p>If the image does not fit the map, or the error stays above the one you accept, the image is not moved and the app says why. The search for targets then goes on with the image as it is. Geo-registration reads Sentinel-1, Sentinel-2 and Landsat 8 and 9, and needs some coast or land in the image.</p>
 </section>
 <section id="map">
 <h1>Read the map</h1>

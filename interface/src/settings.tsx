@@ -3,6 +3,7 @@ import { api } from './api';
 import { AisDialog } from './ais';
 import { useApp, type Theme } from './state';
 import { AlgorithmDialog } from './algorithm';
+import { SourcesDialog } from './sources';
 import { TrainingDialog } from './training';
 import { SATELLITE, time } from './text';
 import { language, many, t, type Language } from './language';
@@ -11,7 +12,7 @@ export function Settings() {
   const app = useApp();
   const [busy, setBusy] = useState('');
   const [whole, setWhole] = useState(false);
-  const [photo, setPhoto] = useState('');
+  const [sources, setSources] = useState(false);
   const [ais, setAis] = useState('');
   const [aisFile, setAisFile] = useState('');
   const [algorithms, setAlgorithms] = useState(false);
@@ -19,16 +20,6 @@ export function Settings() {
   const status = app.status;
   if (!status) return null;
   const { packages } = status;
-  const chosen = app.orthophotos.find((o) => o.id === photo) ?? app.orthophotos[0];
-  const addPhotos = async () => {
-    setBusy('photo');
-    await app.attempt(async () => {
-      const paths = await api.choose('orthophoto');
-      for (const path of paths) await api.addOrthophoto(path);
-      if (paths.length) app.say(t`Added. It lies under the images on the map.`);
-    });
-    setBusy('');
-  };
   const layer = app.aisLayers.find((l) => l.id === ais) ?? app.aisLayers[0];
   const save = async () => {
     setBusy('save');
@@ -95,19 +86,9 @@ export function Settings() {
         <Line name={app.wakes ? t`Outlines and wakes as shapefiles` : t`Outlines as shapefiles`} about={status.algorithm?.shape === 'area' ? t`Always on, because this algorithm finds areas` : app.wakes ? t`Two more files for each image, beside the one with the targets` : t`One more file for each image, beside the one with the targets`}>
           <input type="checkbox" aria-label={app.wakes ? t`Outlines and wakes as shapefiles` : t`Outlines as shapefiles`} checked={status.extra_shapefiles} disabled={status.algorithm?.shape === 'area'} onChange={(e) => app.attempt(() => api.setExtraShapefiles(e.target.checked))} />
         </Line>
-        <Line name={t`Orthophotos`} about={t`Your own GeoTIFF or MBTiles pictures, under the images on the map`}>
-          {chosen && <>
-            <select className="short" aria-label={t`Orthophoto`} value={chosen.id} onChange={(e) => setPhoto(e.target.value)}>
-              {app.orthophotos.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-            <button className="bad" onClick={() => app.confirm({
-              title: t`Remove ${chosen.name}?`,
-              about: t`The copy made for the map is deleted. Your own file stays.`,
-              yes: t`Remove`,
-              step: () => api.removeOrthophoto(chosen.id),
-            })}>{t`Remove`}</button>
-          </>}
-          <button disabled={!!busy} onClick={addPhotos}>{busy === 'photo' ? t`Preparing…` : t`Add`}</button>
+        <Line name={t`Maps and heights`} about={t`Map services, orthophotos and DTM, online or in your own network, for geo-registration and under the images`}>
+          <b>{t`${app.sources.filter((s) => !s.problem).length} ready`}</b>
+          <button onClick={() => setSources(true)}>{t`Open`}</button>
         </Line>
         {(status.algorithm?.features.includes('ais') || layer) && <Line name={t`AIS`} about={layer ? `${layer.name}: ${many(layer.targets, 'target')}, ${layer.first_utc ? t`${time(layer.first_utc)} to ${time(layer.last_utc!)} UTC` : t`without times, so it is only shown`}` : t`Target positions from a file, to compare with the targets in the images`}>
           {layer && <>
@@ -147,7 +128,7 @@ export function Settings() {
             app.say(t`Saved as ${path}`);
           })}>{t`Save log`}</button>
         </Line>
-        <Line name={t`Internet`} about={status.air_gapped ? t`Air-gapped: the app contacts nothing outside this computer` : t`Online: search and download images, and use online maps`}>{status.can_go_online
+        <Line name={t`Internet`} about={status.air_gapped ? app.sources.some((s) => s.local && s.place.length > 0 && s.kind !== 'folder') ? t`Air-gapped: only the map services of your own network are contacted` : t`Air-gapped: the app contacts nothing outside this computer` : t`Online: search and download images, and use online maps`}>{status.can_go_online
           ? <select aria-label={t`Internet`} value={status.air_gapped ? 'off' : 'on'} onChange={(e) => app.attempt(() => api.setOnline(e.target.value === 'on'))}>
               <option value="off">{t`Air-gapped`}</option><option value="on">{t`Online`}</option>
             </select>
@@ -163,6 +144,7 @@ export function Settings() {
         </Line>
       </section>
       {training && <TrainingDialog close={() => setTraining(false)} />}
+      {sources && <SourcesDialog close={() => setSources(false)} />}
       {algorithms && <AlgorithmDialog close={() => setAlgorithms(false)} />}
       {aisFile && <AisDialog path={aisFile} close={() => setAisFile('')} />}
     </div>
