@@ -9,6 +9,7 @@ import json
 import re
 import urllib.parse
 from dataclasses import replace
+from functools import lru_cache
 from typing import Any
 
 from defusedxml.ElementTree import fromstring
@@ -24,6 +25,8 @@ ARCGIS = re.compile(r"/(MapServer|ImageServer)/?$")
 NO_SERVICE = "This address did not answer as a map service. Check it, and try again."
 REFUSED = "The service refused the question. Check the address and the user."
 VERSIONS = {"wmts": "1.0.0", "wms": "1.3.0", "wcs": "2.0.1"}
+
+MOST_GRIDS = 10_000  # of one layer. EPSG has fewer that a map would use
 
 
 def kinds_of(one: Kept) -> tuple[str, ...]:
@@ -109,12 +112,12 @@ def read_wms(one: Kept, root) -> tuple[Kept, Offer]:
     ]
     form = next((f for f in ("image/png", "image/jpeg") if f in formats), "image/png")
 
-    def walk(node, crs: tuple[str, ...]) -> None:
-        crs += tuple((c.text or "").strip() for c in node if _local(c.tag) in ("CRS", "SRS"))
+    def walk(node, above: dict[str, str]) -> None:
+        # Only numbers of EPSG are taken. Any other text could name a file for PROJ to open.
+        said = [(c.text or "").strip() for c in node if _local(c.tag) in ("CRS", "SRS")]
+        known = above | {code: c for c in reversed(said[:MOST_GRIDS]) if (code := code_of(c))}
         name = _text(node, "Name")
         if name:
-            # Only numbers of EPSG are taken. Any other text could name a file for PROJ to open.
-            known = {code: c for c in reversed(crs) if (code := code_of(c))}
             best = next((c for c in (MERCATOR, "EPSG:4326", "OGC:CRS84", *known) if c in known), "")
             if best:
                 about = {
@@ -126,12 +129,12 @@ def read_wms(one: Kept, root) -> tuple[Kept, Offer]:
                 layers.append(Layer(name, _text(node, "Title") or name, about))
         for child in node:
             if _local(child.tag) == "Layer":
-                walk(child, crs)
+                walk(child, known)
 
     capability = _first(root, "Capability")
     for node in capability if capability is not None else ():
         if _local(node.tag) == "Layer":
-            walk(node, ())
+            walk(node, {})
     if not layers:
         raise JobProblem("The service offers no layer that can be used here.")
     return replace(one, kind="wms"), Offer(_title(root), layers)
@@ -259,6 +262,7 @@ def _title(root) -> str:
     return _text(service, "Title") if service is not None else ""
 
 
+@lru_cache(20_000)
 def code_of(name: str) -> str | None:
     """EPSG:3857 for any of the ways to write it, or None if it is not known here."""
     if re.search(r"(CRS:?84|OGC:.*CRS84)$", name):

@@ -225,7 +225,7 @@ test('Auto follows the map until it is switched off, and the sliders reset', asy
   expect(tiles.some((url) => url.includes('stretch'))).toBe(false);
   await auto.click();
   await expect(auto).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => tiles.filter((url) => url.endsWith('?stretch=10-90,20-95,30-99@80')).length).toBeGreaterThan(0);
+  await expect.poll(() => tiles.filter((url) => url.endsWith('&stretch=10-90,20-95,30-99@80')).length).toBeGreaterThan(0);
   const before = levels.length;
   await page.locator('canvas').hover();
   await page.mouse.wheel(0, -400);
@@ -774,6 +774,7 @@ const ADDRESSES = [
   ['https://a.example/t/{z}/{x}/{y}', '.png', 'https://a.example/t/{user}/{password}/{z}/{x}/{y}.png'],
   ['https://a.example/t/{z}/{x}/{y}.png', '?style=1', 'https://a.example/t/{user}/{password}/{z}/{x}/{y}.png?style=1'],
   ['https://a.example/wms?map=sea', '&style=1', 'https://a.example/wms/{user}/{password}?map=sea&style=1'],
+  ['https://a.example/t/EPSG:3857:{z}/{x}/{y}.png', '', 'https://a.example/t/{user}/{password}/EPSG:3857:{z}/{x}/{y}.png'],
   ['https://a.example/wms?key=', '', 'https://a.example/wms?key={user}/{password}'],
 ];
 test('the user and the password come before a question and before the numbers of a tile', async ({ page }) => {

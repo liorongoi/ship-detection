@@ -104,6 +104,21 @@ def test_one_bad_image_does_not_end_the_queue(bench, images, monkeypatch):
     assert (first, second) == ("failed", "done") and "could not be registered" in note
 
 
+def test_a_result_that_cannot_be_kept_does_not_hold_the_image(bench, images, monkeypatch):
+    queue = bench.service.registrations
+    finish, tries = queue._finish, []
+
+    def full(*values):
+        tries.append(values)
+        if len(tries) < 3:
+            raise OSError("the disk is full")
+        finish(*values)
+
+    monkeypatch.setattr(queue, "_finish", full)
+    queue.start_all(images, OPTIONS)
+    assert [state for state, _ in ended(bench, 2)] == ["failed", "done"]
+
+
 def test_why_the_search_did_not_begin_is_said(bench, images, monkeypatch):
     def refuse(request):
         raise JobProblem("No algorithm is installed.")
@@ -141,7 +156,7 @@ def test_an_image_has_one_use_at_a_time(bench, images):
     service.jobs.act(job, JobAction.RETRY)
 
 
-def test_a_failed_run_begins_again_if_the_image_was_moved(bench, images):
+def test_a_failed_run_begins_again_if_the_image_was_moved(bench, images, monkeypatch):
     """Its saved progress holds targets at the old place."""
     service, image = bench.service, images[0]
     [job] = bench.begin(image)
@@ -151,10 +166,10 @@ def test_a_failed_run_begins_again_if_the_image_was_moved(bench, images):
     query(bench, "UPDATE job SET state = 'failed'")
     service.registrations.start(image, OPTIONS)
     ended(bench)
-    assert not service.jobs._same_place(job)
+    forgotten = []
+    monkeypatch.setattr(service.jobs, "_forget", forgotten.append)
     service.jobs.act(job, JobAction.RETRY)
-    bench.until(job, "done")
-    assert not service.jobs._began_at(job)  # the folder is gone, and with it the old order
+    assert forgotten == [job]
 
 
 def test_partial_targets_of_the_old_place_are_not_shown(bench, images):

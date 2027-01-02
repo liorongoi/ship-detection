@@ -101,7 +101,7 @@ class Host:
         new.mkdir(parents=True, exist_ok=True)
         for name in SETTINGS:
             if (old / name).is_file():
-                shutil.copyfile(old / name, new / name)
+                shutil.copy2(old / name, new / name)  # with who may read it
             else:
                 (new / name).unlink(missing_ok=True)
 

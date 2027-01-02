@@ -74,7 +74,7 @@ class Scene:
 
     def __init__(self) -> None:
         self._open: list[rasterio.DatasetReader] = []
-        self.moved = (0.0, 0.0)
+        self.moved = (0.0, 0.0)  # on the grid
 
     def _source(self, path: str, formats: tuple[str, ...] = IMAGES) -> rasterio.DatasetReader:
         try:
@@ -129,11 +129,11 @@ class Scene:
 
     def move(self, east_m: float, north_m: float) -> None:
         """Places the image where geo-registration found it. Its pixels stay as they are (GEO-4)."""
-        self.moved = (east_m, north_m)
         lon, lat = self._middle()
         there = lon + east_m / _wide(lat), lat + north_m / METRES_PER_DEGREE
         x, y = self.to_degrees.transform((lon, there[0]), (lat, there[1]), direction="INVERSE")
-        self.transform = Affine.translation(x[1] - x[0], y[1] - y[0]) * self.transform
+        self.moved = (x[1] - x[0], y[1] - y[0])
+        self.transform = Affine.translation(*self.moved) * self.transform
 
     def true_metres(self, x: float, y: float) -> tuple[float, float]:
         """A short way on the grid as metres to the east and the north, which `move` takes.

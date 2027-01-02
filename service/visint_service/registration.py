@@ -241,6 +241,7 @@ class Registrations:
                 self._turn()
             except Exception:
                 log.exception("the queue of the registrations")
+                owed = True
                 with self._work:
                     self._now = None
                     self._work.wait_for(lambda: self._closing, WAIT_S)
@@ -472,8 +473,12 @@ class Registrations:
         self._search(row["id"])
 
     def _search_owed(self) -> None:
-        """Begins the runs that did not begin because the app ended just then."""
+        """Begins the runs that did not begin because the app ended, or something went wrong."""
         with self.store.transaction() as db:
+            db.execute(  # nothing is worked on at this moment
+                "UPDATE registration SET state = 'failed', note = ? WHERE state = 'running'",
+                (FAILED,),
+            )
             rows = db.execute(
                 "SELECT image_id FROM registration"
                 " WHERE run IS NOT NULL AND state IN ('done', 'failed')"

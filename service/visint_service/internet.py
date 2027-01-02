@@ -7,6 +7,7 @@ while the internet is off. Each time, the address must still belong to the own n
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import ipaddress
 import json
@@ -84,25 +85,26 @@ def _plain(url: str) -> bool:
 def _places(host: str, port: int = 0) -> list[Any]:
     """The numeric addresses of a host. Empty if it has none."""
     try:
-        found = {str(one[4][0]) for one in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
-        return sorted((ipaddress.ip_address(one.split("%")[0]) for one in found), key=str)
+        # In the order of the system, which knows whether this computer has IPv6.
+        found = [str(one[4][0]) for one in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+        return [ipaddress.ip_address(one.split("%")[0]) for one in dict.fromkeys(found)]
     except (OSError, ValueError):
         return []
 
 
-def _own_network(host: str, port: int = 0) -> str | None:
-    """The numeric address of a host on this computer or the own network, else None."""
+def _own_network(host: str, port: int = 0) -> list[str]:
+    """The numeric addresses of a host on this computer or the own network, else none."""
     places = _places(host, port)
     # An address that belongs to the machine itself, such as the keys of a cloud server, is not in.
     near = all(any(p.version == n.version and p in n for n in OWN) for p in places)
-    return str(places[0]) if places and near else None
+    return [str(place) for place in places] if near else []
 
 
-def _far_away(host: str, port: int = 0) -> str | None:
-    """The numeric address of a host on the internet, and never one of the own network."""
+def _far_away(host: str, port: int = 0) -> list[str]:
+    """The numeric addresses of a host on the internet. None if one is of the own network."""
     places = _places(host, port)
     far = all(p.is_global and not p.is_multicast and not _wrapped(p) for p in places)
-    return str(places[0]) if places and far else None
+    return [str(place) for place in places] if far else []
 
 
 def _wrapped(place: Any) -> bool:
@@ -116,25 +118,30 @@ NAT64 = ipaddress.ip_network("64:ff9b::/32")
 
 
 def _checked(
-    base: type[http.client.HTTPConnection], check: Callable[[str, int], str | None]
+    base: type[http.client.HTTPConnection], check: Callable[[str, int], list[str]]
 ) -> type[http.client.HTTPConnection]:
     """A connection to the address that was checked, whatever the name leads to a moment later."""
 
     class Checked(base):
         def connect(self) -> None:
-            address = check(self.host, self.port)
-            if address is None:
+            addresses = check(self.host, self.port)
+            if not addresses:
                 raise OSError("not where this service may be")
-            self._create_connection = lambda _, *rest: socket.create_connection(
-                (address, self.port), *rest
-            )
+
+            def reach(_: Any, *rest: Any) -> socket.socket:
+                for address in addresses[:-1]:
+                    with contextlib.suppress(OSError):
+                        return socket.create_connection((address, self.port), *rest)
+                return socket.create_connection((addresses[-1], self.port), *rest)
+
+            self._create_connection = reach
             super().connect()
 
     return Checked
 
 
 class _Direct(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
-    def __init__(self, check: Callable[[str, int], str | None]) -> None:
+    def __init__(self, check: Callable[[str, int], list[str]]) -> None:
         super().__init__()
         self._check = check
 
@@ -182,7 +189,7 @@ class Internet:
 
     def near(self, host: str) -> bool:
         """Whether a host is on this computer or the own network."""
-        return _own_network(host) is not None
+        return bool(_own_network(host))
 
     def source(self, url: str, saved: str, local: bool, headers: dict[str, str]):
         """An open answer of a map service that the operator added under the address `saved`.

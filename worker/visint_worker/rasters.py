@@ -24,7 +24,7 @@ MOST_PIXELS, MOST_IN_BLOCK = 60_000**2, 150 * 10**6  # bytes
 
 # PROJ opens files as well: grids that a map projection names, at any address that it gives.
 FILE_IN_CRS = re.compile(
-    r"\+(init|file|geoidgrids)\b|grids=(?!@null\b)|PARAMETERFILE|PROJ4_GRIDS(?!\W+@null\b)",
+    r"\b(init|file|geoidgrids)=|grids=(?!@null[\s\"])|PARAMETERFILE|PROJ4_GRIDS(?!\",\"@null\")",
     re.IGNORECASE,
 )
 

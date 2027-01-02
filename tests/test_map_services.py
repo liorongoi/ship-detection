@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import socket
+import time
 import urllib.error
 from dataclasses import replace
 from types import SimpleNamespace
@@ -71,6 +72,14 @@ def test_a_service_cannot_name_a_file_as_its_grid():
     assert offer.layers[0].about["crs"] == "EPSG:27700"
 
 
+def test_thousands_of_grids_are_read_once():
+    grids = "".join(f"<CRS>EPSG:{n}</CRS>" for n in range(2000, 6000))
+    layers = "".join(f"<Layer><Name>{n}</Name></Layer>" for n in range(300))
+    began = time.monotonic()
+    _, offer = map_services.read(kept(), "wms", WMS.format(grids + layers).encode())
+    assert len(offer.layers) == 301 and time.monotonic() - began < 15
+
+
 def test_a_grid_is_asked_for_by_the_name_that_the_service_knows():
     _, offer = map_services.read(kept(), "wms", WMS.format("<SRS>EPSG:900913</SRS>").encode())
     one = kept(layer="a", about=offer.layers[0].about)
@@ -79,7 +88,7 @@ def test_a_grid_is_asked_for_by_the_name_that_the_service_knows():
     assert "format=image/png&transparent=true" in piece.url  # so that "nothing" can be told
 
 
-@pytest.mark.parametrize("grids", ["+nadgrids=/x/a.gsb", "+geoidgrids=//host/a.gtx +vunits=m"])
+@pytest.mark.parametrize("grids", ["+nadgrids=/x/a.gsb", "+nadgrids=@null,/x/a.gsb"])
 def test_an_image_cannot_name_a_file_as_its_grid(grids):
     crs = CRS.from_proj4(f"+proj=longlat +ellps=intl {grids} +no_defs")
     image = SimpleNamespace(
@@ -140,6 +149,23 @@ def test_a_service_on_the_internet_leads_to_no_near_address(tmp_path, monkeypatc
             web.source(url, url, False, {})
 
 
+def test_every_address_of_a_service_is_tried(tmp_path, monkeypatch):
+    """A computer without IPv6 may be given one of those first."""
+    web, tried = Internet(tmp_path), []
+    monkeypatch.setattr(internet.urllib.request, "getproxies", dict)
+
+    def connect(place, *_):
+        tried.append(place[0])
+        raise OSError("not reached")
+
+    monkeypatch.setattr(internet.socket, "create_connection", connect)
+    web.switch(True)
+    leads_to(monkeypatch, "2600:1f18::5", "52.1.2.3")
+    with pytest.raises(OSError, match="not reached"):
+        web.source("https://maps.example/a", "https://maps.example/", False, {})
+    assert tried == ["2600:1f18::5", "52.1.2.3"]
+
+
 def test_the_address_that_was_checked_is_the_one_that_is_contacted(tmp_path, monkeypatch):
     web, contacted = Internet(tmp_path), []
     monkeypatch.setattr(internet.urllib.request, "getproxies", dict)
@@ -186,6 +212,16 @@ def test_a_key_goes_only_to_its_own_server(sources):
     assert "abc123" not in one.address and "abc123" not in source.model_dump_json()
     extra = json.loads((sources._file).read_text())[0]["about"]["extra"]
     assert extra == one.about["extra"] and extra != {"key": "abc123"}
+
+
+def test_a_key_that_the_service_repeats_is_not_kept():
+    about = map_addresses.sealed_keys({"apikey": "abc12345", "map": "sea"})
+    one = kept("https://a.example/wmts", about=about)
+    said = map_addresses.unsigned
+    assert said("https://a.example/t/{TileRow}?apikey=abc12345&a=1", one) == (
+        "https://a.example/t/{TileRow}?a=1"
+    )
+    assert said("https://a.example/abc12345/{TileRow}", one) == ""
 
 
 def test_a_password_can_be_a_key(sources):
@@ -250,8 +286,15 @@ def test_a_password_is_never_part_of_the_name_of_a_server():
 
 
 def test_an_answer_ends(sources, monkeypatch):
-    monkeypatch.setattr("visint_service.sources.LONGEST_S", -1)
-    sources.internet.source = Recorder()
+    class Trickle(io.BytesIO):
+        def read(self, size=-1):
+            pytest.fail("this waits until all of it is there")
+
+        def read1(self, size=-1):
+            return b"."
+
+    monkeypatch.setattr("visint_service.sources.LONGEST_S", 0.1)
+    sources.internet.source = lambda *_: Trickle()
     with pytest.raises(NoAnswer):
         sources._get(kept(), "https://maps.example/wms")
 

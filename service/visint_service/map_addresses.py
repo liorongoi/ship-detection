@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 import urllib.parse
 from typing import Any
 
 from .map_model import Kept
 from .problems import JobProblem
-from .sealed import unseal
+from .sealed import seal, unseal
 
 # Some services want the user and the password inside the address. There they are only marked, and
 # they are put in at the last moment, so that no password is written down or shown with it.
@@ -69,6 +70,15 @@ def signed(url: str, one: Kept) -> str:
     )
 
 
+def sealed_keys(extra: dict[str, str]) -> dict[str, str]:
+    """What is kept about a source for the rest of its question, which is often a key."""
+    return {"extra": seal(json.dumps(extra))} if extra else {}
+
+
+def keys_of(one: Kept) -> dict[str, str]:
+    return json.loads(unseal(one.about["extra"]) or "{}") if "extra" in one.about else {}
+
+
 def unsigned(url: str, one: Kept) -> str:
     """An address from the answer of a service, without the password that it was asked with.
 
@@ -80,7 +90,18 @@ def unsigned(url: str, one: Kept) -> str:
     url = urllib.parse.urljoin(one.address, url)
     parts, ours = urllib.parse.urlsplit(url), urllib.parse.urlsplit(one.address)
     if parts.hostname and parts.hostname == ours.hostname:
-        url = urllib.parse.urlunsplit((ours.scheme, ours.netloc, *parts[2:]))
+        # A key is asked with again each time, so it is not kept here where it can be read.
+        extra = keys_of(one)
+        pairs = [
+            pair
+            for pair in parts.query.split("&")
+            if extra.get(urllib.parse.unquote_plus(pair.partition("=")[0])) is None
+        ]
+        url = urllib.parse.urlunsplit(
+            (ours.scheme, ours.netloc, parts.path, "&".join(pairs), parts.fragment)
+        )
+        if any(len(key) >= 8 and key in urllib.parse.unquote_plus(url) for key in extra.values()):
+            return ""
     password = unseal(one.password)
     if len(password) < 4:  # almost any address would hold it
         return url if has_marks(url) or not has_marks(one.address) else ""

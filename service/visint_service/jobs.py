@@ -316,10 +316,10 @@ class JobManager:
                 threading.Thread(target=self._keep_partial, args=(job_id,), daemon=True).start()
             else:
                 # A stopped run starts from the beginning, and so does one whose image was moved.
-                if action == JobAction.RETRY and (
-                    not self._same_place(job_id) or state == "stopped"
-                ):
-                    self._forget(job_id)
+                if action == JobAction.RETRY:
+                    same = self._take_up(job_id)
+                    if not same or state == "stopped":
+                        self._forget(job_id)
                 self._set(job_id, "queued")
             self._work.notify_all()
         self._changed()
@@ -367,11 +367,13 @@ class JobManager:
                 (JobState(state), error, now() if finished else None, job_id),
             )
 
-    def _same_place(self, job_id: str) -> bool:
-        """Whether the image still lies where it did when this run began."""
+    def _take_up(self, job_id: str) -> bool:
+        """Queues a run that ended. Says whether its image still lies where it did back then."""
         with self.store.transaction() as db:
             row = db.execute("SELECT image_id FROM job WHERE id = ?", (job_id,)).fetchone()
             refuse_registered(db, row["image_id"])
+            # In one step with the question above, so that no registration comes in between.
+            db.execute("UPDATE job SET state = 'queued' WHERE id = ?", (job_id,))
             return self._began_at(job_id) in (None, move_of(db, row["image_id"]))
 
     def _began_at(self, job_id: str) -> tuple[float, float] | None:

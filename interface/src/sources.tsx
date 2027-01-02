@@ -85,7 +85,7 @@ export function SourcesDialog({ close }: { close: () => void }) {
 
 /** Address, user, password and extension one after the other. A question or the numbers of a tile stay at the end. */
 function joined(address: string, sign: string[], extension: string): string {
-  const [, server, tile = '', question = ''] = /^(.*?)(\/?\{z\}[^?]*)?(\?.*)?$/s.exec(address.trim())!;
+  const [, server, tile = '', question = ''] = /^(.*?)(\/[^/?]*\{z\}[^?]*)?(\?.*)?$/s.exec(address.trim())!;
   if (question.endsWith('=')) return inRow([server! + tile + question, ...sign, extension]);
   const more = extension.trim();
   if (/^[?&]/.test(more)) return inRow([server!, ...sign, tile]) + question + (question ? '&' : '?') + more.slice(1);

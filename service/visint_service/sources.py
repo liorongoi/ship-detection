@@ -37,7 +37,15 @@ from visint_contracts.api import (
 )
 
 from .internet import Internet, NoAnswer
-from .map_addresses import cleaned, has_marks, same_server, signed, with_query
+from .map_addresses import (
+    cleaned,
+    has_marks,
+    keys_of,
+    same_server,
+    sealed_keys,
+    signed,
+    with_query,
+)
 from .map_model import COPERNICUS, Kept, Offer, Piece
 from .map_pieces import DEEPEST, deepest, look_at, map_tile, pieces_of
 from .map_services import REFUSED, describe, kinds_of, question, read, read_coverage
@@ -227,7 +235,7 @@ class Sources:
             self.internet.near(host),
             user=request.user,
             password=seal(request.password),
-            about={"extra": seal(json.dumps(extra))} if extra else {},
+            about=sealed_keys(extra),
         )
         if not one.local and not self.internet.on:
             raise JobProblem(
@@ -254,7 +262,7 @@ class Sources:
         headers = {}
         # A key, a user and a password go only to the server that they were given for.
         if same_server(url, one.address):
-            extra = json.loads(unseal(one.about["extra"]) or "{}") if "extra" in one.about else {}
+            extra = keys_of(one)
             url = with_query(url, extra) if extra else url
             if has_marks(url):
                 url = signed(url, one)
@@ -337,7 +345,7 @@ class Sources:
 def _whole(answer: Any, most: int) -> bytes:
     """All of an answer, if it is not too large and does not trickle in for ever."""
     end, parts, size = time.monotonic() + LONGEST_S, [], 0
-    while part := answer.read(1 << 16):
+    while part := answer.read1(1 << 16):  # what has come, without waiting for more
         parts.append(part)
         size += len(part)
         if size > most:
