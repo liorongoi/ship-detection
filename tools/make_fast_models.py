@@ -46,6 +46,7 @@ parser.add_argument("models", type=Path, help="holds the weights, and receives t
 parser.add_argument("--networks", action="store_true", help="also renew the descriptions")
 args = parser.parse_args()
 
+wrong = []
 for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_8):
     weights = MODELS[satellite].weights[0].name
     if not (args.models / weights).is_file():
@@ -67,3 +68,7 @@ for satellite in (Satellite.SENTINEL_1, Satellite.SENTINEL_2, Satellite.LANDSAT_
     checksum = hashlib.sha256(weights.read_bytes()).hexdigest()
     right = checksum == about.fast.sha256
     print(weights.name, checksum, "as expected" if right else "NOT AS EXPECTED", flush=True)
+    if not right:
+        wrong.append(weights.name)
+if wrong and not args.networks:  # new descriptions come with new checksums
+    raise SystemExit("Use the versions of PyTorch and OpenVINO that are named in this tool.")

@@ -109,9 +109,10 @@ jobs:
           node-version: 22
       - name: Make room, because the package is large
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      # The tools need PyTorch only to convert the models, without a graphics card.
+      # The tools need PyTorch only to convert the models, without a graphics card. Another version
+      # of it makes other files than the ones that plugin.json names.
       - run: |
-          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 torchvision==0.24.1
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 torchvision==0.29.2
           pip install -e .[dev] uv pip-audit shellcheck-py
       - run: shellcheck -x -P . installer/linux/*.sh installer/linux/navalytics-plus
       # The exceptions are explained in docs/security.md.
