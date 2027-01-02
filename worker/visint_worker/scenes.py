@@ -391,29 +391,34 @@ def footprint(product: Product) -> dict:
     ]
     try:
         with open_raster(path) as source:
-            points, crs = source.gcps
-            if points and crs is not None:
-                spots = {(p.row, p.col): (p.x, p.y) for p in points}
-                rows, columns = sorted({r for r, _ in spots}), sorted({c for _, c in spots})
-                corners = [
-                    spots.get((r, c))
-                    for r, c in (
-                        (rows[0], columns[0]),
-                        (rows[0], columns[-1]),
-                        (rows[-1], columns[-1]),
-                        (rows[-1], columns[0]),
-                    )
-                ]
-                if None in corners:
-                    raise ProductError(f"{product.name} has an incomplete set of control points.")
-                ring = [(x, y) for x, y in corners]
-            else:
-                if source.crs is None:
-                    raise ProductError(f"{product.name} has no map position.")
-                crs, (left, bottom, right, top) = source.crs, source.bounds
-                ring = [(left, top), (right, top), (right, bottom), (left, bottom)]
+            return outline(source, product.name)
     except RasterioIOError as error:
         raise ProductError(f"{product.name} cannot be read. Copy the product again.") from error
+
+
+def outline(source: rasterio.DatasetReader, name: str) -> dict:
+    """Where an open image lies, as a GeoJSON polygon."""
+    points, crs = source.gcps
+    if points and crs is not None:
+        spots = {(p.row, p.col): (p.x, p.y) for p in points}
+        rows, columns = sorted({r for r, _ in spots}), sorted({c for _, c in spots})
+        corners = [
+            spots.get((r, c))
+            for r, c in (
+                (rows[0], columns[0]),
+                (rows[0], columns[-1]),
+                (rows[-1], columns[-1]),
+                (rows[-1], columns[0]),
+            )
+        ]
+        if None in corners:
+            raise ProductError(f"{name} has an incomplete set of control points.")
+        ring = [(x, y) for x, y in corners]
+    else:
+        if source.crs is None:
+            raise ProductError(f"{name} has no map position.")
+        crs, (left, bottom, right, top) = source.crs, source.bounds
+        ring = [(left, top), (right, top), (right, bottom), (left, bottom)]
     to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
-    outline = [[round(v, 6) for v in to_degrees.transform(x, y)] for x, y in ring]
-    return {"type": "Polygon", "coordinates": [[*outline, outline[0]]]}
+    corners = [[round(v, 6) for v in to_degrees.transform(x, y)] for x, y in ring]
+    return {"type": "Polygon", "coordinates": [[*corners, corners[0]]]}

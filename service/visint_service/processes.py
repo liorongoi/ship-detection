@@ -15,12 +15,17 @@ QUIET = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32
 SECONDS_FOR_EACH = 120
 
 
-def inspect(paths: Sequence[Path], worker: Sequence[str] = WORKER) -> list[dict]:
-    """What each path holds. A file that crashes or stalls the check is refused alone."""
+def inspect(
+    paths: Sequence[Path], worker: Sequence[str] = WORKER, command: str = "inspect"
+) -> list[dict]:
+    """What each path holds. A file that crashes or stalls the check is refused alone.
+
+    The command `place` tells only where pictures lie that are no satellite product.
+    """
     answers: list[dict] = []
     left = list(paths)
     while left:
-        lines, stalled = _ask(left, worker)
+        lines, stalled = _ask(left, worker, command)
         for line in lines:
             answers += json.loads(line)
         left = left[len(lines) :]
@@ -31,11 +36,11 @@ def inspect(paths: Sequence[Path], worker: Sequence[str] = WORKER) -> list[dict]
     return answers
 
 
-def _ask(paths: list[Path], worker: Sequence[str]) -> tuple[list[str], bool]:
+def _ask(paths: list[Path], worker: Sequence[str], command: str) -> tuple[list[str], bool]:
     question = "".join(json.dumps(str(p)) + "\n" for p in paths)
     try:
         done = subprocess.run(  # noqa: S603
-            [*worker, "inspect"],
+            [*worker, command],
             input=question,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

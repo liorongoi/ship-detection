@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from .limits import limit_memory
@@ -98,9 +99,20 @@ def _inspect(_: argparse.Namespace) -> None:
     """Answers one line of JSON for each path on the input. Files are opened only here (SEC-3)."""
     from .intake import inspect
 
+    _answer(inspect)
+
+
+def _place(_: argparse.Namespace) -> None:
+    """The same for pictures that are only listed in the catalog."""
+    from .intake import place
+
+    _answer(place)
+
+
+def _answer(look: Callable[[Path], list[dict]]) -> None:
     limit_memory()
     for line in sys.stdin:
-        print(json.dumps(inspect(Path(json.loads(line)))), flush=True)
+        print(json.dumps(look(Path(json.loads(line)))), flush=True)
 
 
 def _read(_: argparse.Namespace) -> None:
@@ -194,6 +206,9 @@ def main() -> int:
 
     command = commands.add_parser("inspect", help="check products named on the input")
     command.set_defaults(run=_inspect)
+
+    command = commands.add_parser("place", help="tell where pictures named on the input lie")
+    command.set_defaults(run=_place)
 
     command = commands.add_parser("read", help="read pieces of an image for a job")
     command.set_defaults(run=_read)

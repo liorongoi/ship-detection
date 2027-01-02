@@ -16,6 +16,7 @@ from pathlib import Path
 
 from visint_contracts.api import Image, ImportResult
 
+from .catalog import Catalog
 from .jobs import UNFINISHED, JobProblem, _earlier_image, now
 from .plugins import Plugins
 from .processes import QUIET, WORKER, inspect
@@ -59,12 +60,13 @@ class Library:
         store: Store,
         folder: Path,
         plugins: Plugins,
+        catalog: Catalog,
         changed: Callable[[], None] = lambda: None,
         worker: Sequence[str] = WORKER,
         pictures: bool = True,
     ) -> None:
         self.store, self.folder, self.worker = store, folder, tuple(worker)
-        self.plugins = plugins
+        self.plugins, self.catalog = plugins, catalog
         self.images_folder, self.cache = folder / "images", folder / "cache"
         self.output = folder / "output"
         self._changed = changed
@@ -113,6 +115,13 @@ class Library:
         with self.store.transaction() as db:
             row = db.execute("SELECT path FROM image WHERE id = ?", (image_id,)).fetchone()
         return Path(row["path"]) if row else None
+
+    def known(self) -> Callable[[sqlite3.Row], bool]:
+        """Tells whether an entry of the catalog is an image of this library."""
+        with self.store.transaction() as db:
+            rows = db.execute("SELECT checksum, path FROM image").fetchall()
+        known = {value for row in rows for value in row}
+        return lambda entry: entry["checksum"] in known or entry["path"] in known
 
     def name_of(self, image_id: str) -> str | None:
         with self.store.transaction() as db:
@@ -180,6 +189,12 @@ class Library:
                 self.plugins.needed(found["satellite"])
             except JobProblem as problem:
                 return ImportResult(path=str(path), problem=str(problem))
+        try:
+            saved = self.catalog.keep(found, move)
+        except JobProblem as problem:
+            return ImportResult(path=str(path), problem=str(problem))
+        if saved:  # the catalog's folder holds the image, so the library needs no copy
+            path, copy, move = saved, False, False
         with self.store.transaction() as db:
             row = db.execute(
                 IMAGES + " WHERE checksum = ? OR (name = ? AND satellite = ?)",

@@ -1,6 +1,6 @@
 // Jobs that work by themselves: where their images come from, what follows, and what came of it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, type Polygon, type Workflow, type WorkflowItem, type WorkflowPlan } from './api';
+import { api, type FoundImage, type Polygon, type Workflow, type WorkflowItem, type WorkflowPlan } from './api';
 import { Bar } from './jobs';
 import { Chart } from './chart';
 import { Pages } from './pages';
@@ -73,7 +73,7 @@ export function Missions({ dark }: { dark: boolean }) {
 }
 
 const resultLine = (one: Workflow) => `${many(one.counts.done, 'image')}, ${many(one.counts.targets, 'target')}`;
-const Icon = ({ path }: { path: string }) => <svg className="sign" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
+export const Icon = ({ path }: { path: string }) => <svg className="sign" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
 
 /** What the workflow does, in one line of steps. */
 function Flow({ plan, now }: { plan: WorkflowPlan; now?: string }) {
@@ -298,22 +298,32 @@ const Moment = ({ name, value, set }: { name: string; value?: string | null; set
   <input type="datetime-local" aria-label={name} value={value ? value.slice(0, 16) : ''} onChange={(e) => set(e.target.value ? `${e.target.value}:00Z` : null)} />
 );
 
-/** A map only for drawing the area. */
-function AreaMap({ area, set, optional, dark }: { area: Polygon | null; set: (area: Polygon | null) => void; optional: boolean; dark: boolean }) {
+/** Outlines to show along with the area, and what to do when one is pressed. */
+export interface Outlines { images: Pick<FoundImage, 'id' | 'footprint'>[]; ticked: Set<string>; pointed: string | null; point: (id: string) => void }
+
+/** A map only for drawing the area, and for the outlines of what was found there. */
+export function AreaMap({ area, set, optional, dark, outlines }: { area: Polygon | null; set: (area: Polygon | null) => void; optional: boolean; dark: boolean; outlines?: Outlines }) {
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const [chart, setChart] = useState<Chart | null>(null);
-  const [drawing, draw] = useState(!area);
-  const heard = useRef(set);
-  heard.current = set;
+  const [drawing, draw] = useState(!area && !outlines);
+  const heard = useRef({ set, outlines });
+  heard.current = { set, outlines };
   useEffect(() => {
     const none = () => undefined;
-    const made = new Chart(host.current!, dark ? 'dark' : 'light', { target: none, ais: none, image: none, found: none, line: none, outline: none, moved: none, area: (drawn) => { heard.current(drawn); draw(false); } });
+    const made = new Chart(host.current!, dark ? 'dark' : 'light', { target: none, ais: none, image: none, found: (id) => heard.current.outlines?.point(id), line: none, outline: none, moved: none, area: (drawn) => { heard.current.set(drawn); draw(false); } });
     if (area) made.showArea(area);
     setChart(made);
     return () => made.close();
   }, [dark]);
   useEffect(() => chart?.setTool(drawing ? 'area' : 'move', area), [chart, drawing, area]);
+  useEffect(() => { if (outlines) chart?.setFound(outlines.images, outlines.ticked, outlines.pointed); }, [chart, outlines?.images, outlines?.ticked, outlines?.pointed]);
+  const any = !!outlines?.images.length;
+  useEffect(() => { if (any && !area) chart?.showAll(outlines!.images); }, [chart, any]);
+  useEffect(() => {
+    const pointed = outlines?.images.find((i) => i.id === outlines.pointed);
+    if (pointed) chart?.revealOutline(pointed);
+  }, [chart, outlines?.pointed]);
   const load = () => app.attempt(async () => {
     const [path] = await api.choose('area');
     if (!path) return;
@@ -331,7 +341,7 @@ function AreaMap({ area, set, optional, dark }: { area: Polygon | null; set: (ar
         {area && optional && <button onClick={() => set(null)}>{t`Anywhere`}</button>}
         <button aria-label={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button><button aria-label={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
       </div>
-      <div className="foot">{drawing ? t`Drag for a rectangle, or click corner by corner and double-click to finish.` : area ? t`Only images of this area are taken.` : t`Images of any place are taken.`}</div>
+      {(drawing || !outlines) && <div className="foot">{drawing ? t`Drag for a rectangle, or click corner by corner and double-click to finish.` : area ? t`Only images of this area are taken.` : t`Images of any place are taken.`}</div>}
     </div>
   );
 }

@@ -80,6 +80,19 @@ export function grouped(data) {
   return data;
 }
 
+/** Two folders of images: satellite images of all kinds, and files that are only listed. */
+export function catalogued(data) {
+  data.folders = [
+    { id: 'c0', path: 'D:\\Satellite images\\Archive', home: true, images: 1240, others: 31, unusable: 4, looking: false, done: 0, total: 0, looked_utc: '2027-01-02T06:00:00Z', problem: null },
+    { id: 'c1', path: '\\\\station\\images\\received from the ground station in the north', home: false, images: 86, others: 0, unusable: 0, looking: false, done: 0, total: 0, looked_utc: null, problem: 'The folder cannot be reached. Check the drive, or choose another one.' },
+  ];
+  data.entries = data.images.map((image, i) => ({
+    id: `c${i}`, path: `D:\\Satellite images\\Archive\\${image.name}.SAFE`, name: image.name, kind: 'product', satellite: image.satellite, time_utc: image.time_utc, cloud: image.satellite === 'S1' ? null : 12.4,
+    footprint: image.footprint, covered: null, megabytes: 812.4, problem: null, in_library: i === 1,
+  }));
+  return data;
+}
+
 /** Jobs that work by themselves: one that watches an archive with results nobody saw, and two others. */
 export function missions(data) {
   const area = { type: 'Polygon', coordinates: [[[50.2, 24.8], [51.6, 24.8], [51.6, 25.9], [50.2, 25.9], [50.2, 24.8]]] };
@@ -116,8 +129,9 @@ export async function serve(data = records()) {
   const queries = [];
   const open = new Set();
   let library = 1;
-  const now = () => JSON.stringify({ jobs: data.jobs, library, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
-  const change = () => { library += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
+  let catalog = 1;
+  const now = () => JSON.stringify({ jobs: data.jobs, library, catalog, making_pictures: 3, downloads: data.downloads, training: data.training, locked_shapefiles: [data.images[5]?.name].filter(Boolean) });
+  const change = () => { library += 1; catalog += 1; for (const page of open) page.write(`data: ${now()}\n\n`); };
 
   const server = createServer(async (request, answer) => {
     const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
@@ -182,6 +196,21 @@ export async function serve(data = records()) {
       if (request.method === 'DELETE') data.workflows = data.workflows.filter((w) => w !== old);
       change();
     }
+    if (call === 'GET /api/catalog/folders') return json(data.folders ?? []);
+    if (call === 'POST /api/catalog/search') {
+      const wanted = JSON.parse(body);
+      const others = ['flight over the harbour.mp4', 'orthophoto of the north pier.tif'].map((name, i) => ({ id: `o${i}`, path: `D:\\images\\${name}`, name, kind: i ? 'picture' : 'movie', satellite: null, time_utc: null, cloud: null, footprint: null, covered: null, megabytes: 1420, in_library: false, problem: wanted.show === 'unusable' ? 'image.zip is damaged and cannot be read.' : null }));
+      const entries = wanted.show === 'images' ? (data.entries ?? []).filter((e) => e.name.includes(wanted.words) && (!wanted.satellites.length || wanted.satellites.includes(e.satellite))).map((e) => ({ ...e, covered: wanted.area ? 0.87 : null })) : others;
+      return json({ total: entries.length > 20 ? 1326 : entries.length, entries });
+    }
+    if (call === 'POST /api/catalog/import') return json(JSON.parse(body).ids.map((id) => ({ path: id, image: data.images[7], already_added: false, problem: null })));
+    if (path.startsWith('/api/catalog/folders')) {
+      const id = path.split('/')[4];
+      if (call === 'POST /api/catalog/folders') (data.folders ??= []).push({ id: 'new', images: 0, others: 0, unusable: 0, looking: true, done: 0, total: 0, looked_utc: null, problem: null, ...JSON.parse(body) });
+      if (path.endsWith('/home')) for (const f of data.folders) f.home = f.id === id;
+      if (request.method === 'DELETE') data.folders = data.folders.filter((f) => f.id !== id);
+      change();
+    }
     if (call === 'PUT /api/online') { data.online = JSON.parse(body).on; change(); }
     if (call === 'POST /api/search') return json(data.found);
     if (call.endsWith('/size')) return json(812.4);
@@ -230,8 +259,8 @@ export async function serve(data = records()) {
         area_m2: p.area, target_type: p.target_type ?? p.kind, motion: p.motion, motion_by: 'no_search', review: p.review, ais_status: 'matched', mmsi: '470000009', ais_distance_m: 35, ais_by_operator: false, flags: ['near_shore', 'no_earlier_image', 'incomplete'], filter_reason: p.removed || null, zone: 'Eastern Mediterranean', note: 'A tank beside another one',
       });
     }
-    if (call === 'GET /api/status') return json({ version: '0.1.0', air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, georegistration: data.georegistration ?? null, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
-    if (call === 'GET /api/background') return json({ type: 'FeatureCollection', features: [] });
+    if (call === 'GET /api/status') return json({ version: '0.1.0', catalog_folder: data.folders?.find((f) => f.home)?.path ?? null, air_gapped: !data.online, can_go_online: true, free_disk_gb: 212.4, processor: 'all', graphics_card: 'Not using an NVIDIA graphics card: none was found, or its driver is too old.', language: data.language ?? 'en', extra_shapefiles: false, self_test: 'passed', algorithm: data.algorithm, georegistration: data.georegistration ?? null, folder: 'C:\\Users\\Operator\\AppData\\Local\\NavalyticsPlus', packages: { coastline: true, background: true, models: ['S1', 'S2', 'L8', 'L9'] }, chat: data.chat });
+    if (call === 'GET /api/background') return json(data.background ?? { type: 'FeatureCollection', features: [] });
     if (call === 'GET /api/algorithms') return json({ now: data.algorithm, ready: true, installed: Object.values(ALGORITHMS), problems: ['The plug-in roofs has no plugin.json that can be read.'] });
     if (call === 'PUT /api/algorithms') { data.algorithm = Object.values(ALGORITHMS).find((a) => a.name === JSON.parse(body).name); change(); }
     if (call === 'GET /api/detectors') return json({ detectors: data.detectors, problem: null });

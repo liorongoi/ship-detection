@@ -438,8 +438,8 @@ export class Chart {
     });
   }
 
-  /** Outlines of images that the online search found. */
-  setFound(found: FoundImage[], ticked: Set<string>, pointed: string | null) {
+  /** Outlines of images that the online search or the catalog found. */
+  setFound(found: Pick<FoundImage, 'id' | 'footprint'>[], ticked: Set<string>, pointed: string | null) {
     this.when(() => this.source('found').setData({
       type: 'FeatureCollection',
       features: found.map((f) => ({
@@ -565,12 +565,18 @@ export class Chart {
   }
 
   /** Moves only if a part of the outline is out of sight. */
-  revealOutline(image: Image | FoundImage) {
+  revealOutline(image: Pick<FoundImage, 'footprint'>) {
     this.when(() => {
       const [west, south, east, north] = bounds(image);
       const seen = this.map.getBounds();
       if (!seen.contains([west, south]) || !seen.contains([east, north])) this.map.fitBounds([west, south, east, north], { padding: 40, animate: false });
     });
+  }
+
+  /** Shows the place of all these images. */
+  showAll(images: Pick<FoundImage, 'footprint'>[]) {
+    const ring = images.flatMap((image) => (image.footprint as unknown as Polygon).coordinates[0]!);
+    this.when(() => this.map.fitBounds(around(ring), { padding: 60, animate: false }));
   }
 
   /** Moves only if the whole image is out of sight. */
@@ -602,7 +608,7 @@ const STATE_COLOUR: Record<Image['state'], string> = {
 
 const DEEPEST = { satellite: 14, streets: 19, seamarks: 18 };
 
-const bounds = (image: Image | FoundImage) => around((image.footprint as unknown as Polygon).coordinates[0]!);
+const bounds = (image: Pick<FoundImage, 'footprint'>) => around((image.footprint as unknown as Polygon).coordinates[0]!);
 
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) < 9;
 const closed = (ring: [number, number][]): Polygon => ({ type: 'Polygon', coordinates: [[...ring, ring[0]!]] });

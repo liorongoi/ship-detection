@@ -173,6 +173,7 @@ def main() -> None:
                 chat=args.chat,
                 chat_on_processor=args.chat_on_processor,
                 algorithm=algorithm,
+                catalog=folder / "catalog",
             )
             if not args.no_browser:  # brings the operator back to a mission's results
                 service.workflows.open_page = lambda: webbrowser.open(address)

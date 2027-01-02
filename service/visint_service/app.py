@@ -31,6 +31,11 @@ from visint_contracts.api import (
     AreaImages,
     AreaRequest,
     BackupRequest,
+    CatalogFolder,
+    CatalogFolderRequest,
+    CatalogFound,
+    CatalogImport,
+    CatalogSearch,
     ChatQuestion,
     ChatStep,
     Choice,
@@ -89,6 +94,7 @@ from visint_contracts.plugin import Plugin
 
 from . import areas, backup, language, online_maps, search, tiles, training
 from .ais import Ais
+from .catalog import Catalog
 from .chat import WITHHELD, Assistant, Stopped
 from .checkup import Checkup
 from .choose import choose
@@ -131,12 +137,16 @@ class Service:
         chat: Path | None = None,
         chat_on_processor: bool = False,
         algorithm: str | None = None,
+        catalog: Path | None = None,
     ) -> None:
+        """`catalog` is the folder of the catalog, which all libraries share."""
         folder.mkdir(parents=True, exist_ok=True)
         self.folder, self.area = folder, area
+        # What holds everything of the app: the libraries and the catalog, or only this library.
+        self.root = catalog.parent if catalog else folder
         self.language = language.Choice(folder)
         self.change = 0
-        self.library_change = 0
+        self.library_change = self.catalog_change = 0
         self._seen: tuple = ()
         backup.finish(folder)
         self.store = store = Store(folder / "project.db")
@@ -152,7 +162,10 @@ class Service:
             plugin=lambda: self.plugins.now,
         )
         self.ais = Ais(store, folder, self.library_changed)
-        self.library = Library(store, folder, self.plugins, self.library_changed, worker, pictures)
+        self.catalog = Catalog(catalog or folder / "catalog", self.catalog_changed, worker)
+        self.library = Library(
+            store, folder, self.plugins, self.catalog, self.library_changed, worker, pictures
+        )
         self.jobs = JobManager(
             store, folder / "jobs", self.plugins, area, self.shapefiles, self.changed, worker
         )
@@ -200,7 +213,15 @@ class Service:
             language.teach(self.plugins.now)
 
     def _try_out(self, folder: Path) -> None:
-        other = Service(folder, self.plugins.folder, self.area, self.library.worker, False, False)
+        other = Service(
+            folder,
+            self.plugins.folder,
+            self.area,
+            self.library.worker,
+            pictures=False,
+            may_go_online=False,
+            catalog=self.catalog.store.path.parent,
+        )
         other.library.check_all()
         other.jobs.jobs()
         other.groups.all()
@@ -228,8 +249,13 @@ class Service:
         self.library_change += 1
         self.change += 1
 
+    def catalog_changed(self) -> None:
+        self.catalog_change += 1
+        self.change += 1
+
     def start(self) -> None:
         self.shapefiles.start()
+        self.catalog.start()
         self.library.start()
         self.jobs.start()
         self.downloads.start()
@@ -245,6 +271,7 @@ class Service:
         self.trainer.close()
         self.jobs.close()
         self.library.close()
+        self.catalog.close()
         self.shapefiles.close()
 
     def now(self) -> Now:
@@ -261,6 +288,7 @@ class Service:
                 for job in jobs
             ],
             library=self.library_change,
+            catalog=self.catalog_change,
             making_pictures=self.library.pictures_left,
             downloads=[
                 one.model_copy(update={"error": told(one.error)}) if one.error else one
@@ -365,6 +393,7 @@ def create_app(
             algorithm=service.algorithm(service.plugins.now),
             georegistration=(why := service.workflows.geo_problem()) and told(why),
             chat=service.chat.state,
+            catalog_folder=service.catalog.home,
         )
 
     @app.get("/api/now", responses=problems)
@@ -667,6 +696,55 @@ def create_app(
         return Response(
             content, media_type="image/webp", headers={"cache-control": "private, max-age=3600"}
         )
+
+    # ---- the catalog ----
+
+    @app.get("/api/catalog/folders", responses=problems)
+    def catalog_folders() -> list[CatalogFolder]:
+        return [
+            one.model_copy(update={"problem": one.problem and told(one.problem)})
+            for one in service.catalog.folders()
+        ]
+
+    @app.post("/api/catalog/folders", status_code=204, responses=problems)
+    def add_catalog_folder(request: CatalogFolderRequest) -> None:
+        """Reads what the folder holds, now and from now on. Its files stay as they are."""
+        service.catalog.add_folder(Path(request.path), request.home, service.root)
+        service.library_changed()
+
+    @app.put("/api/catalog/folders/{folder_id}/home", status_code=204, responses=problems)
+    def choose_catalog_home(folder_id: str) -> None:
+        """Imported images are saved in this folder from now on."""
+        service.catalog.set_home(folder_id)
+        service.library_changed()
+
+    @app.post("/api/catalog/folders/{folder_id}/look", status_code=204, responses=problems)
+    def look_at_catalog_folder(folder_id: str) -> None:
+        service.catalog.look(folder_id)
+
+    @app.delete("/api/catalog/folders/{folder_id}", status_code=204, responses=problems)
+    def remove_catalog_folder(folder_id: str) -> None:
+        """Takes a folder out of the catalog. Its files stay."""
+        service.catalog.remove_folder(folder_id)
+        service.library_changed()
+
+    @app.post("/api/catalog/search", responses=problems)
+    def search_catalog(request: CatalogSearch) -> CatalogFound:
+        found = service.catalog.find(request, library.known())
+        for one in found.entries:
+            one.problem = one.problem and told(one.problem)
+        return found
+
+    @app.post("/api/catalog/import", responses=problems)
+    def import_from_catalog(request: CatalogImport) -> list[ImportResult]:
+        """Adds images of the catalog to the library. They stay in their folder."""
+        paths, missing = [], []
+        for number in request.ids:
+            try:
+                paths.append(service.catalog.fetch(number))
+            except JobProblem as problem:  # the others can still be added
+                missing.append(ImportResult(path=number, problem=str(problem)))
+        return in_words(library.add(paths, False) + missing)
 
     # ---- jobs ----
 

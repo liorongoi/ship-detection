@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status, type Workflow } from './api';
 import { many, t, word } from './language';
 
-export type Screen = 'home' | 'missions' | 'map' | 'gallery' | 'insights' | 'settings';
+export type Screen = 'home' | 'missions' | 'catalog' | 'map' | 'gallery' | 'insights' | 'settings';
 export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
@@ -102,7 +102,7 @@ export function useApp(): App {
   return app;
 }
 
-const NOTHING: Now = { jobs: [], library: -1, making_pictures: 0, downloads: [], locked_shapefiles: [] };
+const NOTHING: Now = { jobs: [], library: -1, catalog: 0, making_pictures: 0, downloads: [], locked_shapefiles: [] };
 
 /** The live data. Images and targets are fetched again when the service says they changed. */
 export function useLive(say: (message: string) => void) {
