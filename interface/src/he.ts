@@ -24,6 +24,7 @@ export const HEBREW: Record<string, string> = {
   Decline: 'דחייה',
   Cancel: 'ביטול',
   Close: 'סגירה',
+  'Close, with Esc': 'סגירה, עם Esc',
   Undo: 'ביטול הפעולה',
   Save: 'שמירה',
   Remove: 'הסרה',

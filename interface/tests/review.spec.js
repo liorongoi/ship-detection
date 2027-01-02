@@ -339,3 +339,20 @@ test('the insights stay at their place and their colours while a job goes on, an
   await page.click('nav button:has-text("Insights")');
   await expect(page.getByLabel('Area').locator('option:checked')).toHaveText(before);
 });
+
+test('the small window over the map is closed, and comes back with an image', async ({ page }) => {
+  await start(page, grouped(records()));
+  await rows(page).first().locator('.name').click();
+  await page.click(title(13));
+  await page.keyboard.press('m');
+  const card = page.locator('.card');
+  await expect(card).toContainText('Confidence');
+  await card.getByLabel('Close').click();
+  await expect(card).toHaveCount(0); // not the window of the image instead
+  await page.click(title(13));
+  await expect(card.locator('h3')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.click(title(14));
+  await expect(card.locator('h3')).toBeVisible();
+});

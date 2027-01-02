@@ -70,6 +70,9 @@ export interface App {
   undo: () => void;
   canUndo: boolean;
   setTarget: (id: string | null) => void;
+  /** Whether the window about the image is open on the map. Choosing an image opens it again. */
+  card: boolean;
+  setCard: (open: boolean) => void;
   /** Whether the boxes of the targets are shown. Ctrl switches them, on every screen. */
   boxes: boolean;
   /** Whether the marks are shown. They may cover a small target. */

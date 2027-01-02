@@ -32,6 +32,7 @@ function Whole() {
   const [jobId, chooseJob] = useState<string | null>(null);
   const [imageId, setImage] = useState<string | null>(null);
   const [single, setSingle] = useState(false);
+  const [card, setCard] = useState(true);
   const [targetId, setTarget] = useState<string | null>(null);
   const [ticked, setTicked] = useState(new Set<string>());
   const [area, setArea] = useState<Polygon | null>(null);
@@ -94,7 +95,7 @@ function Whole() {
   const jobImages = useMemo(() => (jobId === null ? live.images : live.images.filter((i) => (i.group_id ?? '') === jobId)), [live.images, jobId]);
   /** What was under review when a workflow opened its results by itself. Review goes back to it. */
   const left = useRef<{ during: string; jobId: string | null; imageId: string | null; single: boolean; targetId: string | null }>(null);
-  const setJob = (id: string | null) => { left.current = null; chooseJob(id); setImage(null); setSingle(false); setTarget(null); };
+  const setJob = (id: string | null) => { left.current = null; chooseJob(id); setImage(null); setSingle(false); setTarget(null); setCard(true); };
   const review = (next: View = view, id?: string | null) => { if (id !== undefined) setJob(id); setView(next); go('review'); };
   const openJob = (id: string, byItself?: boolean) => {
     const place = left.current ?? (screen === 'review' ? { jobId, imageId, single, targetId } : null);
@@ -110,7 +111,7 @@ function Whole() {
     go(next);
   };
   const pick = (id: string | null) => {
-    setImage(id); setSingle(!!id); setTarget(null);
+    setImage(id); setSingle(!!id); setTarget(null); setCard(true);
   };
 
   const attempt = async (step: () => Promise<unknown>) => {
@@ -126,12 +127,12 @@ function Whole() {
     ...live, algorithm: live.status?.algorithm ?? null, moves: !!live.status?.algorithm?.features.includes('motion'), wakes: !!live.status?.algorithm?.features.includes('wakes'), folded, fold, screen, imageId, targetId, ticked, area, theme, copy: copy === 'yes', earlier,
     // While an image is processed again, its older finished job is still in the list.
     jobOf: (id) => jobs.get(id),
-    go, jobId, jobImages, setJob, view, review, single, pick, openJob, setTarget, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
+    go, jobId, jobImages, setJob, view, review, single, pick, openJob, setTarget, card, setCard, boxes, marks, setMarks, setArea, setTheme, say, attempt, search,
     setSearch: (change) => setSearch((old) => ({ ...old, ...change })),
     setEarlier: (id, other) => setEarlier((old) => ({ ...old, [id]: other })),
     setCopy: (on) => setCopy(on ? 'yes' : 'no'),
     show: (id, target, within) => {
-      if (within) setImage(id);
+      if (within) { setImage(id); if (id !== imageId) setCard(true); }
       else {
         if (live.groups.length) chooseJob(live.images.find((i) => i.id === id)?.group_id ?? '');
         pick(id);

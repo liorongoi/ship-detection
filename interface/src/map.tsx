@@ -51,10 +51,12 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
   const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<string>('base', 'plain');
   const back = (event: KeyboardEvent) => { if (!event.repeat) app.review('gallery'); };
+  /** Closes the window about a target or an image, and not only one to show the other. */
+  const shut = () => { app.setTarget(null); setAisAt(null); app.setCard(false); };
   const choose = (next: Tool) => { setTool(next); setCorrecting(null); };
   const online = app.status?.air_gapped === false;
   const switchMarks = () => app.setMarks(!app.marks);
-  useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), ...(tool !== 'move' && { Escape: () => choose('move') }) });
+  useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), Escape: () => (tool === 'move' ? shut() : choose('move')) });
   /** A map service of the operator as the background. One in the own network works without the internet. */
   const services = app.sources.filter((s) => typeof s.deepest === 'number' && s.kind !== 'online' && !s.problem);
   const service = services.find((s) => s.id === base);
@@ -134,7 +136,7 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
       target: (id) => { setAisAt(null); heard.current.setTarget(id); },
       ais: (key) => { heard.current.setTarget(null); setAisAt(key); },
       // The open image was pressed beside its targets, which closes the card of one and keeps what the gallery shows.
-      image: (id) => (id === heard.current.imageId ? heard.current.setTarget(null) : heard.current.pick(id)),
+      image: (id) => (id === heard.current.imageId ? (heard.current.setTarget(null), heard.current.setCard(true)) : heard.current.pick(id)),
       found: (id) => heard.current.setSearch({ pointed: id }),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
       line: (line) => void heard.current.draw({ line }),
@@ -281,7 +283,7 @@ export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle
             </div>
           </> : <span className="soft">{t`Choose an image in the list first.`}</span>}
         </div>
-      ) : app.targetId ? <TargetCard id={app.targetId} redraw={() => { setCorrecting({ id: app.targetId!, after: correcting?.after ?? (tool === 'target' ? 'target' : 'move') }); setTool('target'); app.say(areas ? OUTLINE : REDRAW); }} /> : seen ? <AisCard target={seen} more={missed.length} next={nextMissed} draw={() => { choose('target'); app.say(help('target')!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
+      ) : app.targetId ? <TargetCard shut={shut} id={app.targetId} redraw={() => { setCorrecting({ id: app.targetId!, after: correcting?.after ?? (tool === 'target' ? 'target' : 'move') }); setTool('target'); app.say(areas ? OUTLINE : REDRAW); }} /> : seen ? <AisCard shut={shut} target={seen} more={missed.length} next={nextMissed} draw={() => { choose('target'); app.say(help('target')!); }} /> : image && app.card ? <ImageCard image={image} missed={nextMissed} shut={shut} /> : null}
     </section>
   );
 }
@@ -297,7 +299,10 @@ const BASE: Record<'plain' | 'satellite' | 'streets', { name: string; credit: st
   satellite: { name: t`Satellite map (online)`, credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
   streets: { name: t`Street map (online)`, credit: '© OpenStreetMap contributors' },
 };
-function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
+/** The cross in the corner of a window over the map. */
+const Shut = ({ shut }: { shut: () => void }) => <button className="plain shut" aria-label={t`Close`} title={t`Close, with Esc`} onClick={shut}>✕</button>;
+
+function ImageCard({ image, missed, shut }: { image: Image; missed: () => void; shut: () => void }) {
   const app = useApp();
   const job = app.jobOf(image.id);
   const earlier = app.images.find((i) => i.id === (job ? job.earlier_image_id : image.earlier_image_id));
@@ -313,6 +318,7 @@ function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
   });
   return (
     <div className="card">
+      <Shut shut={shut} />
       <h3>{imageName(image)}</h3>
       <span className="soft">{note(image, job)}</span>
       <GroupOf image={image} />
@@ -356,11 +362,12 @@ function CutOff({ image }: { image: Image }) {
 }
 
 /** A target that is known from AIS. */
-function AisCard({ target, more, next, draw }: { target: GeoJSON.Feature<GeoJSON.Point>; more: number; next: () => void; draw: () => void }) {
+function AisCard({ target, more, next, draw, shut }: { shut: () => void; target: GeoJSON.Feature<GeoJSON.Point>; more: number; next: () => void; draw: () => void }) {
   const p = target.properties!;
   const [lon, lat] = target.geometry.coordinates as [number, number];
   return (
     <div className="card">
+      <Shut shut={shut} />
       <h3>{t`AIS target ${p.mmsi}`}</h3>
       <dl>
         {p.length !== null && <><dt>{t`Length`}</dt><dd>{metres(p.length)}</dd></>}
@@ -392,7 +399,7 @@ function AisMatch({ target }: { target: Target }) {
   );
 }
 
-function TargetCard({ id, redraw }: { id: string; redraw: () => void }) {
+function TargetCard({ id, redraw, shut }: { shut: () => void; id: string; redraw: () => void }) {
   const app = useApp();
   const [target, setTarget] = useState<Target | null>(null);
   useEffect(() => {
@@ -417,6 +424,7 @@ function TargetCard({ id, redraw }: { id: string; redraw: () => void }) {
   const removed = target.filter_reason && target.review === 'unreviewed';
   return (
     <div className="card">
+      <Shut shut={shut} />
       <dl>
         <dt>{t`Confidence`}</dt><dd title={t`Of 100 finds like this, about so many are real, if the algorithm was measured. The lowest score of an image is about the score.`}>{target.score === null ? t`drawn by hand` : t`${percent(target.confidence ?? target.score)}, score ${percent(target.score)}`}</dd>
         {target.length_m !== null && <><dt>{t`Length`}</dt><dd>{metres(target.length_m)}</dd></>}

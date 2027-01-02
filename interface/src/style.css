@@ -137,6 +137,7 @@ nav .version { margin-top: auto; color: var(--on-nav); font-size: .85rem; text-a
 .centre { justify-content: center }
 .card dd select { width: 100% }
 .card { inset-inline-end: .7rem; bottom: .7rem; width: 19rem; padding: .8rem; display: grid; gap: .6rem }
+.card > .shut { position: absolute; inset-block-start: .35rem; inset-inline-end: .35rem; z-index: 1; min-height: 0; padding: .3rem .5rem; line-height: 1 } .card > .shut ~ h3, .card > .shut + dl > dd:first-of-type { padding-inline-end: 1.6rem }
 .card.top { bottom: auto; top: calc(var(--tools, 3rem) + 1.2rem) }
 dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .1rem .7rem; font-size: .96rem }
 dt { color: var(--soft) } dd { margin: 0; font-weight: 600 }
