@@ -140,6 +140,7 @@
 <section id="position">
 <h1>Put images in their right place</h1>
 <p>A satellite image can lie some tens of metres beside its true place. Geo-registration compares its coasts, roads and fields with a map and moves the image, with all its targets, AIS and outlines. The image files never change.</p>
+<p>New Sentinel-1 images are placed by the real height of the sea, also without geo-registration. Images from an earlier version of the app stay where they were, with their targets. To place one anew, remove it and add it again. This deletes its targets and your reviews, so export them first.</p>
 <ol>
 <li><b>Maps and heights.</b> In Settings, add a map service (WMS, WMTS, ArcGIS or map tiles) from the internet or your own network, or an orthophoto. Heights (DTM) come from a WCS or ArcGIS service or a folder. If the service wants a user and a password in its address, fill in the fields, and Final address shows what is asked. Otherwise tick “Sign in separately”. Two sources are built in and need the internet: a Sentinel-2 map and the Copernicus heights.</li>
 <li><b>Register.</b> Tick “Geo-register first” before you start images, switch the step on in the workflow of a job, or press Geo-register on the card of an image. Choose heights for Sentinel-1, because a radar image displaces high ground.</li>

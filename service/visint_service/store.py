@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
-VERSION = 3
+VERSION = 4
 UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f]|[. ]$')
 # Names of devices in Windows, also with an ending.
 RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)", re.I)
@@ -71,6 +71,9 @@ CREATE TABLE registration (
     asked_utc TEXT NOT NULL
 ) STRICT;
 """,
+    # Images from before keep the place where they and their targets were shown.
+    3: "ALTER TABLE image ADD COLUMN sea_level INTEGER NOT NULL DEFAULT 0"
+    " CHECK (sea_level IN (0, 1));",
 }
 
 

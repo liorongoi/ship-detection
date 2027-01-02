@@ -230,8 +230,9 @@ class Library:
             found["name"] = free_name(found["name"], number, others)
             db.execute(
                 """INSERT INTO image (id, checksum, name, satellite, product_type, time_utc,
-                                      orbit_direction, footprint, path, in_library, added_utc)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                      orbit_direction, footprint, path, in_library, added_utc,
+                                      sea_level)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                 (
                     number,
                     found["checksum"],
@@ -346,9 +347,13 @@ class Library:
             self._changed()
 
     def _picture(self, image_id: str) -> None:
-        path = self.path(image_id)
-        if path is None:
+        with self.store.transaction() as db:
+            row = db.execute(
+                "SELECT path, sea_level FROM image WHERE id = ?", (image_id,)
+            ).fetchone()
+        if row is None:
             return
+        older = [] if row["sea_level"] else ["--sea-at-zero"]
         folder = own(self.cache, image_id)
         folder.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(folder).free < FREE:
@@ -356,7 +361,7 @@ class Library:
             return
         with (folder / "picture.log").open("wb") as words:
             process = subprocess.Popen(  # noqa: S603
-                [*self.worker, "picture", str(path), str(folder)],
+                [*self.worker, "picture", row["path"], str(folder), *older],
                 stdin=subprocess.DEVNULL,
                 stdout=words,
                 stderr=words,

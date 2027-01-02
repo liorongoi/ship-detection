@@ -160,8 +160,9 @@ def _read(
 def _prepared(
     image: dict, detector: SkylightDetector, most: int
 ) -> Iterator[tuple[Tensor, Example]]:
-    product = recognise(Path(image["path"]))
-    earlier = recognise(Path(image["earlier"])) if image["earlier"] else None
+    sea_level = image.get("sea_level", False)
+    product = recognise(Path(image["path"]), sea_level)
+    earlier = recognise(Path(image["earlier"]), sea_level) if image["earlier"] else None
     with open_scene(product, earlier, move=image.get("move", (0, 0))) as scene:
         wanted = list(examples(scene, image["targets"], detector.description.tile_size))
         if len(wanted) > most:

@@ -438,7 +438,8 @@ class JobManager:
     def _next(self) -> sqlite3.Row | None:
         with self.store.transaction() as db:
             row = db.execute(
-                """SELECT job.*, image.path, image.satellite, earlier.path AS earlier_path
+                """SELECT job.*, image.path, image.satellite, image.sea_level,
+                          earlier.path AS earlier_path
                      FROM job JOIN image ON image.id = job.image_id
                      LEFT JOIN image earlier ON earlier.id = job.earlier_image_id
                     WHERE job.state = 'queued' ORDER BY job.position LIMIT 1"""
@@ -519,6 +520,7 @@ class JobManager:
             "threads": self.threads,
             "learned": trained,
             "move": self._move(job["image_id"]),
+            "sea_level": bool(job["sea_level"]),
         }
         path = folder / "order.json"
         if path.is_file():
