@@ -51,7 +51,7 @@ export function AddDialog({ dropped, close }: { dropped: Dropped[] | null; close
     setBusy(t`Choose in the window that opened. It may be behind this one.`);
     const paths = await api.choose(kind);
     if (!paths.length) return null;
-    setBusy(app.copy ? t`Checking and copying. Large images take a minute.` : t`Checking the images.`);
+    setBusy(app.copy || app.status?.catalog_folder ? t`Checking and copying. Large images take a minute.` : t`Checking the images.`);
     return api.addImages(paths, app.copy);
   });
   if (dropped && !begun.current) {
@@ -107,8 +107,10 @@ export function AddDialog({ dropped, close }: { dropped: Dropped[] | null; close
           <button className="main" disabled={!!busy} onClick={() => choose('folder')}>{t`Choose a folder`}</button>
         </div>
       </div>
-      <label><input type="checkbox" checked={app.copy} onChange={(e) => app.setCopy(e.target.checked)} />{t`Copy chosen images into the library`}</label>
-      <p className="soft">{t`Your own files are never changed. Dropped images are always copied, because the browser does not tell where they were.`}</p>
+      {app.status?.catalog_folder ? <p className="soft">{t`Images are copied into your catalog folder, ${app.status.catalog_folder}, and listed in the catalog. Your own files are never changed.`}</p> : <>
+        <label><input type="checkbox" checked={app.copy} onChange={(e) => app.setCopy(e.target.checked)} />{t`Copy chosen images into the library`}</label>
+        <p className="soft">{t`Your own files are never changed. Dropped images are always copied, because the browser does not tell where they were.`}</p>
+      </>}
       <div className="row"><span className="push" /><button disabled={!!busy && !!dropped} onClick={close}>{t`Close`}</button></div>
     </div>
   );

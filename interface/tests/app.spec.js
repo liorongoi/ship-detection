@@ -199,7 +199,7 @@ for (const theme of ['light', 'dark']) {
 test('Insights wait for the review, draw the area and write the report', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Insights');
-  await expect(page.locator('.left-out')).toContainText('9 targets in 3 images still wait for your decision');
+  await expect(page.locator('.left-out')).toContainText('9 targets in 3 images to review first');
   await expect(page.locator('.finding').first()).toContainText('targets are visible at once');
   // All images go along. The service leaves out those that wait, and the report says so.
   expect(JSON.parse(service.asked.find((a) => a.startsWith('POST insights')).slice(14)).image_ids).toHaveLength(6);

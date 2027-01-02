@@ -441,7 +441,7 @@ export class Chart {
     });
   }
 
-  /** Outlines of images that the online search found. */
+  /** Outlines of images that the online search or the catalog found. */
   setFound(found: Pick<FoundImage, 'id' | 'footprint'>[], ticked: Set<string>, pointed: string | null) {
     this.when(() => this.source('found').setData({
       type: 'FeatureCollection',
@@ -584,6 +584,12 @@ export class Chart {
       const seen = this.map.getBounds();
       if (!seen.contains([west, south]) || !seen.contains([east, north])) this.map.fitBounds([west, south, east, north], { padding: 40, animate: false });
     });
+  }
+
+  /** Shows the place of all these images. */
+  showAll(images: Pick<FoundImage, 'footprint'>[]) {
+    const ring = images.flatMap((image) => (image.footprint as unknown as Polygon).coordinates[0]!);
+    this.when(() => this.map.fitBounds(around(ring), { padding: 60, animate: false }));
   }
 
   /** Moves only if the whole image is out of sight. */

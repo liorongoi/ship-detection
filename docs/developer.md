@@ -81,6 +81,21 @@ itself), `map_pieces.py` (what to ask for a place), `map_sources.py` (the list, 
 `registration.py`. Only `internet.py` opens a connection. A new kind of service needs a reader in
 `map_services.py`, a branch in `map_pieces.py` and an answer in `tests/map_server.py`.
 
+## The catalog
+
+`catalog.py` keeps a list of the images in the operator's folders, in a SQLite file of its own
+(`catalog/catalog.db`, `catalog.sql`). All libraries share it. It is an index: the folders are the
+truth, so a damaged one is set aside and made again, and it is not in a backup.
+
+- One thread looks at each folder when it is time. Only new and changed files go to a worker
+  (`place` in `intake.py`), which reads the satellite, time, place and cloud. The service itself
+  never opens an image.
+- `keep` is called for every import, once the algorithm has accepted the image. It writes a copy
+  under a draft name in the home folder, checks it, and renames it, so a half copy is never listed.
+- Others use `problem`, `search`, `fetch` and `keep`. `away` tells that an import cannot be saved now,
+  and `saved` which files the app put there itself. Another store of images, such as
+  a database server, would stand behind the same methods.
+
 ## The way of an image
 
 1. `library.py` asks a worker to recognise it (`products.py`) and to make its map pictures.

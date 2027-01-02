@@ -193,8 +193,7 @@ function nameOf(area: AreaImages, areas: AreaImages[], groups: Group[]): string 
   return same.length > 1 ? t`${job}, area ${place}, ${count}` : t`${job}, ${count}`;
 }
 
-const waitingFor = (targets: string, images: number) =>
-  images === 1 ? t`${targets} in ${many(images, 'image')} still waits for your decision.` : t`${targets} in ${many(images, 'image')} still wait for your decision.`;
+const waitingFor = (targets: string, images: number) => t`${targets} in ${many(images, 'image')} to review first.`;
 
 /** Which images count. */
 function Choose({ group, off, change }: { group: AreaImages; off: Set<string>; change: (off: Set<string>) => void }) {

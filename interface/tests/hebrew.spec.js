@@ -29,6 +29,13 @@ test.afterEach(async () => {
   expect(errors).toEqual([]);
 });
 
+/** Turns the pages of the list until this shows. The list may turn by itself to what is open when its space changes. */
+async function turnTo(page, row) {
+  const turn = (name) => page.locator('.side').getByRole('button', { name: he(name) });
+  while (!(await row.count()) && await turn('‹ Back').isEnabled()) await turn('‹ Back').click();
+  while (!(await row.count())) await turn('Next ›').click();
+}
+
 /** The map is a view of Review. */
 async function open(page, name) {
   await page.click(`nav button:has-text("${he(name === 'Map' ? 'Review' : name)}")`);
@@ -85,7 +92,7 @@ for (const [width, height] of SIZES) {
     await fits('map');
     for (const image of service.data.images.slice(3, 7)) {
       const row = page.locator(`.item button[title="${image.name}"]`);
-      while (!(await row.count())) await next.click();
+      await turnTo(page, row);
       await row.click();
       await expect(page.locator('.card h3')).toBeVisible();
       await fits(`map with a ${image.state} image`);
@@ -200,9 +207,9 @@ test('geo-registration has no English left in Hebrew, and fits', async ({ page }
   await good('a service');
   await page.locator('dialog form > .row:last-child button').last().click();
   await page.locator('dialog .row.wrap button').last().click();
-  await page.locator('nav button').nth(2).click();
+  await open(page, 'Map');
   const row = page.locator(`.item button[title="${service.data.images[5].name}"]`);
-  while (!(await row.count())) await page.locator('.side .pages button').last().click();
+  await turnTo(page, row);
   await row.click();
   await good('the card');
   await page.locator('.position button').click();
@@ -266,7 +273,9 @@ for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
     await page.locator('.side .item input:enabled').first().check();
     await page.selectOption(`[aria-label="${he('Job for the ticked images')}"]`, 'new');
     await fits('a new job for ticked images');
-    await page.locator('.side .item .name').first().click();
+    const job = page.locator('.side .item .name[title="שבוע 51"]');
+    await turnTo(page, job);
+    await job.click();
     await fits('the images of a job');
     await page.locator('.side .item .name').nth(1).click();
     await expect(page.locator('.card h3')).toBeVisible();
