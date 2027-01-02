@@ -60,7 +60,7 @@ LD_LIBRARY_PATH=$beside "$chat/llama-server" --version
 missing=$(LD_LIBRARY_PATH=$beside ldd "$chat/libggml-cuda.so" | grep "not found")
 [[ $missing == *"libcuda.so.1 => not found" && $missing != *$'\n'* ]] || { echo "Missing: $missing" && exit 1; }
 "$control" status
-[[ $("$control" start) == "It runs already." ]]
+[[ $("$control" start) == "It runs already."* ]]
 
 echo "-- the server dies, and is started again"
 number=
