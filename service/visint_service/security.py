@@ -164,7 +164,7 @@ def _note(scope: Scope, status: int) -> None:
     """Who changed what, and who was not let in. Never a secret, and never what was looked at."""
     if scope["type"] != "http" or not scope["path"].startswith("/api/"):
         return
-    if scope["method"] in ("GET", "HEAD") and status != 403:
+    if scope["method"] in ("GET", "HEAD") and status not in (403, 409):
         return
     person = PERSON.get()
     path = TAKE if scope["path"].startswith(TAKE) else scope["path"][:300]

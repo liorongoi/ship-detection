@@ -24,7 +24,7 @@ import pyproj
 import shapefile
 from visint_contracts.api import AisColumns, AisFile, AisImport, AisLayer
 
-from .areas import only_table, open_geopackage
+from .areas import only_table, open_geopackage, projection
 from .jobs import JobProblem
 from .store import Store
 
@@ -126,7 +126,7 @@ def _shapefile(path: Path) -> Iterator[Table]:
 
 
 def _mover(about: Path) -> Callable[[float, float], tuple[float, float]]:
-    system = pyproj.CRS.from_wkt(about.read_text("latin-1")) if about.is_file() else None
+    system = projection(about.read_text("latin-1")) if about.is_file() else None
     return _to_map(system)
 
 
@@ -159,7 +159,7 @@ def _geopackage(path: Path) -> Iterator[Table]:
             row = db.execute(
                 "SELECT definition FROM gpkg_spatial_ref_sys WHERE srs_id = ?", (number,)
             ).fetchone()
-            move = _to_map(pyproj.CRS(row[0]) if row and row[0] != "undefined" else None)
+            move = _to_map(projection(row[0]) if row and row[0] != "undefined" else None)
             found = db.execute(f'SELECT * FROM "{title}"')  # noqa: S608
             all_names = [one[0] for one in found.description]
             if (

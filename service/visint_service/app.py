@@ -151,6 +151,7 @@ class Service:
         chat_on_processor: bool = False,
         algorithm: str | None = None,
         catalog: Path | None = None,
+        map_servers: Sequence[str] | None = None,
     ) -> None:
         """`catalog` is the folder of the catalog, which all libraries share."""
         folder.mkdir(parents=True, exist_ok=True)
@@ -193,7 +194,7 @@ class Service:
             worker,
         )
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
-        self.internet = Internet(folder, locked=not may_go_online)
+        self.internet = Internet(folder, not may_go_online, map_servers)
         self.sources = Sources(folder, self.internet, self.orthophotos, self.library_changed)
         self.registrations = Registrations(
             store,

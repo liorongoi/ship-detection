@@ -38,3 +38,6 @@ UPDATE
 UNINSTALL
       bash uninstall.sh                  removes the app and keeps the data
       bash uninstall.sh --with-data      also removes every library, decision, person and setting
+
+  Removing it leaves one setting of the system: services of this user may run without a sign-in.
+  To take it back, if no other program needs it: loginctl disable-linger

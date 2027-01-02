@@ -940,6 +940,7 @@ export const HEBREW: Record<string, string> = {
   'Open the app with your personal link. Your administrator can give you one.': 'פתחו את היישום בקישור האישי שלכם. המנהל שלכם יכול לתת לכם קישור.',
   'Download the shapefile': 'הורדת ה-Shapefile',
   'Decided by': 'הוחלט על ידי',
+  'Open the app with the new personal link? The one saved in this browser is replaced.': 'לפתוח את התוכנה עם הקישור האישי החדש? הוא יחליף את הקישור השמור בדפדפן הזה.',
   'Member': 'חבר צוות',
   'Administrator': 'מנהל',
   'People': 'אנשים',

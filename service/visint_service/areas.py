@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 import struct
 import time
@@ -96,9 +97,19 @@ def _geojson(path: Path) -> tuple[list, None]:
     return [ring for shape in shapes if shape for ring in _outer(shape)], None
 
 
+# Names of files in a projection, which PROJ would open. The worker refuses them in images too.
+FILE = re.compile(r"(init|file|grids)=|PARAMETERFILE|PROJ4_GRIDS", re.IGNORECASE)
+
+
+def projection(text: str) -> pyproj.CRS:
+    if FILE.search(text):
+        raise JobProblem("The map projection of this file names another file.")
+    return pyproj.CRS(text)
+
+
 def _shapefile(path: Path) -> tuple[list, pyproj.CRS | None]:
     about = path.with_suffix(".prj")
-    system = pyproj.CRS.from_wkt(about.read_text("latin-1")) if about.is_file() else None
+    system = projection(about.read_text("latin-1")) if about.is_file() else None
     with path.open("rb") as shp, closing(shapefile.Reader(shp=shp)) as reader:
         rings = [
             ring
@@ -159,7 +170,7 @@ def _geopackage(path: Path) -> tuple[list, pyproj.CRS | None]:
             row = db.execute(
                 "SELECT definition FROM gpkg_spatial_ref_sys WHERE srs_id = ?", (number,)
             ).fetchone()
-            return found, pyproj.CRS(row[0]) if row and row[0] != "undefined" else None
+            return found, projection(row[0]) if row and row[0] != "undefined" else None
     return rings, None
 
 

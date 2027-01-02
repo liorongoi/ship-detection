@@ -15,6 +15,7 @@ import re
 import socket
 import ssl
 import sys
+import threading
 from collections.abc import Sequence
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -69,6 +70,7 @@ class Settings(BaseModel):
     language: Language = "en"
     card: Annotated[str, Field(pattern=rf"^({CARD})$")] | None = None
     may_go_online: bool = False
+    map_servers: Annotated[list[str], Field(max_length=50)] = []
     chat: bool = True
 
     @field_validator("listen")
@@ -89,6 +91,14 @@ class Settings(BaseModel):
                     raise ValueError(f"{value!r} is no name of a computer") from None
                 found.append(value)
         return list(dict.fromkeys(found))
+
+    @field_validator("map_servers")
+    @classmethod
+    def _servers(cls, values: list[str]) -> list[str]:
+        for value in values:
+            if not re.fullmatch(rf"{LABEL}(\.{LABEL})*(:[0-9]{{1,5}})?", value.lower()):
+                raise ValueError(f"{value!r} is no name or address with a port")
+        return values
 
     def hosts(self) -> list[str]:
         """What may stand in the address bar. The first is used for the personal links."""
@@ -194,6 +204,7 @@ def run(folder: Path, program: Path, settings: Settings) -> bool:
                 chat=chat if settings.chat and chat.is_dir() else None,
                 algorithm=algorithm,
                 catalog=folder / "catalog",
+                map_servers=settings.map_servers,
             )
 
         beside = Path(__file__).parent / "interface"
@@ -220,9 +231,17 @@ def run(folder: Path, program: Path, settings: Settings) -> bool:
         app.on_close(finish)
         note("server started", address=f"{settings.listen}:{settings.port}")
         print(f"https://{settings.hosts()[0]}", flush=True)
+        ended = threading.Event()
+        threading.Thread(target=_tidy, args=(shared.exchange, ended), daemon=True).start()
         server.run(sockets=[listener])
+        ended.set()
         note("server stopped")
         return again
+
+
+def _tidy(exchange: Exchange, ended: threading.Event) -> None:
+    while not ended.wait(3600):
+        exchange.tidy()
 
 
 def _family(address: str) -> socket.AddressFamily:
@@ -317,6 +336,9 @@ def _arguments() -> argparse.ArgumentParser:
     change.add_argument("--own-certificate", action="store_true", help="back to the app's own")
     change.add_argument("--language", choices=("en", "he"), help="before a person chose one")
     change.add_argument("--card", help="the graphics card, by its number or UUID in nvidia-smi")
+    change.add_argument(
+        "--map-servers", nargs="*", help="map services of the own network, as NAME or NAME:PORT"
+    )
     change.add_argument("--may-go-online", action=argparse.BooleanOptionalAction)
     change.add_argument("--chat", action=argparse.BooleanOptionalAction)
     person = commands.add_parser("person", help="who may use the server")

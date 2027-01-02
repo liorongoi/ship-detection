@@ -526,6 +526,8 @@ SENTENCES = {
     "Days and hours": "ימים ושעות",
     "The targets themselves": "המטרות עצמן",
     "In short": "בקצרה",
+    "The map projection of this file names another file.": "היטל המפה של הקובץ הזה מפנה לקובץ אחר.",
+    "This map service is on the server's own network. Whoever runs the server must allow it first.": "שירות המפות הזה נמצא ברשת הפנימית של השרת. מי שמפעיל את השרת צריך לאשר אותו קודם.",
     "This report counts only places seen by both radar and optical images: {0} of ground.": "הדוח סופר רק מקומות שנראו גם בהדמאות מכ״ם וגם בהדמאות אופטיות: {0} של שטח.",
     "This report counts only places seen by at least two images: {0} of ground.": "הדוח סופר רק מקומות שנראו בשתי הדמאות לפחות: {0} של שטח.",
     "This report counts only places seen by the one image there is: {0} of ground.": "הדוח סופר רק מקומות שנראו בהדמאה היחידה שיש: {0} של שטח.",

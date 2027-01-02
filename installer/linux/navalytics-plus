@@ -26,7 +26,7 @@ $NAME COMMAND
 
   set [--port N] [--names NAME ...] [--images FOLDER ...] [--card N] [--language en|he]
       [--certificate FILE --key FILE | --own-certificate] [--listen ADDRESS]
-      [--chat | --no-chat] [--may-go-online | --no-may-go-online]
+      [--map-servers NAME[:PORT] ...] [--chat | --no-chat] [--may-go-online | --no-may-go-online]
                              changes settings. They count from the next restart.
 END
 }

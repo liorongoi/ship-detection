@@ -260,6 +260,17 @@ def test_a_decision_tells_who_made_it(place, sentinel2):
     assert {Path(name).suffix for name in names} >= {".shp", ".shx", ".dbf", ".prj"}
 
 
+def test_a_far_administrator_reaches_no_service_of_the_server(tmp_path):
+    from visint_service.internet import Internet
+
+    near = "http://127.0.0.1:9/{z}"
+    for named in ([], ["127.0.0.1:10"], ["other"]):
+        with pytest.raises(JobProblem, match="must allow it first"):
+            Internet(tmp_path, near=named).source(near, near, True, {})
+    with pytest.raises(OSError):  # it is asked, and nothing is there
+        Internet(tmp_path, near=["127.0.0.1:9"]).source(near, near, True, {})
+
+
 def test_the_log_tells_who_changed_what(place, tmp_path):
     server._keep_audit(tmp_path)
     place.noa.put("/api/language", json={"language": "en"})

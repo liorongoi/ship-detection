@@ -58,9 +58,12 @@ export const shared = document.documentElement.dataset.shared !== undefined;
 function readKey(): string {
   const place = shared ? localStorage : sessionStorage;
   const given = new URLSearchParams(location.hash.slice(1)).get('key');
-  if (given) {
+  const saved = place.getItem('key');
+  // Another page could open this one with a link of its own, and so take the saved one away.
+  const keep = shared && given && saved && given !== saved && !confirm(t`Open the app with the new personal link? The one saved in this browser is replaced.`);
+  if (given) history.replaceState(null, '', location.pathname);
+  if (given && !keep) {
     place.setItem('key', given);
-    history.replaceState(null, '', location.pathname);
   }
   return place.getItem('key') ?? '';
 }
