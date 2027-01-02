@@ -34,6 +34,8 @@ CREATE TABLE entry (
     stamp           TEXT NOT NULL,                   -- changes when the files do
     problem         TEXT,                            -- why it cannot be used
     gone            INTEGER NOT NULL DEFAULT 0 CHECK (gone IN (0, 1)), -- not there at the last look
+    -- 1: the app saved it here, so it is no new arrival for a workflow that watches the folder.
+    saved           INTEGER NOT NULL DEFAULT 0 CHECK (saved IN (0, 1)),
     added_utc       TEXT NOT NULL
 ) STRICT;
 CREATE INDEX entry_folder ON entry (folder_id);

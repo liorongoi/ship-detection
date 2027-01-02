@@ -3,7 +3,7 @@
 What protects the app, how it is checked, and what is left. The app comes from Navalytics,
 which was checked on 24 December 2026 and then audited by a reviewer who did not write the code. **The
 plug-ins and the change between their libraries were added after that audit, and nobody has audited
-them yet.**
+them yet.** The workflows were audited on 2 January 2027: see the end.
 
 | Risk | Protection | Checked by |
 |---|---|---|
@@ -14,7 +14,7 @@ them yet.**
 | The language model invents facts, or is led by words in the data | It has no access to the database. `facts.py` offers it a few lookups that only read, with choices that are checked, and works out all counts itself. `chat.py` compares each number and image name in an answer with what was looked up, and then has the model compare its answer with the question and the lookups in a second reading. An answer that still fails after two corrections is not shown. It asks the operator if a question is unclear. The page shows an answer as plain words. The second reading can miss something, so the page also shows what was looked up | `test_chat.py` |
 | The language model's program (llama.cpp) is reached by others or reaches out | It listens on 127.0.0.1 with a secret of its own, which it gets through its environment. The app checks that the port belongs to its own program before it sends the secret. It runs with `--offline`, without the part that uses other computers, and ends with the app. The model files and the program are checked by their checksums | `test_chat.py`, `installer/try.ps1`, which blocks its way out |
 | Passwords (SEC-5) | There are none: the image providers used need no account | |
-| A mission from a backup contacts something by itself | It is restored paused, and a folder on a network is taken out of it. The operator has to start it again. Files in a watched folder are opened by the same separate process as any foreign file | `test_workflows.py` |
+| The workflow of a job from a backup contacts something by itself | It is restored paused, and a folder on a network is taken out of it. The operator has to start it again. Files in a watched folder are opened by the same separate process as any foreign file. The service reads only names, sizes and times there, and follows no link, because a link may lead to a network | `test_workflows.py` |
 | The catalog damages the operator's own images, or is led out of its folders | Files of a folder are only read, by the separate process for foreign files. Saving an import never writes over a file, and a folder in which the app keeps its own files is refused. Names for new files come from the checked product name. Links are not followed. Every search value is a parameter of the query | `test_catalog.py` |
 | Administrator rights (SEC-6) | The installer writes to the user's own folder, and offers no other | `installer/try.ps1` |
 | Known weaknesses or changed files in the libraries (SEC-8) | `installer/requirements*.txt` fix each version and its checksum. `installer/check.py` compares the model files with their plug-in and the area package with the approved one. Each installer build stops at a known weakness or a wrong checksum. `components.txt` in the installed copy lists all libraries and licences | `pip-audit`, `npm audit` |
@@ -43,3 +43,18 @@ high, 3 of medium and 8 of low severity, all in the handling of crafted files, t
 page and the build of the installer. A second look at the repairs the same day confirmed them and
 found 3 smaller points of medium and 5 of low severity, which are repaired too. The protections
 above hold the repairs, and the tests named there repeat the attacks.
+
+## The audit of the workflows
+
+On 2 January 2027 the code of the workflows had two reviews of its logic and one of its security, each
+by an automated reviewer (Claude) that had not written it. **No person and no outside company
+has audited it.** The review of the security was of the code alone: nothing was attacked in a running copy.
+
+It looked at restored plans and items, names in a watched folder, answers of the online catalogue,
+calls from other pages, and what reaches the outside, the logs and the file for support. It found
+nothing that can be exploited. Three points were hardened:
+
+- A link inside a product folder is not followed, and a linked file in a watched folder is ignored.
+- A file that only appears in a watched folder takes the place of a missing image of the library only
+  if it is the same product with the same sizes. The operator can still point to another copy.
+- The file for support leaves out the names of watched folders and of the files found there.

@@ -1,8 +1,9 @@
 // The catalog: what the operator's image folders hold, and where imported images are saved.
 import { useEffect, useMemo, useState } from 'react';
-import { api, type CatalogEntry, type CatalogFolder, type CatalogSearch, type Polygon } from './api';
+import { api, type CatalogEntry, type CatalogFolder, type CatalogSearch, type ImportResult, type Polygon } from './api';
 import { Dialog } from './dialog';
-import { AreaMap, Icon } from './missions';
+import { AreaMap } from './area-map';
+import { Icon } from './icon';
 import { Pages } from './pages';
 import { useApp, useKept } from './state';
 import { SATELLITE, time } from './text';
@@ -56,7 +57,9 @@ export function CatalogScreen({ dark }: { dark: boolean }) {
   const add = async () => {
     setBusy(true);
     await app.attempt(async () => {
-      const answers = await api.importFromCatalog([...ticked]);
+      const ids = [...ticked];
+      const answers: ImportResult[] = [];
+      while (ids.length) answers.push(...(await api.importFromCatalog(ids.splice(0, 100))));
       const added = answers.flatMap((a) => (a.image ? [a.image.id] : []));
       const problem = answers.find((a) => a.problem)?.problem;
       setTicked(new Set());

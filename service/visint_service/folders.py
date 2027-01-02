@@ -1,13 +1,14 @@
-"""What lies in the operator's folders, by names, sizes and times alone. Nothing is opened here."""
+"""What lies in a folder of the operator, told by names and sizes. No file is opened here."""
 
 from __future__ import annotations
 
 import logging
 import os
+import stat
 from pathlib import Path
 from typing import Literal
 
-from .problems import JobProblem
+from .jobs import JobProblem
 
 log = logging.getLogger("visint.folders")
 
@@ -15,11 +16,16 @@ DEEPEST = 6  # folders in folders
 ARCHIVES = (".zip", ".tar", ".tar.gz", ".tgz")
 MOVIES = (".mp4", ".mov", ".avi", ".mkv", ".ts", ".mpg", ".mpeg", ".m4v", ".wmv")
 PICTURES = (".tif", ".tiff", ".jpg", ".jpeg", ".png", ".jp2", ".ntf", ".nitf")
+GONE = "The folder cannot be reached. Check the drive, or choose another one."
+
 Kind = Literal["product", "movie", "picture"]
 
 
-def products_in(folder: Path) -> list[tuple[Path, Kind]]:
-    """What lies in a folder and the folders in it, by its names alone."""
+def products_in(folder: Path, closed: list[Path] | None = None) -> list[tuple[Path, Kind]]:
+    """What lies in a folder and the folders in it, by its names alone.
+
+    `closed` gets the folders inside that could not be read.
+    """
     found = []
 
     def walk(place: Path, depth: int) -> None:
@@ -30,7 +36,7 @@ def products_in(folder: Path) -> list[tuple[Path, Kind]]:
             return
         for entry in inside:
             name = entry.name.lower()
-            if name.startswith((".", "~", "$")) or entry.is_symlink():
+            if name.startswith((".", "~", "$")) or entry.is_symlink() or entry.is_junction():
                 continue
             if entry.is_dir():
                 if depth < DEEPEST:
@@ -38,6 +44,8 @@ def products_in(folder: Path) -> list[tuple[Path, Kind]]:
                         walk(Path(entry.path), depth + 1)
                     except OSError:  # one closed folder does not hide the others
                         log.warning("a folder inside a watched folder cannot be read")
+                        if closed is not None:
+                            closed.append(Path(entry.path))
             elif name.endswith(ARCHIVES):
                 found.append((Path(entry.path), "product"))
             elif name.endswith(MOVIES):
@@ -49,9 +57,7 @@ def products_in(folder: Path) -> list[tuple[Path, Kind]]:
         # A folder may be a product itself, but then there is nothing to watch.
         walk(folder, 0)
     except OSError as error:
-        raise JobProblem(
-            "The folder cannot be reached. Check the drive, or choose another one."
-        ) from error
+        raise JobProblem(GONE) from error
     return found
 
 
@@ -65,9 +71,12 @@ def is_product(names: list[str]) -> bool:
 def signature(path: Path) -> str:
     """Changes while files are still being copied. Empty if there is nothing."""
     try:
-        files = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file()]
-        stats = [file.stat() for file in files]
+        # A link is never followed: it may lead to a network, which learns who asks.
+        files = [path, *path.rglob("*")]
+        stats = [s for s in (file.lstat() for file in files) if stat.S_ISREG(s.st_mode)]
     except OSError:
         return ""
-    newest = max((s.st_mtime_ns for s in stats), default=0)
+    if not stats:
+        return ""
+    newest = max(s.st_mtime_ns for s in stats)
     return f"{len(stats)} {sum(s.st_size for s in stats)} {newest}"

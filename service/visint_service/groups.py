@@ -23,6 +23,7 @@ class Groups:
         self, store: Store, library: Library, jobs: JobManager, changed: Callable[[], None]
     ) -> None:
         self.store, self.library, self.jobs, self._changed = store, library, jobs, changed
+        self.leaving: Callable[[str], None] = lambda group_id: None  # ends what works for a group
 
     def all(self) -> list[Group]:
         """The newest first."""
@@ -67,6 +68,7 @@ class Groups:
         elif along == "runs":
             for run in runs:
                 self.jobs.delete(run["id"])
+        self.leaving(group_id)
         with self.store.transaction() as db:
             db.execute("DELETE FROM image_group WHERE id = ?", (group_id,))
         self._changed()

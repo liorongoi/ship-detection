@@ -11320,6 +11320,11 @@
             ],
             "title": "Note"
           },
+          "seen": {
+            "type": "boolean",
+            "title": "Seen",
+            "description": "The operator looked since it finished or failed"
+          },
           "changed_utc": {
             "type": "string",
             "format": "date-time",
@@ -11339,6 +11344,7 @@
           "covered",
           "targets",
           "note",
+          "seen",
           "changed_utc"
         ],
         "title": "WorkflowItem",

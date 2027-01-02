@@ -3,6 +3,9 @@
 import json
 import os
 import shutil
+import subprocess
+import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -13,6 +16,7 @@ from visint_service import catalog as module
 from visint_service.app import Service, create_app
 from visint_service.catalog import Catalog
 from visint_service.jobs import JobProblem
+from visint_service.processes import inspect
 from visint_service.store import StoreError
 
 from .conftest import L9, PLUGINS, S1, S2, make_sentinel1, save
@@ -242,13 +246,16 @@ def test_outlines_across_the_date_line():
         return {"type": "Polygon", "coordinates": [ring]}
 
     image = box(179, -179)
-    assert module._box(image) == (179, 0, 181, 2)
+    assert module.Polygon(module._corners(image, "product")).bounds == (179, 0, 181, 2)
     for west, east, share in ((-180, -179, 1), (179, 180, 1), (0, 2, None), (180, 181, 1),
                               (178, 182, 0.5), (539, 541, 1)):  # fmt: skip
         ring = module._home_world(module.Polygon(box(west, east)["coordinates"][0]))
-        assert module._covered(ring, [image]) == [share], (west, east)
+        assert module._covered(ring, [(image, "product")]) == [share], (west, east)
     ring = module.Polygon(box(178, 186)["coordinates"][0])
-    assert module._covered(ring, [box(-177, -175)]) == [0.25], "the map shows it at 183"
+    beyond = (box(-177, -175), "product")
+    assert module._covered(ring, [beyond]) == [0.25], "the map shows it at 183"
+    world = (box(-180, 180), "picture")
+    assert module._covered(module.Polygon(box(10, 12)["coordinates"][0]), [world]) == [1]
 
 
 # ---- when something goes wrong ----
@@ -291,10 +298,10 @@ def test_an_import_during_a_look_stays_listed(catalog, images, sentinel2, monkey
     add(catalog, images, home=True)
     real = module.products_in
 
-    def listing(folder):
-        before = real(folder)
+    def listing(folder, closed):
+        before = real(folder, closed)
         monkeypatch.setattr(module, "products_in", real)
-        [found] = module.inspect([sentinel2])
+        [found] = inspect([sentinel2])
         catalog.keep(found, False)
         return before
 
@@ -452,7 +459,7 @@ def test_without_a_folder_imports_work_as_before(service, sentinel2):
 
 def test_files_that_are_gone_are_not_added(service, images, sentinel2):
     add(service.catalog, images, home=True)
-    [found] = module.inspect([sentinel2])
+    [found] = inspect([sentinel2])
     shutil.rmtree(sentinel2)
     assert "not there any more" in service.library.add_found(found, False).problem
     assert service.library.images() == [] and names(service.catalog) == []
@@ -497,3 +504,67 @@ def test_one_missing_image_does_not_stop_the_others(service, images, sentinel1, 
     answers = route.endpoint(CatalogImport(ids=ids))
     assert sorted(answer.problem is None for answer in answers) == [False, True]
     assert len(service.library.images()) == 1
+
+
+def test_a_closed_folder_inside_hides_nothing(catalog, images, sentinel2, monkeypatch):
+    shutil.copytree(sentinel2, images / "2024" / sentinel2.name)
+    add(catalog, images)
+    real = os.scandir
+
+    def scandir(place):
+        if Path(place).name == "2024":
+            raise PermissionError
+        return real(place)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", scandir)
+        again(catalog)
+    assert names(catalog) == [S2]
+
+
+def test_a_folder_taken_out_during_an_import(service, images, sentinel2, monkeypatch):
+    add(service.catalog, images, home=True)
+    real = service.catalog._save
+
+    def save(*values):
+        target = real(*values)
+        service.catalog.remove_folder(service.catalog.folders()[0].id)
+        return target
+
+    monkeypatch.setattr(service.catalog, "_save", save)
+    [answer] = service.library.add([sentinel2], copy=False)
+    assert answer.problem is None and service.library.path(answer.image.id).is_dir()
+
+
+def test_what_the_app_saved_is_known(service, images, sentinel1, sentinel2):
+    shutil.move(sentinel1, images / sentinel1.name)
+    add(service.catalog, images, home=True)
+    service.library.add([sentinel2], copy=False)
+    again(service.catalog)
+    assert service.catalog.saved() == {str(images / "Sentinel-2" / "2024-12" / sentinel2.name)}
+
+
+def test_a_link_in_a_product_brings_nothing_along(service, images, tmp_path, sentinel2):
+    add(service.catalog, images, home=True)
+    (private := tmp_path / "private").mkdir()
+    (private / "plans.txt").write_text("secret")
+    if os.name == "nt":  # a junction needs no rights, and is not a symbolic link
+        command = ["cmd", "/c", "mklink", "/J", str(sentinel2 / "x"), str(private)]
+        subprocess.run(command, check=True, capture_output=True)
+    else:
+        (sentinel2 / "x").symlink_to(private)
+    [answer] = service.library.add([sentinel2], copy=False)
+    assert "link" in answer.problem and not list(images.iterdir())
+
+
+def test_closing_ends_the_workers(tmp_path, images, sentinel2):
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time; time.sleep(60)")
+    catalog = Catalog(tmp_path / "app", worker=(sys.executable, str(slow)))
+    catalog.start()
+    shutil.move(sentinel2, images / sentinel2.name)
+    catalog.add_folder(images, False)
+    wait(lambda: catalog.workers._running)
+    begun = time.monotonic()
+    catalog.close()
+    assert time.monotonic() - begun < 5 and not catalog._thread.is_alive()

@@ -19,7 +19,11 @@ MOST_BANDS = 20  # of a picture that is only listed
 
 def fingerprint(path: Path) -> str:
     """Tells products apart by their file names and sizes, without reading gigabytes."""
-    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
+    files = (
+        [path]
+        if path.is_file()
+        else sorted(p for p in path.rglob("*") if not p.is_symlink() and p.is_file())
+    )
     root = path.parent if path.is_file() else path
     listing = "\n".join(f"{f.relative_to(root).as_posix()} {f.stat().st_size}" for f in files)
     return hashlib.sha256(listing.encode()).hexdigest()
@@ -110,6 +114,9 @@ def place(path: Path) -> list[dict]:
             ring = outline(source, path.name)["coordinates"][0]
     except (ProductError, RasterioError, CRSError, ProjError, ValueError, OSError):
         ring = []
-    on_earth = ring and all(-180 <= x <= 180 and -90 <= y <= 90 for x, y in ring)
+    # It runs from west to east, unless the date line lies inside it.
+    if ring and ring[1][0] < ring[0][0] - 180:
+        ring = [[x + 360 if x < 0 else x, y] for x, y in ring]
+    on_earth = ring and all(-180 <= x <= 540 and -90 <= y <= 90 for x, y in ring)
     footprint = {"type": "Polygon", "coordinates": [ring]} if on_earth else None
     return [{"path": str(path), "footprint": footprint}]

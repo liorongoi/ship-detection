@@ -260,7 +260,7 @@ dialog.look { width: min(62rem, 94vw); height: min(50rem, 92vh); padding: .8rem 
   .graphs { inset-inline: auto .5rem; bottom: .5rem; width: 17rem } .rose { height: 9rem } .days { height: 4rem }
 }
 
-/* Missions: jobs that work by themselves */
+/* The Jobs screen: every job, and the workflow of one */
 nav button { position: relative }
 .new { font-style: normal; font-weight: 700; font-size: .85rem; line-height: 1.3; padding: 0 .4rem; border-radius: 1rem; background: var(--here); color: var(--on-here) }
 nav .new { position: absolute; top: .2rem; inset-inline-end: .3rem; outline: 2px solid var(--nav) }
@@ -271,9 +271,11 @@ nav .new { position: absolute; top: .2rem; inset-inline-end: .3rem; outline: 2px
 .catalog .side { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto } .catalog .ask-for select, .catalog .ask-for .row > input { flex: 1 } .two-ways button { flex: 1 } .catalog .state.two { text-align: end; line-height: 1.3 }
 .tally-line { min-height: 2.3rem; padding-inline-start: .5rem } .modes.three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .folders .answers .item { grid-template-columns: auto minmax(0, 1fr) auto }
-.missions .side { grid-template-rows: auto minmax(0, 1fr) auto } .missions .state.two { text-align: end; line-height: 1.45 }
+.jobview .side { grid-template-rows: auto minmax(0, 1fr) auto } .jobview .state.two { text-align: end; line-height: 1.45 }
 .results, .editor { padding: 1rem 1.4rem; overflow: hidden; display: grid; gap: .7rem; background: var(--page) }
 .results { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto }
+/* A job without a workflow */
+.results.by-hand { grid-template-rows: auto auto minmax(0, 1fr) auto }
 .results h2 { flex: 0 1 auto }
 .results .item > span:first-child { width: 1.2rem; text-align: center; color: var(--state); font-weight: 700 }
 .results.start { grid-template-rows: auto auto auto; align-content: center; justify-items: center; text-align: center; gap: 1.4rem } .results.start .modes { max-width: 52rem }
@@ -311,7 +313,7 @@ input[type=datetime-local], input[type=number] { border-color: var(--line) }
 @media (max-height: 760px) { .results, .editor { padding-block: .6rem; gap: .5rem } .modes > * { padding-block: .5rem } .fields { gap: .2rem } .step { gap: .6rem } }
 @media (max-width: 819px) {
   .catalog { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 66% } .modes.three { grid-template-columns: 1fr }
-  .missions { grid-template-rows: 30% minmax(0, 1fr) } .missions .side { order: 0 } .results, .editor { padding: .6rem }
+  .jobview { grid-template-rows: 30% minmax(0, 1fr) } .jobview .side { order: 0 } .results, .editor { padding: .6rem }
   .modes > * { padding: .5rem .6rem } .steps button { font-size: .9rem; padding-inline: .1rem } .flow { gap: .6rem; font-size: .9rem } .flow li { padding-inline: .5rem } .flow li + li::before { width: .6rem }
   .picking { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: .5rem } .across .field { grid-template-columns: 12rem minmax(0, 1fr) } .tally div { padding-inline: .4rem }
 }

@@ -94,7 +94,7 @@ export function catalogued(data) {
 }
 
 /** Jobs that work by themselves: one that watches an archive with results nobody saw, and two others. */
-export function missions(data) {
+export function working(data) {
   const area = { type: 'Polygon', coordinates: [[[50.2, 24.8], [51.6, 24.8], [51.6, 25.9], [50.2, 25.9], [50.2, 24.8]]] };
   const plan = {
     mode: 'hybrid', source: 'online', folder: null, existing: false, area, inside_only: true, radar: true, optical: true, most_cloud: 40, least_cover: 50,
@@ -112,7 +112,7 @@ export function missions(data) {
   ];
   const item = (i, state, more = {}) => ({
     key: `S1C_IW_GRDH_1SDV_2026122${i}T142350`, name: `S1C_IW_GRDH_1SDV_2026122${i}T142350`, state, image_id: null, satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-3${i % 2}T0${i}:43:01Z`,
-    cloud: i % 2 ? 12 : null, covered: 0.87, targets: 0, note: null, changed_utc: '2027-01-02T06:00:00Z', ...more,
+    cloud: i % 2 ? 12 : null, covered: 0.87, targets: 0, note: null, seen: false, changed_utc: '2027-01-02T06:00:00Z', ...more,
   });
   data.items = [
     item(1, 'fetching'), item(2, 'registering', { image_id: 'image7' }), item(3, 'searching', { image_id: 'image0' }),
@@ -185,7 +185,9 @@ export async function serve(data = records()) {
       const id = path.split('/')[3];
       const old = (data.workflows ??= []).find((w) => w.id === id);
       if (call === 'POST /api/workflows') {
-        data.workflows.unshift({ id: 'new', name: sent.group.name ?? 'Week 51', plan: sent.plan, state: 'active', looking: false, looked_utc: null, next_utc: '2027-01-02T12:00:00Z', problem: null, counts: { waiting: 0, done: 0, failed: 0, skipped: 0, targets: 0, unseen: 0, unseen_targets: 0 } });
+        const group = sent.group.id ? data.groups.find((g) => g.id === sent.group.id) : { id: 'new', name: sent.group.name };
+        if (!sent.group.id) data.groups.unshift(group);
+        data.workflows.unshift({ ...group, plan: sent.plan, state: 'active', looking: false, looked_utc: null, next_utc: '2027-01-02T12:00:00Z', problem: null, counts: { waiting: 0, done: 0, failed: 0, skipped: 0, targets: 0, unseen: 0, unseen_targets: 0 } });
         change();
         return json(data.workflows[0]);
       }

@@ -41,7 +41,7 @@ from visint_contracts.api import (
 from .folders import Kind, is_product, products_in, signature
 from .jobs import _ring, now
 from .problems import JobProblem
-from .processes import WORKER, inspect
+from .processes import WORKER, Stopped, Workers
 from .store import Store, StoreError
 
 log = logging.getLogger("visint.catalog")
@@ -81,10 +81,6 @@ class CatalogStore(Store):
             yield db
 
 
-class Stopped(Exception):
-    """The app is closing, or the folder was taken out."""
-
-
 class Catalog:
     def __init__(
         self,
@@ -93,7 +89,7 @@ class Catalog:
         worker: Sequence[str] = WORKER,
     ) -> None:
         self.store = _open(folder / "catalog.db")
-        self.worker, self._changed = tuple(worker), changed
+        self.workers, self._changed = Workers(worker), changed
         self._work = threading.Condition()
         self._closing = False
         self._due: dict[str, float] = {}  # the moment of the next look at each folder
@@ -109,6 +105,7 @@ class Catalog:
         with self._work:
             self._closing = True
             self._work.notify_all()
+        self.workers.close()
         if self._thread.is_alive():
             self._thread.join(timeout=10)
 
@@ -296,7 +293,8 @@ class Catalog:
             tests = [*tests, (f"({' OR '.join([one] * len(WORLDS))})", values)]
         with self.store.reading() as db:
             rows = db.execute(
-                f"""SELECT e.number, e.checksum{", e.footprint" if ring else ""} FROM entry e
+                f"""SELECT e.number, e.checksum{", e.footprint, e.kind" if ring else ""}
+                      FROM entry e
                      WHERE e.gone = 0 AND {" AND ".join(test for test, _ in tests)}
                      ORDER BY e.time_utc DESC, e.name, e.number""",  # noqa: S608
                 [value for _, values in tests for value in values],
@@ -305,7 +303,9 @@ class Catalog:
         rows = list(reversed(once.values()))
         if ring is None:
             return [(row["number"], None) for row in rows]
-        shares = _covered(make_valid(ring), [json.loads(row["footprint"]) for row in rows])
+        shares = _covered(
+            make_valid(ring), [(json.loads(row["footprint"]), row["kind"]) for row in rows]
+        )
         return [
             (row["number"], share)
             for row, share in zip(rows, shares, strict=True)
@@ -381,9 +381,14 @@ class Catalog:
                     f"{source.name} could not be saved in the catalog folder. "
                     "Check that its drive is connected and not full, then try again."
                 ) from error
-            self._list(home["id"], target, found, _stamp(target, None), size[1])
+            self._list(home["id"], target, found, _stamp(target, None), size[1], True)
         self._changed()
         return target
+
+    def saved(self) -> set[str]:
+        """The paths that the app itself filled. Workflows do not take them for new arrivals."""
+        with self.store.reading() as db:
+            return {row["path"] for row in db.execute("SELECT path FROM entry WHERE saved = 1")}
 
     def _place_of(self, path: Path) -> str | None:
         with self.store.reading() as db:
@@ -408,6 +413,11 @@ class Catalog:
         place = home / SATELLITES[found["satellite"]] / found["time_utc"][:7]
         if _size(place / source.name) == size:
             return place / source.name  # it is there, and the catalog has not seen it yet
+        if _has_link(source):
+            raise JobProblem(
+                f"{source.name} has a link to another folder in it, so it was not saved. "
+                "Use a copy without the link."
+            )
         if move and (target := _moved(home, source, place)):
             return target
         if size[1] + SPARE > shutil.disk_usage(home).free:
@@ -429,9 +439,13 @@ class Catalog:
             shutil.rmtree(draft, ignore_errors=True)
         return target
 
-    def _list(self, folder_id: str, path: Path, found: dict, stamp: str, size: int) -> None:
+    def _list(
+        self, folder_id: str, path: Path, found: dict, stamp: str, size: int, saved: bool = False
+    ) -> None:
         with self.store.transaction() as db:
-            _put(db, folder_id, path, "product", found, stamp, size)
+            # The folder may have been taken out during a long copy. The saved image still counts.
+            if db.execute("SELECT 1 FROM folder WHERE id = ?", (folder_id,)).fetchone():
+                _put(db, folder_id, path, "product", found, stamp, size, saved)
 
     # ---- looking at the folders ----
 
@@ -460,17 +474,15 @@ class Catalog:
         self._tell(number, 0, 0)
         problem = None
         try:
-            self._look(row, again)
-        except Stopped:
-            pass
-        except JobProblem as error:
-            problem = str(error)
-        except Exception as error:  # one bad folder must not end the catalog
-            log.exception("a folder of the catalog")
-            problem = f"Looking for new images did not work ({type(error).__name__})."
-        finally:
-            del self._progress[number]
-        if not self._closing:
+            try:
+                self._look(row, again)
+            except JobProblem as error:
+                problem = str(error)
+            except Stopped:
+                return
+            except Exception as error:  # one bad folder must not end the catalog
+                log.exception("a folder of the catalog")
+                problem = f"Looking for new images did not work ({type(error).__name__})."
             with self.store.transaction() as db:
                 db.execute(
                     """UPDATE folder SET problem = ?,
@@ -478,7 +490,9 @@ class Catalog:
                         WHERE id = ?""",
                     (problem, problem is not None, now(), number),
                 )
-        self._changed()
+        finally:
+            del self._progress[number]
+            self._changed()
 
     def _next(self) -> sqlite3.Row | None:
         """The folder whose look is due, the longest waiting first."""
@@ -500,8 +514,15 @@ class Catalog:
                 "SELECT path, stamp, gone, problem FROM entry WHERE folder_id = ?", (number,)
             ).fetchall()
         known = {r["path"]: r for r in rows}
-        listed = {str(path): (path, kind) for path, kind in products_in(place)}
-        away = [(1, path) for path, r in known.items() if path not in listed and not r["gone"]]
+        closed: list[Path] = []
+        listed = {str(path): (path, kind) for path, kind in products_in(place, closed)}
+        away = [
+            (1, path)
+            for path, r in known.items()
+            if path not in listed
+            and not r["gone"]
+            and not any(Path(path).is_relative_to(one) for one in closed)  # nobody knows
+        ]
         new = []
         for text, (path, kind) in listed.items():
             self._go_on()
@@ -569,8 +590,8 @@ class Catalog:
         """What the worker finds in these files. The service itself opens none (SEC-3)."""
         products = [path for path, kind in ready if kind == "product"]
         pictures = [p for p, kind in ready if kind == "picture" and p.suffix.lower() in PLACED]
-        found = inspect(products, self.worker) if products else []
-        placed = inspect(pictures, self.worker, "place") if pictures else []
+        found = self.workers.inspect(products) if products else []
+        placed = self.workers.inspect(pictures, "place") if pictures else []
         return {one["path"]: one for one in [*found, *placed]}
 
     def _tell(self, number: str, done: int, total: int) -> None:
@@ -620,6 +641,7 @@ def _put(
     found: dict,
     stamp: str,
     size: int,
+    saved: bool = False,
 ) -> None:
     """Writes down what was read. A file seen before keeps its number.
 
@@ -627,7 +649,7 @@ def _put(
     Workflows ask for what came after a moment, and would miss it.
     """
     problem, footprint = found.get("problem"), found.get("footprint")
-    box = _box(footprint) if footprint else (None,) * 4
+    box = Polygon(_corners(footprint, kind)).bounds if footprint else (None,) * 4
     values = {
         "id": uuid.uuid4().hex,
         "folder_id": folder_id,
@@ -638,6 +660,7 @@ def _put(
         "size_bytes": size,
         "stamp": stamp,
         "problem": problem,
+        "saved": saved,
         "added_utc": now(),
         **dict(zip(("west", "south", "east", "north"), box, strict=True)),
         **{
@@ -647,10 +670,12 @@ def _put(
         },
     }  # fmt: skip
     names = list(values)
-    kept = ", ".join(f"{n} = excluded.{n}" for n in names if n not in ("id", "path", "added_utc"))
+    kept = ", ".join(
+        f"{n} = excluded.{n}" for n in names if n not in ("id", "path", "saved", "added_utc")
+    )
     db.execute(
         f"""INSERT INTO entry ({", ".join(names)}) VALUES ({", ".join(":" + n for n in names)})
-            ON CONFLICT (path) DO UPDATE SET {kept}, gone = 0,
+            ON CONFLICT (path) DO UPDATE SET {kept}, gone = 0, saved = max(saved, excluded.saved),
                 added_utc = CASE WHEN problem IS NULL AND checksum IS excluded.checksum
                                  THEN added_utc ELSE excluded.added_utc END""",  # noqa: S608
         values,
@@ -677,6 +702,15 @@ def _size(path: Path) -> tuple[int, int] | None:
     """How many files and bytes. None if there is nothing."""
     signed = signature(path)
     return (_files(signed), int(signed.split()[1])) if _files(signed) else None
+
+
+def _has_link(path: Path) -> bool:
+    """A link could bring files from anywhere into a folder that others can read."""
+    for place, folders, files in os.walk(path):
+        for name in (*folders, *files):
+            if (one := Path(place, name)).is_symlink() or one.is_junction():
+                return True
+    return path.is_symlink() or path.is_junction()
 
 
 def _product(path: Path) -> Path:
@@ -731,16 +765,13 @@ def _meet(one: Path, other: Path) -> bool:
 # ---- places. An outline that crosses the date line goes on beyond 180 degrees ----
 
 
-def _corners(footprint: dict) -> list[tuple[float, float]]:
+def _corners(footprint: dict, kind: Kind) -> list[tuple[float, float]]:
+    """A satellite image is never half as wide as the world, but another picture may be."""
     ring = [(x, y) for x, y in footprint["coordinates"][0]]
     xs = [x for x, _ in ring]
-    if max(xs) - min(xs) > 180:
+    if kind == "product" and max(xs) - min(xs) > 180:
         return [(x + 360 if x < 0 else x, y) for x, y in ring]
     return ring
-
-
-def _box(footprint: dict) -> tuple[float, float, float, float]:
-    return Polygon(_corners(footprint)).bounds
 
 
 def _home_world(ring: Polygon) -> Polygon:
@@ -754,11 +785,11 @@ def _boxes(ring: Polygon) -> list[tuple[float, float, float, float]]:
     return [(west + by, south, east + by, north) for by in WORLDS]
 
 
-def _covered(ring: Polygon, footprints: list[dict]) -> list[float | None]:
+def _covered(ring: Polygon, footprints: list[tuple[dict, Kind]]) -> list[float | None]:
     """The share of the area that each image covers. None if it lies elsewhere."""
     if not footprints:
         return []
-    images = np.array([Polygon(_corners(one)) for one in footprints], dtype=object)
+    images = np.array([Polygon(_corners(*one)) for one in footprints], dtype=object)
     wrong = ~shapely.is_valid(images)
     images[wrong] = shapely.make_valid(images[wrong])
     shared = sum(shapely.area(shapely.intersection(images, translate(ring, by))) for by in WORLDS)
