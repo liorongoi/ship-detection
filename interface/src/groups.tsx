@@ -34,11 +34,19 @@ export function GroupHead({ head, images: listed, children }: { head: Group | nu
         <div className="cut"><i aria-hidden="true" />{head?.name ?? t`Not in a job`}</div>
         <span className="soft cut">{about}</span>
       </button>
-      {head && <div className="row">
-        <button className="icon" aria-label={t`Rename ${head.name}`} title={t`Rename the job`} onClick={() => rename(app, head)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4" /></svg></button>
-        <button className="icon bad" aria-label={t`Delete ${head.name}`} title={t`Delete the job`} onClick={() => remove(app, head, images)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg></button>
-      </div>}
+      {head && <div className="row"><JobTools job={head} images={images} /></div>}
     </div>
+  );
+}
+
+/** Renames or deletes a job. */
+export function JobTools({ job: head, images }: { job: Group; images: Image[] }) {
+  const app = useApp();
+  return (
+    <>
+      <button className="icon" aria-label={t`Rename ${head.name}`} title={t`Rename the job`} onClick={() => rename(app, head)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4" /></svg></button>
+      <button className="icon bad" aria-label={t`Delete ${head.name}`} title={t`Delete the job`} onClick={() => remove(app, head, images)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg></button>
+    </>
   );
 }
 

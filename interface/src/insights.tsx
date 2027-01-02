@@ -38,7 +38,8 @@ const PAIR: Record<Insights['accuracy']['pairs'][number]['kind'], string> = {
 };
 
 // Kept while other screens are open.
-let last = { topic: 'short' as Topic, first: '', skip: false, off: new Set<string>() };
+/** `image` is in the area that was chosen, if its job shows several places. */
+let last = { topic: 'short' as Topic, image: '', off: new Set<string>() };
 
 export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talking }) {
   const app = useApp();
@@ -59,30 +60,53 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
     return () => { here = false; };
   }, [app.images, app.targets]);
 
-  const group = areas?.find((a) => keyOf(a) === view.first) ?? areas?.[0];
+  // The job that is open in Review. Its area stays the same one while new images join it.
+  const its = useMemo(() => areas?.filter((a) => (app.jobId === null ? a.within === 'all' : a.within !== 'all' && (a.group_id ?? '') === app.jobId)), [areas, app.jobId]);
+  const offered = app.jobId === null && !its?.length ? areas : its; // with a single job there is no area of all
+  const group = offered?.find((a) => a.image_ids.includes(view.image)) ?? offered?.[0];
+  const chooseArea = (key: string) => {
+    const area = areas!.find((a) => keyOf(a) === key)!;
+    change({ image: area.image_ids[0]!, off: new Set() });
+    app.setJob(area.within === 'all' ? null : area.group_id ?? '');
+  };
   const chosen = useMemo(() => group?.image_ids.filter((id) => !view.off.has(id)) ?? [], [group, view.off]);
   const waiting = chosen.filter((id) => group!.to_review[id]);
   const ready = chosen.length - waiting.length;
-  const ask = !waiting.length || view.skip ? chosen.join() : '';
+  const ask = ready ? chosen.join() : '';
+  const workflow = app.workflows.find((w) => w.id === app.jobId);
+  const place = group ? `${app.jobId} ${view.image}` : '';
+  const shown = useRef({ place: '', text: '' });
 
   useEffect(() => {
-    setFound(null);
+    // What is there stays until its newer version is ready, so that a job that goes on can be read.
+    if (!ask || shown.current.place !== place) {
+      shown.current = { place, text: '' };
+      setFound(null);
+      setReport(null);
+    }
     setProblem('');
-    setReport(null);
-    if (!ask || !ready) return;
+    if (!ask) return;
     let here = true;
     setBusy(true);
     api.insights(ask.split(','), app.area)
-      .then((f) => here && setFound(f), (e: Error) => here && setProblem(e.message))
+      .then((f) => {
+        const text = JSON.stringify(f);
+        if (!here || text === shown.current.text) return;
+        shown.current.text = text;
+        setFound(f);
+        setReport(null); // it tells of the numbers before
+      }, (e: Error) => { if (here) { shown.current.text = ''; setFound(null); setProblem(e.message); } })
       .finally(() => here && setBusy(false));
     return () => { here = false; setBusy(false); };
-  }, [ask, ready, app.area, app.targets]);
+  }, [ask, ready, place, app.area, app.targets]);
 
   const write = async () => {
     setReport({ folder: '', busy: true });
     const done = await app.attempt(async () => setReport({ folder: (await api.writeReport(chosen, app.area)).folder, busy: false }));
     if (!done) setReport(null);
   };
+  const targetsIn = (ids: string[]) => ids.reduce((sum, id) => sum + group!.to_review[id]!, 0);
+  const toReview = () => app.review('gallery', app.jobId);
   const name = report?.folder.split(/[\\/]/).pop() ?? '';
   const open = () => app.attempt(() => api.openReport(name));
   const savePdf = async () => {
@@ -105,10 +129,17 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
           {group && <button className="push" aria-pressed={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? t`Done` : t`Images: ${chosen.length}`}</button>}
           {found && !choosing && !report?.folder && <button className="main" disabled={report?.busy} onClick={write}>{report?.busy ? t`Writing…` : t`Write the report`}</button>}
         </div>
-        {areas && group && (areas.length > 1 || group.within === 'group') && (
-          <select className="which" aria-label={t`Area`} value={keyOf(group)} onChange={(e) => change({ first: e.target.value, skip: false, off: new Set() })}>
+        {areas && areas.length > 0 && (areas.length > 1 || areas[0]!.within === 'group') && (
+          <select className="which" aria-label={t`Area`} value={group ? keyOf(group) : ''} onChange={(e) => chooseArea(e.target.value)}>
+            {!group && <option value="">{app.groups.find((g) => g.id === app.jobId)?.name ?? t`Not in a job`}</option>}
             {areas.map((a) => <option key={keyOf(a)} value={keyOf(a)}>{nameOf(a, areas, app.groups)}</option>)}
           </select>
+        )}
+        {found && !choosing && (waiting.length > 0 || workflow?.state === 'active') && (
+          <div className="row left-out">
+            <span className="soft two-lines">{waiting.length ? waitingFor(many(targetsIn(waiting), 'target'), waiting.length) : t`New images of this job are added here once they are reviewed.`}</span>
+            {waiting.length > 0 && <button className="push" onClick={toReview}>{t`Review`}</button>}
+          </div>
         )}
         {found && !choosing && report?.folder && (
           <div className="row written">
@@ -121,19 +152,16 @@ export function InsightsScreen({ dark, talking }: { dark: boolean; talking: Talk
           <div className="begin">
             <p>{app.moves ? t`Here you will see where targets gather, the lanes they follow and how far apart they keep.` : t`Here you will see where targets gather, how far apart they are and what changes.`}</p>
             <p className="soft">{t`Search some images of the same place for targets first, and review the targets.`}</p>
-            <button className="main" onClick={() => app.go('map')}>{t`Go to the map`}</button>
+            <button className="main" onClick={() => app.review('map')}>{t`Go to the map`}</button>
           </div>
         ) : choosing && group ? (
           <Choose group={group} off={view.off} change={(off) => change({ off })} />
-        ) : waiting.length > 0 && !view.skip ? (
+        ) : waiting.length > 0 && !ready ? (
           <div className="begin">
             <h3>{t`Review first`}</h3>
-            <p>{waitingFor(many(waiting.reduce((sum, id) => sum + group!.to_review[id]!, 0), 'target'), waiting.length)}</p>
+            <p>{waitingFor(many(targetsIn(waiting), 'target'), waiting.length)}</p>
             <p className="soft">{t`Insights count only targets that you kept, so that no false find becomes a pattern.`}</p>
-            <div className="row wrap">
-              <button className="main" onClick={() => app.go('gallery')}>{t`Review the targets`}</button>
-              {ready > 0 && <button onClick={() => change({ skip: true })}>{waiting.length === 1 ? t`Go on without this image` : t`Go on without these images`}</button>}
-            </div>
+            <button className="main" onClick={toReview}>{t`Review the targets`}</button>
           </div>
         ) : found ? (
           <Told found={found} topic={view.topic} choose={(topic) => change({ topic })} />
@@ -262,7 +290,15 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
     const known = found.grid[surface].filter((v) => v !== null).sort((a, b) => a - b);
     return known[Math.floor(known.length * 0.995)] || known.at(-1) || 1;
   }, [found, surface]);
-  useEffect(() => { if (found) chart?.setInsights(found); }, [chart, found]);
+  const went = useRef<{ chart: InsightMap; west: number; north: number } | null>(null);
+  useEffect(() => {
+    if (!found || !chart) return;
+    // An image more changes the numbers, and seldom the area.
+    const { west, north } = found.grid;
+    const before = went.current;
+    chart.setInsights(found, before?.chart !== chart || before.west !== west || before.north !== north);
+    went.current = { chart, west, north };
+  }, [chart, found]);
   useEffect(() => { if (found) chart?.setSurface(found, surface, most); }, [chart, found, surface, most]);
   useEffect(() => chart?.show({ lanes: ['short', 'crowding', 'traffic', 'odd'].includes(topic), places: ['short', 'crowding', 'standing', 'odd'].includes(topic), targets, gaps: topic === 'spacing' }), [chart, topic, targets]);
 

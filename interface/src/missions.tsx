@@ -405,7 +405,7 @@ export function Alerts({ quiet }: { quiet: boolean }) {
   const [later, setLater] = useState<Record<string, number>>({});
   const told = useRef<Record<string, number>>({});
   const fresh = useMemo(() => app.workflows.filter((w) => w.counts.unseen > 0), [app.workflows]);
-  const here = (one: Workflow) => app.screen === 'missions' && app.missionId === one.id;
+  const here = (one: Workflow) => (app.screen === 'missions' && app.missionId === one.id) || (app.screen === 'review' && app.jobId === one.id);
   useEffect(() => {
     for (const one of fresh) {
       const before = told.current[one.id] ?? 0;

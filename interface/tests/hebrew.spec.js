@@ -29,6 +29,12 @@ test.afterEach(async () => {
   expect(errors).toEqual([]);
 });
 
+/** The map is a view of Review. */
+async function open(page, name) {
+  await page.click(`nav button:has-text("${he(name === 'Map' ? 'Review' : name)}")`);
+  if (name === 'Map' || name === 'Review') await page.click(`[aria-label="${he('View')}"] >> text="${he(name === 'Map' ? 'Map' : 'Gallery')}"`);
+}
+
 /** Texts and labels in English words. Names of files, satellites, formats and keys stay as they are. */
 function english() {
   const names = /Navalytics Plus|Sentinel|Landsat|Copernicus|USGS|WorldCover|Natural Earth|Satlas|Microsoft|OpenStreetMap|OpenSeaMap|Windows|Shapefile|GeoTIFF|MBTiles|GeoPackage|GeoJSON|English|Language|(Space|Enter|Ctrl|Esc|PgUp|PgDn)|(MMSI|Position time|Latitude|East)|S[12][ABC]_\S+|C:\\\S+( report 2026)?|Not using an NVIDIA.*|Harbour orthophoto.*|AIS of the Gulf.*|Python|Storage tank.*|Truck|Flooded.*|Ships|Cargo|Tug|The plug-in roofs.*|Level|\b(zip|tar)\b|EOX.*/g;
@@ -71,7 +77,7 @@ for (const [width, height] of SIZES) {
       await expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
       expect(await page.evaluate(english), name).toEqual([]);
     };
-    const go = (name) => page.click(`nav button:has-text("${he(name)}")`);
+    const go = (name) => open(page, name);
     const next = page.locator(`.side button:text-is("${he('Next ›')}")`);
 
     await fits('home');
@@ -139,9 +145,8 @@ for (const [width, height] of SIZES) {
       expect(await page.evaluate(english), name).toEqual([]);
     };
     await page.click(`nav button:has-text("${he('Insights')}")`);
-    await expect(page.locator(`text="${he('Go on without these images')}"`)).toBeVisible();
+    await expect(page.locator('.left-out')).toBeVisible();
     await fits('insights before the review');
-    await page.click(`text="${he('Go on without these images')}"`);
     for (const topic of TOPICS) {
       await page.locator(`.topics >> text="${he(topic)}"`).click();
       await fits(`insights, ${topic}`);
@@ -167,7 +172,7 @@ for (const theme of ['light', 'dark']) {
     await page.goto(service.address);
     await expect(page.locator('.item').first()).toBeVisible();
     for (const name of ['Home', 'Map', 'Review', 'Insights', 'Settings']) {
-      await page.click(`nav button:has-text("${he(name)}")`);
+      await open(page, name);
       expect(await page.evaluate(faint), name).toEqual([]);
     }
   });
@@ -177,7 +182,7 @@ test('the word of the algorithm is in every text', async ({ page }) => {
   service.data.algorithm = { ...ALGORITHMS.ships, title: 'ספינות', classes: [{ name: 'cargo', title: 'משא' }] };
   await page.goto(service.address);
   await expect(page.locator('body')).toContainText('ספינות');
-  await page.click(`nav button:has-text("${he('Map')}")`);
+  await open(page, 'Map');
   await expect(page.locator('button:text-is("הוספת ספינה")')).toBeVisible();
   expect(await page.evaluate(() => document.body.innerText.match(/מטר(ה|ות|ת)/))).toBe(null);
 });
@@ -225,14 +230,17 @@ for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
     };
     await expect(page.locator('.item.group').first()).toBeVisible();
     await fits('home');
-    await page.click(`nav button:has-text("${he('Map')}")`);
-    await page.locator('.item.group input:enabled').first().check();
+    await open(page, 'Map');
+    await fits('the list of jobs');
+    await page.locator('.side .item input:enabled').first().check();
     await page.selectOption(`[aria-label="${he('Job for the ticked images')}"]`, 'new');
     await fits('a new job for ticked images');
-    await page.locator('.side .item.inside .name').first().click();
+    await page.locator('.side .item .name').first().click();
+    await fits('the images of a job');
+    await page.locator('.side .item .name').nth(1).click();
     await expect(page.locator('.card h3')).toBeVisible();
     await fits('an image in a job');
-    await page.locator('.item.group .bad').first().click();
+    await page.locator('.side .icon.bad').click();
     await fits('deleting a job');
     await page.keyboard.press('Escape');
     await page.click(`nav button:has-text("${he('Insights')}")`);

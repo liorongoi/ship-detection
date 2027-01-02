@@ -10432,6 +10432,11 @@
             "type": "integer",
             "title": "Targets"
           },
+          "seen": {
+            "type": "boolean",
+            "title": "Seen",
+            "description": "The operator looked since it finished or failed"
+          },
           "note": {
             "anyOf": [
               {
@@ -10461,6 +10466,7 @@
           "cloud",
           "covered",
           "targets",
+          "seen",
           "note",
           "changed_utc"
         ],

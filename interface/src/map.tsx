@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Algorithm, type Image, type Line, type Ring, type Target } from './api';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { api, type Image, type Line, type Polygon, type Ring, type Target } from './api';
 import { type Adjustment, aisKey, Chart, covers, type LayerName, type Layers, type Tool } from './chart';
 import { useKeys } from './gallery';
-import { SearchPanel } from './online';
-import { Bar, imageName, JobButtons, note, stateText } from './jobs';
-import { GroupHead, GroupOf, lines, useGroupChoice } from './groups';
-import { Pages } from './pages';
+import { imageName, JobButtons, note } from './jobs';
+import { GroupOf } from './groups';
 import { type Targets, useApp, useKept } from './state';
-import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, kindOf, metres, percent, REMOVED, REVIEW, SATELLITE, surface, time, VIEW } from './text';
+import { AIS, AIS_TARGET, BASIS, coordinates, distance, FALSE, FLAG, kindOf, metres, percent, REMOVED, REVIEW, surface, time, VIEW } from './text';
 import { finds, many, t, word } from './language';
 
 const START: Layers = {
@@ -32,7 +30,10 @@ const HELP: Partial<Record<Tool, string>> = {
 const REDRAW = finds?.wakes ? t`Drag along the target, from its stern to its bow.` : t`Drag along the target, from its start to its end.`;
 const OUTLINE = t`Drag for a rectangle, or click around the target corner by corner and double-click to finish. Press Esc when you are done.`;
 
-export function MapScreen({ dark }: { dark: boolean }) {
+/** What the panel beside the map asks of it. */
+export interface MapHandle { drawArea: () => void; showArea: (area: Polygon) => void }
+
+export function MapView({ dark, handle }: { dark: boolean; handle: Ref<MapHandle> }) {
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
@@ -48,13 +49,14 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const [adjusting, setAdjusting] = useState(false);
   const [adjustment, setAdjustment] = useState(PLAIN);
   const [base, setBase] = useKept<Base>('base', 'plain');
-  const back = (event: KeyboardEvent) => { if (!event.repeat) app.go('gallery'); };
+  const back = (event: KeyboardEvent) => { if (!event.repeat) app.review('gallery'); };
   const choose = (next: Tool) => { setTool(next); setCorrecting(null); };
   const online = app.status?.air_gapped === false;
   const switchMarks = () => app.setMarks(!app.marks);
   useKeys({ m: back, g: back, h: switchMarks, BracketLeft: () => chart?.zoom(-1), BracketRight: () => chart?.zoom(1), ...(tool !== 'move' && { Escape: () => choose('move') }) });
   const searching = online && app.search.open;
-  const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'all');
+  // The targets of other days would stand around nothing in this image.
+  const [outlines, setOutlines] = useKept<'all' | 'one'>('outlines', 'one');
   const [place, setPlace] = useState({ lat: 0, lng: 0, metres: 1 });
   const image = app.images.find((i) => i.id === app.imageId);
   const shown = image && (view && image.views.includes(view) ? view : image.views[0]);
@@ -62,13 +64,14 @@ export function MapScreen({ dark }: { dark: boolean }) {
   const alone = outlines === 'one';
   const pointed = searching ? app.search.found?.find((f) => f.id === app.search.pointed) : undefined;
   // Until an image is chosen, all outlines stay, so that the map is not empty.
-  const outlined = useMemo(() => (alone && pointed ? [] : alone && image ? [image] : app.images), [alone, pointed, image, app.images]);
+  const outlined = useMemo(() => (alone && pointed ? [] : alone && image ? [image] : app.jobImages), [alone, pointed, image, app.jobImages]);
   const foundOutlined = useMemo(() => (!searching ? [] : alone && pointed ? [pointed] : app.search.found ?? []), [searching, alone, pointed, app.search.found]);
 
   /** The image whose targets are shown. Null for all, and empty for a found image, which has none yet. */
   const only = !alone ? null : pointed ? '' : image?.id ?? null;
-  const targets = useMemo(() => targetsOf(app.targets, only), [app.targets, only]);
-  const ais = useMemo(() => targetsOf(app.ais, only), [app.ais, only]);
+  const shownIds = useMemo(() => (only !== null ? new Set([only]) : app.jobId === null ? null : new Set(app.jobImages.map((i) => i.id))), [only, app.jobId, app.jobImages]);
+  const targets = useMemo(() => targetsOf(app.targets, shownIds), [app.targets, shownIds]);
+  const ais = useMemo(() => targetsOf(app.ais, shownIds), [app.ais, shownIds]);
 
   const chosen = targets.features.find((f) => f.properties!.id === app.targetId);
   /** Whether an orthophoto of the operator shows the chosen target, or else a part of the image. */
@@ -116,13 +119,16 @@ export function MapScreen({ dark }: { dark: boolean }) {
       if (app.images.filter((i) => covers(i, middle)).length > 1) app.say(t`Several images cover this place. The target was added to the chosen one, ${imageName(image)}.`);
     });
   };
+  useImperativeHandle(handle, () => ({
+    drawArea: () => { choose('area'); app.say(HELP.area!); }, showArea: (area) => chart?.showArea(area),
+  }), [chart, app.say]);
   const heard = useRef({ ...app, draw });
   heard.current = { ...app, draw };
   useEffect(() => {
     const made = new Chart(host.current!, dark ? 'dark' : 'light', {
       target: (id) => { setAisAt(null); heard.current.setTarget(id); },
       ais: (key) => { heard.current.setTarget(null); setAisAt(key); },
-      image: (id) => heard.current.show(id),
+      image: (id) => heard.current.pick(id),
       found: (id) => heard.current.setSearch({ pointed: id }),
       area: (area) => { heard.current.setArea(area); setTool('move'); },
       line: (line) => void heard.current.draw({ line }),
@@ -150,19 +156,21 @@ export function MapScreen({ dark }: { dark: boolean }) {
   useEffect(() => chart?.showBoxes(app.boxes), [chart, app.boxes]);
   useEffect(() => chart?.setAis(ais), [chart, ais]);
   useEffect(() => { if (app.wakes) chart?.loadWakes(); }, [chart, app.wakes, app.targets]);
-  useEffect(() => chart?.onlyWakesOf(only), [chart, only]);
+  useEffect(() => chart?.onlyWakesOf(shownIds && [...shownIds]), [chart, shownIds]);
   useEffect(() => { if (layers.fixed.on) chart?.loadFixed(); }, [chart, layers.fixed.on, app.targets]);
   useEffect(() => chart?.setTool(tool, app.area, areas ? 'area' : 'line'), [chart, tool, app.area, areas]);
   useEffect(() => { // a chosen target is never hidden, for example after Undo: its image is shown
     const its = alone && !pointed && app.targets.features.find((f) => f.properties!.id === app.targetId)?.properties!.image;
-    if (its && its !== app.imageId) app.show(its, app.targetId!);
+    if (its && its !== app.imageId) app.show(its, app.targetId!, true);
   }, [alone, pointed, app.targetId]);
   useEffect(() => { if (alone && pointed) chart?.revealOutline(pointed); }, [chart, alone, pointed?.id]);
   useEffect(() => {
     if (image) chart?.showImage(image);
+    else if (chart && app.jobId !== wentTo && app.jobImages.length) chart.showImages(app.jobImages);
+    if (chart) wentTo = app.jobId;
     const target = targets.features.find((f) => f.properties!.id === app.targetId);
     if (target) chart?.showTarget(target.geometry.coordinates as [number, number]); // opened from the gallery
-  }, [chart, app.imageId]);
+  }, [chart, app.imageId, app.jobId]);
   useEffect(() => {
     const target = targets.features.find((f) => f.properties!.id === app.targetId);
     if (target) chart?.reveal(target.geometry.coordinates as [number, number]);
@@ -187,17 +195,7 @@ export function MapScreen({ dark }: { dark: boolean }) {
   };
 
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6, 2e6].find((m) => m / place.metres > 60) ?? 5e6;
-  const into = useGroupChoice();
   const help = (tool: Tool) => (tool === 'target' && areas ? OUTLINE : HELP[tool]);
-  const listed = useMemo(() => lines(app.images, [...app.groups, null], app.folded), [app.images, app.groups, app.folded]);
-  const start = async () => {
-    const ids = [...app.ticked];
-    if (await app.attempt(() => api.startJobs(ids, app.area, app.earlier, into.choice))) {
-      app.say(t`${many(ids.length, 'image')} added to the queue.`);
-      app.tick(ids, false);
-      into.clear();
-    }
-  };
   const credit = [CREDIT, online && base !== 'plain' && BASE[base].credit, online && layers.seamarks.on && '© OpenSeaMap contributors'].filter(Boolean).join(' · ');
   const switchOutlines = () => {
     setOutlines(alone ? 'all' : 'one');
@@ -205,120 +203,86 @@ export function MapScreen({ dark }: { dark: boolean }) {
     if (!alone && !searching && image) chart?.revealImage(image);
   };
   const outlineSwitch = (
-    <button className="outlines push" aria-label={t`Only the chosen image`} aria-pressed={alone} onClick={switchOutlines}
-      title={alone ? t`The map shows only the chosen image and its targets. Press to show all` : t`The map shows the outlines and targets of all images. Press to show only the chosen one`}>
+    <button className="outlines" aria-label={t`Only the chosen image`} aria-pressed={alone} onClick={switchOutlines}
+      title={alone ? t`The map shows only the chosen image and its targets. Press to show all images of the job` : t`The map shows the outlines and targets of all images of the job. Press to show only the chosen one`}>
       <svg viewBox="0 0 24 24" aria-hidden="true">{!alone && <path d="M8 8V3h13v13h-5" />}<path d={alone ? 'M5 5h14v14H5z' : 'M3 8h13v13H3z'} /></svg>
     </button>
   );
-  const free = app.images.filter((i) => canStart(i, app.algorithm)).map((i) => i.id);
-  const all = free.length > 0 && free.every((id) => app.ticked.has(id));
-
   return (
-    <div className="map">
-      <section className={`side${online ? ' tabbed' : ''}`}>
-        {online && (
-          <div className="row tabs">
-            <button aria-pressed={!searching} onClick={() => app.setSearch({ open: false })}>{t`Library`}</button>
-            <button aria-pressed={searching} onClick={() => app.setSearch({ open: true })}>{t`Search online`}{app.now.downloads.length ? ` (${app.now.downloads.length})` : ''}</button>
+    <section className="stage">
+      <div className="chart" ref={host} role="application" aria-label={t`Map. Arrow keys move, plus and minus zoom.`} />
+      <div className="tools" ref={tools}>
+        {([['move', t`Move`], ['area', t`Draw area`], ['ruler', t`Measure`], ['target', t`Add target`]] as const).map(([id, name]) => (
+          <button key={id} aria-pressed={tool === id} onClick={() => { choose(id); if (help(id)) app.say(help(id)!); }}>{name}</button>
+        ))}
+        <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>{t`Layers`}</button>
+        <button aria-pressed={adjusting} title={t`Brightness, contrast and colours of the chosen image`} onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>{t`Adjust`}</button>
+        <button aria-pressed={auto === 'on'} title={t`Fits the image to the part in sight, again after each zoom or move`} onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>{t`Auto`}</button>
+        {(app.jobImages.length > 1 || foundOutlined.length > 1) && outlineSwitch}
+        <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
+        <button aria-label={t`Zoom out`} title={t`Zoom out, with [`} onClick={() => chart?.zoom(-1)}>−</button>
+        {image && (
+          <div className="looks">
+            <div className="pair" role="group" aria-label={t`Under the image`}>
+              <button aria-pressed={!photo} title={t`Shows the map under the image`} onClick={() => lookUnder('map')}>{t`Map`}</button>
+              <button aria-pressed={photo} title={t`Shows the orthophoto under the image, or the online satellite map if there is none`} onClick={() => lookUnder('photo')}>{t`Orthophoto`}</button>
+            </div>
+            <label title={t`How much of the map or orthophoto shows through the image`}>{t`See through`}
+              <input type="range" min="0" max="100" value={clear} aria-label={t`Transparency of the image`}
+                onChange={(e) => setLayers({ ...layers, picture: { on: true, strength: 1 - Number(e.target.value) / 100 } })} />
+            </label>
+            <button aria-pressed={app.marks} title={t`Shows or hides the marks on the targets, with H`} onClick={switchMarks}>{t`Marks`}</button>
+            <button title={t`Shows the image from edge to edge`} onClick={() => chart?.showImage(image, tools.current?.offsetHeight, host.current?.parentElement?.querySelector<HTMLElement>('.card')?.offsetWidth)}>{t`Entire image`}</button>
+            {chosen && <button title={t`Back to the target`} onClick={() => chart?.showTarget(chosen.geometry.coordinates as [number, number])}>{t`Target`}</button>}
           </div>
         )}
-        {searching ? <SearchPanel draw={() => { setTool('area'); app.say(HELP.area!); }} show={(area) => chart?.showArea(area)} extra={outlineSwitch} /> : <>
-        <div className="row">
-          {free.length > 0 && <input type="checkbox" aria-label={t`Choose all images that can start`} checked={all} onChange={() => app.tick(free, !all)} />}
-          <h2>{t`Images`}</h2><span className="push" /><button onClick={app.add}>{t`Add`}</button>
-        </div>
-        <Pages items={listed} height={3.6} mark={app.imageId} at={listed.findIndex((l) => 'image' in l && l.image.id === app.imageId)} empty={t`No images yet. Press Add, or drop them in the window.`} extra={app.images.length > 1 && outlineSwitch}>
-          {(line) => {
-            if ('image' in line) return <Row key={line.image.id} image={line.image} inside={line.inside} />;
-            const its = line.images.filter((i) => canStart(i, app.algorithm)).map((i) => i.id);
-            const every = its.length > 0 && its.every((id) => app.ticked.has(id));
-            return (
-              <GroupHead key={line.head?.id ?? ''} head={line.head} images={line.images}>
-                <input type="checkbox" aria-label={t`Choose the images of ${line.head?.name ?? t`Not in a job`}`} checked={every} disabled={!its.length} onChange={() => app.tick(its, !every)} />
-              </GroupHead>
-            );
-          }}
-        </Pages>
-        <div className="begin">
-          {app.area && <div className="row"><span>{t`Only inside the drawn area`}</span><button className="plain" onClick={() => app.setArea(null)}>{t`Whole image`}</button></div>}
-          {app.ticked.size > 0 && into.field}
-          <button className="main" disabled={!app.ticked.size || into.unnamed} onClick={start}>
-            {app.ticked.size ? t`Find targets in ${many(app.ticked.size, 'image')}` : t`Tick images to start`}
-          </button>
-        </div>
-        </>}
-      </section>
-      <section className="stage">
-        <div className="chart" ref={host} role="application" aria-label={t`Map. Arrow keys move, plus and minus zoom.`} />
-        <div className="tools" ref={tools}>
-          {([['move', t`Move`], ['area', t`Draw area`], ['ruler', t`Measure`], ['target', t`Add target`]] as const).map(([id, name]) => (
-            <button key={id} aria-pressed={tool === id} onClick={() => { choose(id); if (help(id)) app.say(help(id)!); }}>{name}</button>
-          ))}
-          <button aria-pressed={layersOpen} onClick={() => { setLayersOpen(!layersOpen); setAdjusting(false); }}>{t`Layers`}</button>
-          <button aria-pressed={adjusting} title={t`Brightness, contrast and colours of the chosen image`} onClick={() => { setAdjusting(!adjusting); setLayersOpen(false); }}>{t`Adjust`}</button>
-          <button aria-pressed={auto === 'on'} title={t`Fits the image to the part in sight, again after each zoom or move`} onClick={() => setAuto(auto === 'on' ? 'off' : 'on')}>{t`Auto`}</button>
-          <button aria-label={t`Zoom in`} title={t`Zoom in, with ]`} onClick={() => chart?.zoom(1)}>+</button>
-          <button aria-label={t`Zoom out`} title={t`Zoom out, with [`} onClick={() => chart?.zoom(-1)}>−</button>
-          {image && (
-            <div className="looks">
-              <div className="pair" role="group" aria-label={t`Under the image`}>
-                <button aria-pressed={!photo} title={t`Shows the map under the image`} onClick={() => lookUnder('map')}>{t`Map`}</button>
-                <button aria-pressed={photo} title={t`Shows the orthophoto under the image, or the online satellite map if there is none`} onClick={() => lookUnder('photo')}>{t`Orthophoto`}</button>
-              </div>
-              <label title={t`How much of the map or orthophoto shows through the image`}>{t`See through`}
-                <input type="range" min="0" max="100" value={clear} aria-label={t`Transparency of the image`}
-                  onChange={(e) => setLayers({ ...layers, picture: { on: true, strength: 1 - Number(e.target.value) / 100 } })} />
-              </label>
-              <button aria-pressed={app.marks} title={t`Shows or hides the marks on the targets, with H`} onClick={switchMarks}>{t`Marks`}</button>
-              <button title={t`Shows the image from edge to edge`} onClick={() => chart?.showImage(image, tools.current?.offsetHeight, host.current?.parentElement?.querySelector<HTMLElement>('.card')?.offsetWidth)}>{t`Entire image`}</button>
-              {chosen && <button title={t`Back to the target`} onClick={() => chart?.showTarget(chosen.geometry.coordinates as [number, number])}>{t`Target`}</button>}
+      </div>
+      <div className="foot">
+        <span>{coordinates(place.lat, place.lng)}</span>
+        <span>{distance(step)}<span className="scale" style={{ display: 'block', width: step / place.metres }} /></span>
+        <span className="wide cut" title={credit}>{credit}</span>
+      </div>
+      {layersOpen ? (
+        <div className="card top">
+          {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'ais' || app.aisLayers.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
+            <div className="layer" key={name}>
+              <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
+              <input type="range" min={name === 'picture' ? 0 : 10} max="100" value={layers[name].strength * 100} aria-label={t`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
+                onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
             </div>
+          ))}
+          {online && (
+            <select aria-label={t`Map background`} value={base} onChange={(e) => setBase(e.target.value as Base)}>
+              {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+            </select>
           )}
         </div>
-        <div className="foot">
-          <span>{coordinates(place.lat, place.lng)}</span>
-          <span>{distance(step)}<span className="scale" style={{ display: 'block', width: step / place.metres }} /></span>
-          <span className="wide cut" title={credit}>{credit}</span>
-        </div>
-        {layersOpen ? (
-          <div className="card top">
-            {(Object.keys(START) as LayerName[]).filter((name) => (name !== 'orthophotos' || app.orthophotos.length > 0) && (name !== 'seamarks' || online) && (name !== 'ais' || app.aisLayers.length > 0) && (name !== 'hidden' || image?.hidden)).map((name) => (
-              <div className="layer" key={name}>
-                <label><input type="checkbox" checked={layers[name].on} onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], on: e.target.checked } })} />{LAYER_NAME[name]}</label>
-                <input type="range" min={name === 'picture' ? 0 : 10} max="100" value={layers[name].strength * 100} aria-label={t`How solid: ${LAYER_NAME[name]}`} disabled={!layers[name].on}
-                  onChange={(e) => setLayers({ ...layers, [name]: { ...layers[name], strength: Number(e.target.value) / 100 } })} />
-              </div>
+      ) : adjusting ? (
+        <div className="card top">
+          {image && shown ? <>
+            <select aria-label={t`Colours of the image`} value={shown} onChange={(e) => setView(e.target.value)}>
+              {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
+            </select>
+            {(['brightness', 'contrast', 'saturation'] as const).filter((name) => name !== 'saturation' || image.satellite !== 'S1').map((name) => (
+              <label className="layer" key={name}>{sentence(word(name))}
+                <input type="range" min="-100" max="100" value={adjustment[name]} onChange={(e) => setAdjustment({ ...adjustment, [name]: Number(e.target.value) })} />
+              </label>
             ))}
-            {online && (
-              <select aria-label={t`Map background`} value={base} onChange={(e) => setBase(e.target.value as Base)}>
-                {Object.entries(BASE).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            )}
-          </div>
-        ) : adjusting ? (
-          <div className="card top">
-            {image && shown ? <>
-              <select aria-label={t`Colours of the image`} value={shown} onChange={(e) => setView(e.target.value)}>
-                {image.views.map((v) => <option key={v} value={v}>{VIEW[v]}</option>)}
-              </select>
-              {(['brightness', 'contrast', 'saturation'] as const).filter((name) => name !== 'saturation' || image.satellite !== 'S1').map((name) => (
-                <label className="layer" key={name}>{sentence(word(name))}
-                  <input type="range" min="-100" max="100" value={adjustment[name]} onChange={(e) => setAdjustment({ ...adjustment, [name]: Number(e.target.value) })} />
-                </label>
-              ))}
-              <div className="row">
-                <label><input type="checkbox" checked={auto === 'on'} onChange={(e) => setAuto(e.target.checked ? 'on' : 'off')} />{t`Auto, for the part in sight`}</label>
-                <button className="push" disabled={adjustment === PLAIN} onClick={() => setAdjustment(PLAIN)}>{t`Reset`}</button>
-              </div>
-            </> : <span className="soft">{t`Choose an image in the list first.`}</span>}
-          </div>
-        ) : app.targetId ? <TargetCard id={app.targetId} redraw={() => { setCorrecting({ id: app.targetId!, after: correcting?.after ?? (tool === 'target' ? 'target' : 'move') }); setTool('target'); app.say(areas ? OUTLINE : REDRAW); }} /> : seen ? <AisCard target={seen} more={missed.length} next={nextMissed} draw={() => { choose('target'); app.say(help('target')!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
-      </section>
-    </div>
+            <div className="row">
+              <label><input type="checkbox" checked={auto === 'on'} onChange={(e) => setAuto(e.target.checked ? 'on' : 'off')} />{t`Auto, for the part in sight`}</label>
+              <button className="push" disabled={adjustment === PLAIN} onClick={() => setAdjustment(PLAIN)}>{t`Reset`}</button>
+            </div>
+          </> : <span className="soft">{t`Choose an image in the list first.`}</span>}
+        </div>
+      ) : app.targetId ? <TargetCard id={app.targetId} redraw={() => { setCorrecting({ id: app.targetId!, after: correcting?.after ?? (tool === 'target' ? 'target' : 'move') }); setTool('target'); app.say(areas ? OUTLINE : REDRAW); }} /> : seen ? <AisCard target={seen} more={missed.length} next={nextMissed} draw={() => { choose('target'); app.say(help('target')!); }} /> : image ? <ImageCard image={image} missed={nextMissed} /> : null}
+    </section>
   );
 }
 
-const targetsOf = (targets: Targets, image: string | null): Targets => (image === null ? targets : { ...targets, features: targets.features.filter((f) => f.properties!.image === image) });
+/** The targets of these images, or with null of all. */
+const targetsOf = (targets: Targets, images: Set<string> | null): Targets => (images === null ? targets : { ...targets, features: targets.features.filter((f) => images.has(f.properties!.image)) });
+/** The job that the map went to last. */
+let wentTo: string | null = null;
 
 const CREDIT = 'Copernicus Sentinel · USGS Landsat · ESA WorldCover · Natural Earth · Satlas';
 type Base = 'plain' | 'satellite' | 'streets';
@@ -327,26 +291,6 @@ const BASE: Record<Base, { name: string; credit: string }> = {
   satellite: { name: t`Satellite map (online)`, credit: 'Sentinel-2 cloudless by EOX (Copernicus data 2020)' },
   streets: { name: t`Street map (online)`, credit: '© OpenStreetMap contributors' },
 };
-/** Whether a run can begin: nothing is under way, and the algorithm reads this satellite. */
-const canStart = (image: Image, algorithm: Algorithm | null) => !!algorithm?.satellites.includes(image.satellite) && (image.state === 'new' || image.state === 'reviewed' || image.state === 'needs_review' || image.state === 'stopped' || image.state === 'failed');
-
-function Row({ image, inside }: { image: Image; inside: boolean }) {
-  const app = useApp();
-  const job = app.jobOf(image.id);
-  return (
-    <div className={`item${inside ? ' inside' : ''}`} data-state={image.state} aria-selected={image.id === app.imageId}>
-      <input type="checkbox" aria-label={t`Choose ${imageName(image)}`} checked={app.ticked.has(image.id)} disabled={!canStart(image, app.algorithm)}
-        onChange={(e) => app.tick([image.id], e.target.checked)} />
-      <button className="name" title={image.name} onClick={() => app.show(image.id)}>
-        <div className="cut">{SATELLITE[image.satellite]}</div>
-        <span className="soft cut">{time(image.time_utc)}</span>
-        <Bar job={job} />
-      </button>
-      <span className="state">{stateText(image, job)}</span>
-    </div>
-  );
-}
-
 function ImageCard({ image, missed }: { image: Image; missed: () => void }) {
   const app = useApp();
   const job = app.jobOf(image.id);
@@ -449,9 +393,12 @@ function TargetCard({ id, redraw }: { id: string; redraw: () => void }) {
     api.target(id).then((s) => here && setTarget(s), () => here && app.setTarget(null));
     return () => { here = false; };
   }, [id, app.targets]);
-  const waiting = useMemo(() => app.targets.features.filter((s) => s.properties!.review === 'unreviewed' && !s.properties!.removed), [app.targets]);
+  const waiting = useMemo(() => {
+    const its = new Set(app.jobImages.map((i) => i.id));
+    return app.targets.features.filter((s) => s.properties!.review === 'unreviewed' && !s.properties!.removed && its.has(s.properties!.image));
+  }, [app.targets, app.jobImages]);
   const decide = (review: Target['review']) => app.decide([id], review);
-  const following = () => { if (waiting.length) { const f = next(waiting, id); app.show(f.properties!.image, f.properties!.id); } };
+  const following = () => { if (waiting.length) { const f = next(waiting, id); app.show(f.properties!.image, f.properties!.id, true); } };
   useKeys({ a: () => decide('accepted'), d: () => decide('declined'), u: app.undo, n: following });
   if (!target || target.id !== id) return null;
   const isFixed = target.filter_reason === 'fixed_object';
@@ -497,7 +444,7 @@ function TargetCard({ id, redraw }: { id: string; redraw: () => void }) {
           </button>
         )}
         <button title={t`Draw it again, to correct its place and its size`} onClick={redraw}>{t`Redraw`}</button>
-        <button title={t`Back to the review, with M`} onClick={() => app.go('gallery')}>{t`Gallery`}</button>
+        <button title={t`Back to the review, with M`} onClick={() => app.review('gallery')}>{t`Gallery`}</button>
         <button className="push" disabled={!waiting.length} onClick={following}>{t`Next target`}</button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 // Every target as a small picture, to accept or decline with the keyboard (REV-2 to REV-6, UI-8).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { cropAddress, type Target } from './api';
 import { boxAround } from './boxes';
 import { Closer } from './closer';
@@ -30,7 +30,7 @@ const ORDER: Record<Sort, (a: Feature, b: Feature) => number> = {
 // Kept when the operator goes to the map and comes back.
 let last = { show: 'waiting' as Show, where: '', flag: '', sort: 'doubtful' as Sort };
 /** What else the operator left to look at the map. `order` has all targets of the list, from the one that was chosen on. */
-let left: { ticked: Set<string>; looking: boolean; order: string[] } | null = null;
+let left: { scope: string; ticked: Set<string>; looking: boolean; order: string[] } | null = null;
 
 /** How wide a picture is at least, in rem. */
 const PICTURES = { small: 7.2, medium: 9.2, large: 11 };
@@ -50,23 +50,34 @@ function fitting(width: number, height: number, least: number, words: number): {
 
 const CROP_M = 800; // the service cuts out this much around a target
 
-export function Gallery({ dark }: { dark: boolean }) {
+/** The targets of the chosen image, or of the whole job. `bar` comes before the choices above them, and `toMap` leaves for the map. */
+export function Gallery({ dark, bar, toMap }: { dark: boolean; bar: ReactNode; toMap: Ref<() => void> }) {
   const app = useApp();
+  const scope = `${app.jobId} ${app.single && app.imageId}`;
+  if (left?.scope !== scope) left = null; // another image was chosen there
   const [looking, setLooking] = useState(left?.looking ?? false);
   const [view, setView] = useState(last);
   const [ticked, setTicked] = useState(left?.ticked ?? new Set<string>());
   const change = (part: Partial<typeof last>) => { last = { ...view, ...part }; setView(last); setTicked(new Set()); };
   const kinds = app.algorithm?.classes ?? [];
   const images = useMemo(() => new Map(app.images.map((i) => [i.id, i])), [app.images]);
+  const satellites = [...new Set(app.jobImages.map((i) => i.satellite))];
+  // Another job may have no images of the satellite that was asked for.
+  const satellite = !app.single && satellites.some((s) => s === view.where) ? view.where : '';
+  const within = useMemo(() => new Set(app.single && app.imageId ? [app.imageId] : app.jobImages.map((i) => i.id)), [app.single, app.imageId, app.jobImages]);
   const items = useMemo(() => app.targets.features
     .filter((f) => {
       const p = f.properties!;
-      return (view.show === 'all' || state(f) === view.show)
-        && (!view.where || p.image === view.where || images.get(p.image)?.satellite === view.where || images.get(p.image)?.group_id === view.where)
+      return within.has(p.image) && (view.show === 'all' || state(f) === view.show)
+        && (!satellite || images.get(p.image)?.satellite === satellite)
         && (!view.flag || p.flags.split(';').includes(view.flag) || p.motion === view.flag || `ais ${p.ais}` === view.flag || `kind ${p.kind}` === view.flag);
     })
-    .sort(ORDER[view.sort]), [app.targets, view, images]);
+    .sort(ORDER[view.sort]), [app.targets, view, satellite, images, within]);
   const flags = useMemo(() => [...new Set(app.targets.features.flatMap((f) => (f.properties!.flags as string).split(';')))].filter(Boolean), [app.targets]);
+
+  // Ticks are for what is in sight.
+  const scoped = useRef(scope);
+  useEffect(() => { if (scope !== scoped.current) { scoped.current = scope; setTicked(new Set()); setLooking(false); } }, [scope]);
 
   // Targets may have left the list on the map. Then the next one takes the place of the one that was chosen.
   useLayoutEffect(() => {
@@ -125,12 +136,21 @@ export function Gallery({ dark }: { dark: boolean }) {
     else setTicked(new Set());
   };
   const tick = (id: string) => setTicked((old) => { const now = new Set(old); if (!now.delete(id)) now.add(id); return now; });
-  const map = (id: string) => {
+  const leave = () => {
     const ids = items.map((f) => f.properties!.id as string);
-    left = { ticked, looking, order: [...ids.slice(at), ...ids.slice(0, at).reverse()] };
-    const target = items.find((f) => f.properties!.id === id)!;
-    app.show(target.properties!.image, id);
+    left = { scope, ticked, looking, order: [...ids.slice(at), ...ids.slice(0, at).reverse()] };
   };
+  const map = (id: string) => {
+    leave();
+    const target = items.find((f) => f.properties!.id === id)!;
+    app.show(target.properties!.image, id, true);
+  };
+  // All of the image that is under review, and not only one target.
+  useImperativeHandle(toMap, () => () => {
+    leave();
+    if (here) app.show(here.properties!.image, undefined, true);
+    else app.review('map');
+  });
 
   useKeys({
     [rtl ? 'ArrowLeft' : 'ArrowRight']: () => choose(at + 1), [rtl ? 'ArrowRight' : 'ArrowLeft']: () => choose(at - 1),
@@ -151,16 +171,16 @@ export function Gallery({ dark }: { dark: boolean }) {
   return (
     <div className="gallery">
       <div className="row wrap">
-        <h2>{t`Review`}</h2>
+        {bar}
         <select aria-label={t`Show`} value={view.show} onChange={(e) => change({ show: e.target.value as Show })}>
           {Object.entries(SHOW).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <select className="short" aria-label={t`Images`} value={view.where} onChange={(e) => change({ where: e.target.value })}>
-          <option value="">{t`All images`}</option>
-          {app.groups.map((g) => <option key={g.id} value={g.id}>{t`Job: ${g.name}`}</option>)}
-          {[...new Set(app.images.map((i) => i.satellite))].map((s) => <option key={s} value={s}>{t`Only ${SATELLITE[s]!}`}</option>)}
-          {app.images.filter((i) => i.targets || i.removed).map((i) => <option key={i.id} value={i.id}>{imageName(i)}</option>)}
-        </select>
+        {satellites.length > 1 && !app.single && (
+          <select className="short" aria-label={t`Satellite`} value={satellite} onChange={(e) => change({ where: e.target.value })}>
+            <option value="">{t`All satellites`}</option>
+            {satellites.map((s) => <option key={s} value={s}>{t`Only ${SATELLITE[s]!}`}</option>)}
+          </select>
+        )}
         <select className="short" aria-label={t`Notes`} value={view.flag} onChange={(e) => change({ flag: e.target.value })}>
           <option value="">{t`Any note`}</option>
           {app.moves && <><option value="moving">{t`moving`}</option><option value="standing">{t`standing`}</option></>}

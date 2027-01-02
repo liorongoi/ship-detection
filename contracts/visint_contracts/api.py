@@ -378,6 +378,7 @@ class WorkflowItem(Record):
     cloud: float | None
     covered: float | None = Field(description="Share of the area that it shows, from 0 to 1")
     targets: int
+    seen: bool = Field(description="The operator looked since it finished or failed")
     note: str | None
     changed_utc: datetime
 

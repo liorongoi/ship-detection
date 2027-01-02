@@ -3,7 +3,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Target, type Status, type Workflow } from './api';
 import { many, t, word } from './language';
 
-export type Screen = 'home' | 'missions' | 'map' | 'gallery' | 'insights' | 'settings';
+export type Screen = 'home' | 'missions' | 'review' | 'insights' | 'settings';
+/** How Review shows its targets: as small pictures, or in their image on the map. */
+export type View = 'gallery' | 'map';
 export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
@@ -33,6 +35,18 @@ export interface App {
   /** Where AIS targets should be in the images. */
   ais: Targets;
   screen: Screen;
+  /** The job that Review and Insights are about. Null for all of them, and empty for the images in none. */
+  jobId: string | null;
+  /** Its images. */
+  jobImages: Image[];
+  setJob: (id: string | null) => void;
+  view: View;
+  /** Opens Review, also for another job. */
+  review: (view?: View, jobId?: string | null) => void;
+  /** Whether the gallery shows only the chosen image, and not its whole job. */
+  single: boolean;
+  /** Chooses an image in Review, or with null its whole job. */
+  pick: (imageId: string | null) => void;
   imageId: string | null;
   targetId: string | null;
   ticked: Set<string>;
@@ -46,8 +60,8 @@ export interface App {
   theme: Theme;
   jobOf: (imageId: string) => Job | undefined;
   go: (screen: Screen) => void;
-  /** Opens an image on the map, and perhaps one of its targets. */
-  show: (imageId: string, targetId?: string) => void;
+  /** Opens an image on the map, and perhaps one of its targets. From within Review the job stays as it was chosen. */
+  show: (imageId: string, targetId?: string, within?: boolean) => void;
   /** Saves a decision for targets at once, and remembers how to undo it. */
   decide: (ids: string[], review: Target['review']) => void;
   /** Corrects whether these targets move, which also counts as a review. */

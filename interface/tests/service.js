@@ -99,7 +99,7 @@ export function missions(data) {
   ];
   const item = (i, state, more = {}) => ({
     key: `S1C_IW_GRDH_1SDV_2026122${i}T142350`, name: `S1C_IW_GRDH_1SDV_2026122${i}T142350`, state, image_id: null, satellite: i % 2 ? 'S2' : 'S1', time_utc: `2026-12-3${i % 2}T0${i}:43:01Z`,
-    cloud: i % 2 ? 12 : null, covered: 0.87, targets: 0, note: null, changed_utc: '2027-01-02T06:00:00Z', ...more,
+    cloud: i % 2 ? 12 : null, covered: 0.87, targets: 0, seen: false, note: null, changed_utc: '2027-01-02T06:00:00Z', ...more,
   });
   data.items = [
     item(1, 'fetching'), item(2, 'registering', { image_id: 'image7' }), item(3, 'searching', { image_id: 'image0' }),

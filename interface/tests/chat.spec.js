@@ -41,7 +41,7 @@ test('an answer shows what it rests on, and its targets on the map', async ({ pa
   await expect(page.locator('.card dl')).toBeVisible(); // the target, on the map beside the answer
   await expect(page.locator('.talk .asked')).toHaveCount(2);
   await page.click('text=See it in the image');
-  await expect(page.locator('nav [aria-current]')).toHaveText('Map');
+  await expect(page.locator('nav [aria-current]')).toHaveText('Review');
   await expect(page.locator('.card dl')).toBeVisible();
   await page.click('nav button:has-text("Insights")');
   await expect(page.locator('.talk .asked')).toHaveCount(2); // the conversation stays

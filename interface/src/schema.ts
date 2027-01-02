@@ -3058,6 +3058,11 @@ export interface components {
             covered: number | null;
             /** Targets */
             targets: number;
+            /**
+             * Seen
+             * @description The operator looked since it finished or failed
+             */
+            seen: boolean;
             /** Note */
             note: string | null;
             /**
