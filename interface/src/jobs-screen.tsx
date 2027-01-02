@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useVisible } from './alerts';
 import { api, type Group, type Image, type Workflow, type WorkflowItem } from './api';
-import { Flow, MODE, type Mode } from './flow';
+import { Flow, MODE, SOURCE, type Mode } from './flow';
 import { remove, rename } from './groups';
 import { Icon } from './icon';
 import { Bar, imageName, note } from './jobs';
@@ -115,7 +115,7 @@ function Results({ one, edit }: { one: Workflow; edit: () => void }) {
     title: t`Delete the workflow of ${one.name}?`, about: t`It looks for no more images. The job stays, with its images, targets and your review.`, yes: t`Delete`,
     step: () => api.removeWorkflow(one.id),
   });
-  const found = one.plan.source === 'folder' ? plan.folder ?? t`No folder` : t`Online archive`;
+  const found = plan.source === 'folder' ? plan.folder ?? t`No folder` : SOURCE[plan.source];
   return (
     <section className="results">
       <div className="row wrap">

@@ -469,4 +469,6 @@ def outline(source: rasterio.DatasetReader, name: str) -> dict:
         ring = [(left, top), (right, top), (right, bottom), (left, bottom)]
     to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
     corners = [[round(v, 6) for v in to_degrees.transform(x, y)] for x, y in ring]
+    if not all(abs(x) <= 360 and abs(y) <= 90 for x, y in corners):  # also if it is no number
+        raise ProductError(f"{name} has no map position.")
     return {"type": "Polygon", "coordinates": [[*corners, corners[0]]]}
