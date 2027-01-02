@@ -33,6 +33,7 @@ for image; do
     docker run --rm --network none --volume navalytics-try:/home/operator "$image" \
         chown 1234:1234 /home/operator
     docker run --name navalytics-try --rm --init --network none --hostname ships \
+        --add-host ships:127.0.0.1 \
         --user 1234:1234 --cap-drop ALL --security-opt no-new-privileges \
         --env HOME=/home/operator --volume navalytics-try:/home/operator \
         --volume "$work/passwd:/etc/passwd:ro" --volume "$work:/try:ro" \
