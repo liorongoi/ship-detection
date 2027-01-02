@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { HEBREW } from '../src/he';
 import { faint } from './contrast.js';
 import { misfits } from './misfits.js';
-import { ALGORITHMS, working, records, serve } from './service.js';
+import { ALGORITHMS, catalogued, working, records, serve } from './service.js';
 
 const SIZES = [[1024, 600], [1280, 720], [1366, 768], [1536, 864], [1920, 1080], [3840, 2160], [720, 900]];
 let service;
@@ -139,6 +139,28 @@ test('a hybrid job is made with all its choices', async ({ page }) => {
     least_cover: 75, minutes: 2880, georegister: true, notify: 'screen',
   });
   expect(plan.area.coordinates[0]).toHaveLength(5);
+});
+
+test('a job searches the past of the catalog, with no area and no dates', async ({ page }) => {
+  await open(page, (data) => { data.online = false; catalogued(data); });
+  await page.click('nav button:has-text("Jobs")');
+  await page.locator('.jobview .side .main').click();
+  await page.locator('.naming input').fill('Own images');
+  await page.click('.modes button:has-text("Search the past")');
+  await next(page);
+  await page.getByLabel('Source').selectOption('catalog');
+  await expect(page.locator('.flow')).toContainText('Your catalog');
+  await expect(page.locator('.fields button:has-text("Choose a folder")')).toHaveCount(0);
+  await page.click('text=Count the images');
+  await expect(page.locator('.fields [role=status]')).toHaveText('46 images fit now');
+  await page.getByLabel('From, UTC').fill('');
+  await next(page);
+  await expect(page.locator('.process')).not.toContainText('Copy the images');
+  await next(page);
+  await page.click('text=Start the job');
+  await expect(page.locator('.results h2')).toHaveText('Own images');
+  await expect(page.locator('.results .flow')).toContainText('Your catalog');
+  expect(JSON.parse(sent('POST /api/workflows')).plan).toMatchObject({ mode: 'history', source: 'catalog', area: null, start: null });
 });
 
 test('a folder is watched, and geo-registration can say why it is not there', async ({ page }) => {

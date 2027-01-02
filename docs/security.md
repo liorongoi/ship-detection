@@ -61,3 +61,13 @@ nothing that can be exploited. Three points were hardened:
 - A file that only appears in a watched folder takes the place of a missing image of the library only
   if it is the same product with the same sizes. The operator can still point to another copy.
 - The file for support leaves out the names of watched folders and of the files found there.
+
+The catalog as a source of workflows was checked in the same way on the same day. Four points were found
+and repaired:
+
+- An image with a position outside of the earth stopped every search of the catalog with an area. It is
+  now listed as unusable.
+- A link that someone put in the place of a listed image could have led the service to a network. Each
+  folder on the way to an image is now checked first.
+- A damaged time in a restored backup could have broken the list of workflows. It is now ignored.
+- An image with an impossible year stopped searches. It is now refused.

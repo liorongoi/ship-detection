@@ -33,7 +33,7 @@ group. One thread looks after all workflows:
 | File | Task |
 |---|---|
 | `workflows.py` | When to look, what becomes of each image, what the operator is told. All of it is in `workflow` and `workflow_item`, so that the work goes on after a restart |
-| `sources.py` | How to look and how to get an image. Each source is a class behind `Source`: the online archive, and a folder |
+| `sources.py` | How to look and how to get an image. Each source is a class behind `Source`: the online archive, the catalog, and a folder |
 | `folders.py` | What lies in a folder, told by names and sizes alone |
 
 Downloads, imports and runs go through the same code as those the operator starts. To add a source,
@@ -41,7 +41,11 @@ write its class, name it in `Workflows.__init__` and in `WorkflowPlan.source`, a
 `workflow-editor.tsx`.
 
 An image has one result, so the first workflow that finds it puts it into its job. A source that
-cannot be reached costs no image a try: `ready` says so, and the images wait.
+cannot be reached costs no image a try: `ready` says so, and the images wait. They also wait while
+the folder that imports are saved in is away (`Catalog.away`).
+
+A watched folder or catalog can be where the app saves what other jobs fetched. Those images are no
+new arrivals, so `Catalog.saved` and the column `saved` leave them out.
 
 Geo-registration is an object with three methods, `GeoRegistration` in `workflows.py`, set as
 `service.workflows.geo`. Without one, the switch is off and says so.

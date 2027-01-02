@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import rasterio
 from visint_contracts.api import CatalogImport, CatalogSearch
 from visint_service import catalog as module
 from visint_service.app import Service, create_app
@@ -231,6 +232,18 @@ def test_a_damaged_catalog_begins_again(tmp_path):
     (folder / "catalog.db").write_bytes(b"not a database at all" * 100)
     assert Catalog(folder).folders() == []
     assert list(folder.glob("damaged-*.db"))
+
+
+def test_an_older_catalog_is_kept(catalog, images, sentinel2):
+    add(catalog, images)
+    place = catalog.store.path.parent
+    catalog.close()
+    with catalog.store.transaction() as db:
+        db.execute("ALTER TABLE folder DROP COLUMN first_utc")
+        db.execute("PRAGMA user_version = 1")
+    with Catalog(place).store.transaction() as db:
+        [(first, last)] = db.execute("SELECT first_utc, looked_utc FROM folder").fetchall()
+    assert first == last is not None
 
 
 def test_a_newer_catalog_is_left_alone(tmp_path):
@@ -555,6 +568,34 @@ def test_a_link_in_a_product_brings_nothing_along(service, images, tmp_path, sen
         (sentinel2 / "x").symlink_to(private)
     [answer] = service.library.add([sentinel2], copy=False)
     assert "link" in answer.problem and not list(images.iterdir())
+
+
+def test_a_link_in_the_place_of_an_image_is_not_followed(catalog, images, tmp_path, sentinel2):
+    (images / "inside").mkdir()
+    shutil.copytree(sentinel2, images / "inside" / sentinel2.name)
+    add(catalog, images)
+    [one] = catalog.search(None, ["S2"], None, None)
+    assert catalog.fetch(one.id).exists()
+    (images / "inside").rename(tmp_path / "elsewhere")
+    if os.name == "nt":
+        command = ["cmd", "/c", "mklink", "/J", str(images / "inside"), str(tmp_path / "elsewhere")]
+        subprocess.run(command, check=True, capture_output=True)
+    else:
+        (images / "inside").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(JobProblem, match="not in"):
+        catalog.fetch(one.id)
+
+
+def test_an_image_from_nowhere_is_unusable(catalog, images, sentinel2):
+    """Its place would stop each search of an area."""
+    path = shutil.copytree(sentinel2, images / sentinel2.name)
+    for band in path.rglob("*B04*"):
+        with rasterio.open(band, "r+") as image:
+            image.transform = rasterio.Affine(1e30, 0, 1e30, 0, -1e30, 1e30)
+    add(catalog, images)
+    [entry] = find(catalog, show="unusable").entries
+    assert "no map position" in entry.problem
+    assert catalog.search(HERE, ["S2"], None, None) == []
 
 
 def test_closing_ends_the_workers(tmp_path, images, sentinel2):
