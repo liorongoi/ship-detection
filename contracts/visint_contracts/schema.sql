@@ -245,6 +245,7 @@ CREATE TABLE workflow_item (
     covered     REAL,
     signature   TEXT,                                -- of a path: changes while it is copied
     earlier_key TEXT,                                -- the older radar image fetched along with it
+    began       TEXT NOT NULL DEFAULT '',            -- the downloads that were begun for it alone
     tries       INTEGER NOT NULL DEFAULT 0,
     after_utc   TEXT,                                -- not tried again before this
     note        TEXT,

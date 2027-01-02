@@ -3,7 +3,7 @@
 What protects the app, how it is checked, and what is left. The app comes from Navalytics,
 which was checked on 24 December 2026 and then audited by a reviewer who did not write the code. **The
 plug-ins and the change between their libraries were added after that audit, and nobody has audited
-them yet.**
+them yet.** The workflows were audited on 2 January 2027: see the end.
 
 | Risk | Protection | Checked by |
 |---|---|---|
@@ -17,7 +17,7 @@ them yet.**
 | A map service leads the app elsewhere | On the own network `internet.py` asks only the server that the operator typed. On the internet, which needs the switch and https, the answer of a service may name another server for its pictures. That one is asked without the password and the key. In both cases the name is looked up, all its addresses are checked, and the connection goes to the address that was checked, so a name cannot change in between. A service of the internet never leads into the own network, and addresses of the machine itself (link-local) are refused for both. Behind a proxy the proxy looks the name up; the app then refuses only what it can see to be near. Redirects stay on the same server. Answers have a limit on their size and time | `test_map_services.py`, `test_registration.py` |
 | A map or an image names a file as its map projection | PROJ would open it, also on a network. From a service only numbers of EPSG are taken, and `rasters.py` refuses an image whose projection names a file | `test_map_services.py` |
 | A backup starts a registration | After a restore nothing waits or runs, and no run follows one. What was measured is read as numbers | `test_backup.py` |
-| A mission from a backup contacts something by itself | It is restored paused, and a folder on a network is taken out of it. The operator has to start it again. Files in a watched folder are opened by the same separate process as any foreign file | `test_workflows.py` |
+| The workflow of a job from a backup contacts something by itself | It is restored paused, and a folder on a network is taken out of it. The operator has to start it again. Files in a watched folder are opened by the same separate process as any foreign file. The service reads only names, sizes and times there, and follows no link, because a link may lead to a network | `test_workflows.py` |
 | Administrator rights (SEC-6) | The installer writes to the user's own folder, and offers no other | `installer/try.ps1` |
 | Known weaknesses or changed files in the libraries (SEC-8) | `installer/requirements*.txt` fix each version and its checksum. `installer/check.py` compares the model files with their plug-in and the area package with the approved one. Each installer build stops at a known weakness or a wrong checksum. `components.txt` in the installed copy lists all libraries and licences | `pip-audit`, `npm audit` |
 
@@ -45,3 +45,18 @@ high, 3 of medium and 8 of low severity, all in the handling of crafted files, t
 page and the build of the installer. A second look at the repairs the same day confirmed them and
 found 3 smaller points of medium and 5 of low severity, which are repaired too. The protections
 above hold the repairs, and the tests named there repeat the attacks.
+
+## The audit of the workflows
+
+On 2 January 2027 the code of the workflows had two reviews of its logic and one of its security, each
+by an automated reviewer (Claude) that had not written it. **No person and no outside company
+has audited it.** The review of the security was of the code alone: nothing was attacked in a running copy.
+
+It looked at restored plans and items, names in a watched folder, answers of the online catalogue,
+calls from other pages, and what reaches the outside, the logs and the file for support. It found
+nothing that can be exploited. Three points were hardened:
+
+- A link inside a product folder is not followed, and a linked file in a watched folder is ignored.
+- A file that only appears in a watched folder takes the place of a missing image of the library only
+  if it is the same product with the same sizes. The operator can still point to another copy.
+- The file for support leaves out the names of watched folders and of the files found there.

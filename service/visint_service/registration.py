@@ -32,10 +32,10 @@ from .internet import NoAnswer
 from .jobs import JobManager, JobProblem, move_to_group, now
 from .map_model import Kept, Piece
 from .map_pieces import pieces_of
+from .map_sources import Sources, height_files
 from .moves import move, move_of, searched_before
 from .processes import QUIET, WORKER
 from .shapefiles import ShapefileWriter
-from .sources import Sources, height_files
 from .store import Store, own
 
 log = logging.getLogger("visint.registration")

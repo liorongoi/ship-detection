@@ -24,12 +24,13 @@ from visint_contracts.api import (
     WorkflowRequest,
 )
 from visint_service import map_addresses, registration, workflows
+from visint_service import sources as workflow_sources
 from visint_service.internet import Internet
 from visint_service.jobs import JobProblem
 from visint_service.map_model import COPERNICUS, Kept
 from visint_service.map_pieces import pieces_of
+from visint_service.map_sources import Sources
 from visint_service.sealed import seal
-from visint_service.sources import Sources
 from visint_worker import register
 from visint_worker.products import recognise
 
@@ -402,7 +403,7 @@ def test_what_cannot_be_registered_says_why(bench, place, server):
 
 
 def test_a_workflow_registers_before_it_searches(bench, place, server, tmp_path, monkeypatch):
-    monkeypatch.setattr(workflows, "SETTLE_S", 0)
+    monkeypatch.setattr(workflow_sources, "SETTLE_S", 0)
     monkeypatch.setattr(workflows, "TURN_S", 0.05)
     options = {"reference": added(bench, server).id, "heights": None, "target_m": 30}
     flow = bench.service.workflows

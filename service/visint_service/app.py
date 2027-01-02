@@ -106,6 +106,7 @@ from .insights import InsightsMaker
 from .internet import Internet
 from .jobs import JobManager, JobProblem
 from .library import Library
+from .map_sources import Sources
 from .matcher import Matcher
 from .moves import move_of
 from .orthophotos import Orthophotos
@@ -115,7 +116,6 @@ from .processes import WORKER
 from .registration import Registrations
 from .security import LocalOnly
 from .shapefiles import ShapefileWriter
-from .sources import Sources
 from .store import Store
 from .targets import Targets
 from .trainer import Trainer

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api, follow, type AisLayer, type Algorithm, type FoundImage, type Group, type Image, type Job, type Now, type Orthophoto, type Polygon, type Source, type Target, type Status, type Workflow } from './api';
 import { many, t, word } from './language';
 
-export type Screen = 'home' | 'missions' | 'map' | 'gallery' | 'insights' | 'settings';
+export type Screen = 'home' | 'jobs' | 'map' | 'gallery' | 'insights' | 'settings';
 export type Targets = GeoJSON.FeatureCollection<GeoJSON.Point>;
 export const NO_TARGETS: Targets = { type: 'FeatureCollection', features: [] };
 
@@ -21,9 +21,9 @@ export interface App {
   groups: Group[];
   /** What jobs do by themselves, the newest first. */
   workflows: Workflow[];
-  /** The job whose workflow is open on the Missions screen. */
-  missionId: string | null;
-  openMission: (id: string | null) => void;
+  /** The job that is open on the Jobs screen. */
+  groupId: string | null;
+  openJob: (id: string | null) => void;
   /** Those whose images are folded away in the lists. The empty name stands for the images in none. */
   folded: Set<string>;
   fold: (id: string, away: boolean) => void;

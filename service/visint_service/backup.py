@@ -28,6 +28,7 @@ from .jobs import JobProblem
 from .processes import WORKER
 from .shapefiles import free_name
 from .store import Store, StoreError, safe_parts
+from .workflows import ask_again
 
 DATABASE = "project.db"
 READY, DRAFT = ".restore-ready", ".restore-draft"
@@ -407,10 +408,13 @@ def _quiet_workflows(db: sqlite3.Connection, known: set[str]) -> None:
             "UPDATE main.workflow SET plan = ?, state = 'paused' WHERE group_id = ?",
             (plan.model_dump_json(), group_id),
         )
-    # What was under way is found again by the next look.
-    db.execute(
-        "DELETE FROM main.workflow_item WHERE state NOT IN ('before', 'done', 'failed', 'skipped')"
-    )
+        # What was under way is found again by the next look.
+        db.execute(
+            """UPDATE main.workflow_item SET state = 'found' WHERE group_id = ?
+                  AND state IN ('fetching', 'ready', 'registering', 'searching')""",
+            (group_id,),
+        )
+        ask_again(db, group_id, plan)
 
 
 def own_disk(path: str) -> bool:

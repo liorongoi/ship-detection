@@ -25,13 +25,23 @@ What the screens call a **job** holds several runs, and is a **group** in the co
 **run** on one image on the screens. An image keeps only its last result, so the group belongs to
 the image, and all runs of an image are in the same one.
 
-## Missions
+## Workflows
 
-A **mission** on the screens is a **workflow** in the code (`workflows.py`, `missions.tsx`). It belongs
-to one group and has the same id. One thread of the service looks for images when it is time, and
-writes each one down in `workflow_item`. It then takes each item a step further: a download, the
-import, the optional geo-registration, the run. Every step is stored, so a mission goes on after a restart.
-Downloads, imports and runs go through the same code as those the operator starts.
+A job can have a **workflow**, which finds new images and has them searched. It has the id of its
+group. One thread looks after all workflows:
+
+| File | Task |
+|---|---|
+| `workflows.py` | When to look, what becomes of each image, what the operator is told. All of it is in `workflow` and `workflow_item`, so that the work goes on after a restart |
+| `sources.py` | How to look and how to get an image. Each source is a class behind `Source`: the online archive, and a folder |
+| `folders.py` | What lies in a folder, told by names and sizes alone |
+
+Downloads, imports and runs go through the same code as those the operator starts. To add a source,
+write its class, name it in `Workflows.__init__` and in `WorkflowPlan.source`, and offer it in
+`workflow-editor.tsx`.
+
+An image has one result, so the first workflow that finds it puts it into its job. A source that
+cannot be reached costs no image a try: `ready` says so, and the images wait.
 
 Geo-registration is an object with three methods, `GeoRegistration` in `workflows.py`, set as
 `service.workflows.geo`. Without one, the switch is off and says so.
@@ -39,7 +49,7 @@ Geo-registration is an object with three methods, `GeoRegistration` in `workflow
 ## Geo-registration
 
 `registration.py` takes the images one after the other. A worker (`register.py plan`) chooses up to 60
-squares of 2.56 km with coast or land, `sources.py` fetches the map and the heights there, and the
+squares of 2.56 km with coast or land, `map_sources.py` fetches the map and the heights there, and the
 worker (`fit`) measures how far the image must be moved. The move, in metres to the east and north, is
 kept in the table `registration`. `moves.py` applies it to everything that is shown or stored, and the
 runs get it in `order.json`. Product files are never changed. `image_use.py` keeps a run and a
@@ -67,7 +77,7 @@ itself has errors too, which these numbers do not show: they say how well the im
 
 The map services are in layers, and each file knows only those above it: `map_model.py` (what a source
 is), `map_addresses.py` (addresses, and passwords in them), `map_services.py` (what a service says of
-itself), `map_pieces.py` (what to ask for a place), `sources.py` (the list, and every question), and
+itself), `map_pieces.py` (what to ask for a place), `map_sources.py` (the list, and every question), and
 `registration.py`. Only `internet.py` opens a connection. A new kind of service needs a reader in
 `map_services.py`, a branch in `map_pieces.py` and an answer in `tests/map_server.py`.
 

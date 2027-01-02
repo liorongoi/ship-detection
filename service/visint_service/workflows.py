@@ -13,17 +13,14 @@ the work goes on after the app was closed.
 from __future__ import annotations
 
 import logging
-import os
 import sqlite3
 import threading
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Literal, Protocol
 
 from visint_contracts.api import (
-    FoundImage,
     GroupChoice,
     JobAction,
     JobRequest,
@@ -36,52 +33,46 @@ from visint_contracts.api import (
     WorkflowRequest,
 )
 
-from . import search
 from .downloads import Downloads
 from .groups import Groups
 from .internet import Internet
 from .jobs import JobManager, JobProblem, _ring, chosen_group, now
 from .library import Library
 from .plugins import Plugins
-from .processes import WORKER, inspect
+from .processes import WORKER
+from .sources import (
+    LATE,
+    NOTES,
+    WATCHING,
+    Arrived,
+    Change,
+    Folder,
+    Gone,
+    LeftOut,
+    OnlineArchive,
+    Source,
+    TryLater,
+    text,
+    utc,
+)
 from .store import Store
 
 log = logging.getLogger("visint.workflows")
 
 TURN_S = 1.0
-SETTLE_S = 10  # a file that did not change for so long has been copied completely
 TELL_S = 2.0  # the page reads everything again after a change, so not more often
 AWAY_S = 15  # a page that is loaded again is gone for a moment
-AT_ONCE = 2  # images that are fetched at the same time for one workflow
-# An archive gets an image hours or days after it was taken, so each look goes back this far.
-LATE = timedelta(days=10)
 GRACE = timedelta(days=2)  # after the last day, for the images of that day
-LEAST_ONLINE = 15  # minutes, so that the provider is not asked all the time
-FOLDER_TRIES, ONLINE_TRIES = 2, 5
-WHOLE = 0.995  # of the area. The corners of an outline are rounded
-DEEPEST = 6  # folders in folders
-ARCHIVES = (".zip", ".tar", ".tar.gz", ".tgz")
-MOVIES = (".mp4", ".mov", ".avi", ".mkv", ".ts", ".mpg", ".mpeg", ".m4v", ".wmv")
-PICTURES = (".tif", ".tiff", ".jpg", ".jpeg", ".png", ".jp2", ".ntf", ".nitf")
-RADAR, OPTICAL = ("S1",), ("S2", "L8", "L9")
+PROBLEM_WAIT = timedelta(minutes=10)  # the longest until it looks again after a problem
+YEARS = range(1970, 2101)  # a date far outside is a slip, and cannot be counted with
 UNDER_WAY = ("arriving", "found", "fetching", "ready", "registering", "searching")
 
-NOTES = {
-    "movie": "This is a movie. The algorithm needs Sentinel or Landsat images, so it is left out.",
-    "picture": "This picture has no satellite data with it, so it is left out.",
-    "kind": "This kind of image is not asked for, so it is left out.",
-    "early": "It was taken before the chosen time.",
-    "late": "It was taken after the chosen time.",
-    "cloud": "It has more cloud than allowed.",
-    "cover": "It shows too little of the area.",
-    "elsewhere": "It already belongs to another job, so it is left there.",
-    "twice": "It was searched in this job before.",
-    "removed": "It was removed from the library.",
-    "no_run": "Its run was deleted.",
-    "stopped": "Its run was stopped.",
-    "no_download": "Its download was taken off the list.",
-    "run_failed": "Its run failed.",
-}
+ELSEWHERE = "It already belongs to another job, so it is left there."
+TWICE = "It was searched in this job before."
+REMOVED = "It was removed from the library."
+NO_RUN = "Its run was deleted."
+STOPPED = "Its run was stopped."
+RUN_FAILED = "Its run failed."
 
 
 class GeoRegistration(Protocol):
@@ -111,8 +102,11 @@ class Workflows:
         worker: Sequence[str] = WORKER,
     ) -> None:
         self.store, self.library, self.jobs, self.groups = store, library, jobs, groups
-        self.downloads, self.internet, self.plugins = downloads, internet, plugins
-        self.worker = tuple(worker)
+        self.sources: dict[str, Source] = {
+            "online": OnlineArchive(store, library, downloads, internet, plugins),
+            "folder": Folder(library, plugins, worker),
+        }
+        groups.leaving = self.remove
         self.geo: GeoRegistration | None = None
         self.open_page: Callable[[], None] | None = None  # set by whoever shows the page
         self._changed = changed
@@ -124,7 +118,10 @@ class Workflows:
         self._thread = threading.Thread(target=self._loop, name="workflows", daemon=True)
 
     def start(self) -> None:
-        self._resume_runs()
+        with self.store.transaction() as db:
+            active = db.execute("SELECT group_id FROM workflow WHERE state = 'active'").fetchall()
+        for row in active:
+            self._resume_runs(row["group_id"])
         self._thread.start()
 
     def close(self) -> None:
@@ -134,14 +131,14 @@ class Workflows:
         if self._thread.is_alive():
             self._thread.join(timeout=10)
 
-    def _resume_runs(self) -> None:
+    def _resume_runs(self, group_id: str) -> None:
         """Runs wait for the operator after a restart, but those of a workflow go on alone."""
         with self.store.transaction() as db:
             runs = db.execute(
                 """SELECT job.id FROM job JOIN workflow_item i ON i.image_id = job.image_id
-                     JOIN workflow w ON w.group_id = i.group_id
-                    WHERE w.state = 'active' AND i.state = 'searching' AND job.state = 'paused'
-                    ORDER BY job.position"""
+                    WHERE i.group_id = ? AND i.state = 'searching' AND job.state = 'paused'
+                    ORDER BY job.position""",
+                (group_id,),
             ).fetchall()
         for run in runs:
             try:
@@ -255,22 +252,33 @@ class Workflows:
     def change(self, group_id: str, plan: WorkflowPlan) -> Workflow:
         """Other images are wanted if the search changed, so those left out get another chance."""
         self._check(plan)
+        unwanted = []
         with self.store.transaction() as db:
-            old = WorkflowPlan.model_validate_json(self._row(db, group_id)["plan"])
+            row = self._row(db, group_id)
+            old = WorkflowPlan.model_validate_json(row["plan"])
             same = {name: getattr(old, name) for name in ASIDE}
-            anew = plan.model_copy(update=same) != old
-            db.execute(
-                """UPDATE workflow SET plan = ?, state = 'active', next_utc = ?, problem = NULL,
-                          looked_utc = CASE WHEN ? THEN NULL ELSE looked_utc END
-                    WHERE group_id = ?""",
-                (plan.model_dump_json(), now(), anew, group_id),
-            )
-            if anew:
+            if plan.model_copy(update=same) != old:
+                ask_again(db, group_id, plan, old)
+            if plan.source != old.source:
+                unwanted = self._fetched(db, group_id)
                 db.execute(
-                    "DELETE FROM workflow_item WHERE group_id = ? AND state IN"
-                    " ('before', 'arriving', 'found', 'skipped')",
+                    "DELETE FROM workflow_item WHERE group_id = ? AND state = 'fetching'",
                     (group_id,),
                 )
+            if plan.until != old.until:
+                db.execute(
+                    "DELETE FROM workflow_item WHERE group_id = ? AND state = 'skipped'"
+                    " AND note = ?",
+                    (group_id, NOTES["late"]),
+                )
+            db.execute(
+                """UPDATE workflow SET plan = ?, state = 'active', next_utc = ?, problem = NULL
+                    WHERE group_id = ?""",
+                (plan.model_dump_json(), now(), group_id),
+            )
+        self._let_go(old, unwanted)
+        if row["state"] == "paused":
+            self._resume_runs(group_id)
         return self._after(group_id)
 
     def act(self, group_id: str, action: WorkflowAction) -> None:
@@ -292,22 +300,51 @@ class Workflows:
                     "UPDATE workflow SET state = 'active', next_utc = ? WHERE group_id = ?",
                     (now(), group_id),
                 )
+        if action == WorkflowAction.RESUME:
+            self._resume_runs(group_id)
         self._after(None)
 
     def remove(self, group_id: str) -> None:
-        """Ends the workflow. The job keeps its images and results."""
+        """Ends the workflow and its downloads. The job keeps its images and results."""
         with self.store.transaction() as db:
+            row = db.execute("SELECT plan FROM workflow WHERE group_id = ?", (group_id,)).fetchone()
+            if row is None:
+                return
+            unwanted = self._fetched(db, group_id)
             db.execute("DELETE FROM workflow WHERE group_id = ?", (group_id,))
+        self._let_go(WorkflowPlan.model_validate_json(row["plan"]), unwanted)
         self._after(None)
+
+    def _fetched(self, db: sqlite3.Connection, group_id: str) -> list[str]:
+        """The downloads that were begun for this workflow and that nobody else waits for."""
+        rows = db.execute(
+            "SELECT began FROM workflow_item WHERE group_id = ? AND state = 'fetching'",
+            (group_id,),
+        ).fetchall()
+        return self._alone(db, [one for row in rows for one in row["began"].split()], group_id)
+
+    @staticmethod
+    def _alone(db: sqlite3.Connection, numbers: Sequence[str], group_id: str) -> list[str]:
+        others = db.execute(
+            """SELECT key, earlier_key FROM workflow_item
+                WHERE group_id <> ? AND state = 'fetching'""",
+            (group_id,),
+        ).fetchall()
+        needed = {one for row in others for one in row}
+        return [one for one in numbers if one not in needed]
+
+    def _let_go(self, plan: WorkflowPlan, keys: Sequence[str]) -> None:
+        if keys:
+            self.sources[plan.source].let_go(keys)
 
     def preview(self, plan: WorkflowPlan) -> WorkflowPreview:
         """How many images an online archive has that fit, before the work begins."""
         self._check(plan)
         if plan.source != "online":
             raise JobProblem("Only an online archive can tell this beforehand.")
-        end = _utc(plan.until) or datetime.now(UTC)
-        start = _utc(plan.start) or end - timedelta(days=30)
-        found = self._online(plan, start, end)
+        end = min(utc(plan.until) or datetime.now(UTC), datetime.now(UTC))
+        start = utc(plan.start) or end - timedelta(days=30)
+        found = self.sources["online"].fitting(plan, start, end)
         return WorkflowPreview(
             images=len(found),
             first_utc=found[0].time_utc if found else None,
@@ -328,33 +365,23 @@ class Workflows:
 
     def _check(self, plan: WorkflowPlan) -> None:
         """Refuses what could never work, while the operator is still there."""
+        source = self.sources[plan.source]
         if plan.mode == "folder" and plan.source != "folder":
             raise JobProblem("Choose the folder to watch.")
-        if plan.source == "folder" and not (plan.folder and os.path.isdir(plan.folder)):
-            raise JobProblem(
-                "The folder cannot be reached. Check the drive, or choose another one."
-            )
+        if any(moment and moment.year not in YEARS for moment in (plan.start, plan.until)):
+            raise JobProblem("Choose dates between 1970 and 2100.")
         if plan.area:
             _ring(plan.area)
-        elif plan.source == "online":
-            raise JobProblem("Choose the area first.")
-        if not self._satellites(plan):
+        source.check(plan)
+        if not source.satellites(plan):
             raise JobProblem("The algorithm in use cannot read the chosen kinds of images.")
-        start, until = _utc(plan.start), _utc(plan.until)
-        if plan.mode in ("history", "hybrid") and plan.source == "online" and start is None:
-            raise JobProblem("Choose the first date.")
+        start, until = utc(plan.start), utc(plan.until)
         if start and until and until <= start:
             raise JobProblem("The first date must be before the last date.")
-        if plan.source == "online" and plan.minutes < LEAST_ONLINE:
+        if plan.minutes < source.least_minutes:
             raise JobProblem("An online archive can be asked every 15 minutes at most.")
         if plan.georegister and (problem := self.geo_problem()):
             raise JobProblem(problem)
-
-    def _satellites(self, plan: WorkflowPlan) -> list[str]:
-        """Those of the chosen kinds that the algorithm reads and the source can have."""
-        kinds = (RADAR if plan.radar else ()) + (OPTICAL if plan.optical else ())
-        online = search.COLLECTIONS if plan.source == "online" else kinds
-        return [s for s in kinds if s in online and self.plugins.detector(s)]
 
     # ---- the work ----
 
@@ -380,14 +407,37 @@ class Workflows:
 
     def _turn(self) -> None:
         with self.store.transaction() as db:
-            rows = db.execute("SELECT * FROM workflow WHERE state = 'active'").fetchall()
+            # The operator can still press Try again after the end.
+            rows = db.execute(
+                """SELECT * FROM workflow w WHERE state = 'active' OR state = 'ended' AND EXISTS
+                       (SELECT 1 FROM workflow_item i WHERE i.group_id = w.group_id
+                           AND i.state IN ('failed', 'searching'))"""
+            ).fetchall()
         for row in rows:
             if self._closing:
                 return
-            plan = WorkflowPlan.model_validate_json(row["plan"])
-            if row["next_utc"] <= now():
-                self._look(row, plan)
-            self._go_on(row["group_id"], plan)
+            try:
+                self._work_on(row)
+            except Exception as error:  # one workflow must not hold up the others
+                log.exception("workflow %s", row["group_id"])
+                with self.store.transaction() as db:
+                    db.execute(
+                        "UPDATE workflow SET next_utc = ?, problem = ? WHERE group_id = ?",
+                        (
+                            text(datetime.now(UTC) + PROBLEM_WAIT),
+                            f"This did not work ({type(error).__name__}).",
+                            row["group_id"],
+                        ),
+                    )
+                self._dirty = True
+
+    def _work_on(self, row: sqlite3.Row) -> None:
+        plan = WorkflowPlan.model_validate_json(row["plan"])
+        active = row["state"] == "active"
+        if active and row["next_utc"] <= now():
+            self._look(row, plan)
+        self._go_on(row["group_id"], plan)
+        if active:
             self._finish(row["group_id"], plan)
 
     def _look(self, row: sqlite3.Row, plan: WorkflowPlan) -> None:
@@ -398,10 +448,7 @@ class Workflows:
         looked = datetime.fromisoformat(row["looked_utc"]) if row["looked_utc"] else None
         wait, problem = timedelta(minutes=plan.minutes), None
         try:
-            if plan.source == "online":
-                items = self._look_online(plan, looked, began)
-            else:
-                items = self._look_in_folder(plan, looked)
+            items = self.sources[plan.source].look(plan, looked, began)
         except JobProblem as error:
             problem = str(error)
         except Exception as error:
@@ -411,7 +458,7 @@ class Workflows:
             self._looking = None
         end = self._end(plan)
         if problem:
-            wait = min(wait, timedelta(minutes=10))
+            wait = min(wait, PROBLEM_WAIT)
         following = began + wait
         if end and began < end:
             following = min(following, end)
@@ -421,7 +468,7 @@ class Workflows:
                 """UPDATE workflow SET next_utc = ?, problem = ?,
                           looked_utc = CASE WHEN ? THEN looked_utc ELSE ? END
                     WHERE group_id = ? AND plan = ? AND state = 'active'""",
-                (_text(following), problem, bool(problem), _text(began), group_id, row["plan"]),
+                (text(following), problem, bool(problem), text(began), group_id, row["plan"]),
             )
             if kept.rowcount and not problem:
                 self._note_down(db, group_id, items)
@@ -447,59 +494,11 @@ class Workflows:
                 values,
             )
 
-    def _look_online(
-        self, plan: WorkflowPlan, looked: datetime | None, began: datetime
-    ) -> list[dict]:
-        since, until = _utc(plan.start), _utc(plan.until)
-        if looked is None:
-            start = since if plan.mode != "monitor" else began - LATE
-        else:
-            start = max(looked - LATE, since) if since else looked - LATE
-            if plan.mode == "history":
-                start = since
-        end = min(until, began) if until else began
-        # What an archive already has when a monitor begins is not new.
-        state = "before" if plan.mode == "monitor" and looked is None else "found"
-        return [
-            {
-                "key": one.id, "name": one.id, "state": state, "satellite": one.satellite,
-                "time_utc": _text(one.time_utc), "cloud": one.cloud, "covered": one.covered,
-            }
-            for one in self._online(plan, start, end)
-        ]  # fmt: skip
-
-    def _online(self, plan: WorkflowPlan, start: datetime, end: datetime) -> list[FoundImage]:
-        found = search.every(
-            self.internet, plan.area, self._satellites(plan), start, end, plan.most_cloud
-        )
-        return [one for one in found if _covers(plan, one.covered)]
-
-    def _look_in_folder(self, plan: WorkflowPlan, looked: datetime | None) -> list[dict]:
-        folder = Path(plan.folder or "")
-        if not folder.is_dir():
-            raise JobProblem(
-                "The folder cannot be reached. Check the drive, or choose another one."
-            )
-        leave = looked is None and (
-            plan.mode == "monitor" or (plan.mode == "folder" and not plan.existing)
-        )
-        items = []
-        for path, kind in products_in(folder):
-            item = {"key": str(path), "name": path.name, "signature": signature(path)}
-            if leave:
-                item["state"] = "before"
-            elif kind == "product":
-                item["state"] = "arriving"
-            elif plan.mode == "folder":
-                item |= {"state": "skipped", "note": NOTES[kind]}
-            else:
-                continue  # an archive may hold anything
-            items.append(item)
-        return items
-
     def _go_on(self, group_id: str, plan: WorkflowPlan) -> None:
         """Takes each item one step further, if its step has ended."""
+        source = self.sources[plan.source]
         with self.store.transaction() as db:
+            self._tried_again(db, group_id)
             rows = db.execute(
                 f"SELECT * FROM workflow_item WHERE group_id = ? AND state IN {UNDER_WAY}"  # noqa: S608
                 " AND state <> 'found'",
@@ -509,28 +508,56 @@ class Workflows:
             rows += db.execute(
                 """SELECT * FROM workflow_item WHERE group_id = ? AND state = 'found'
                     AND (after_utc IS NULL OR after_utc <= ?) ORDER BY time_utc, key LIMIT ?""",
-                # A file is read at once and takes a moment, so the others get their turn.
-                (group_id, now(), AT_ONCE - fetching if plan.source == "online" else 1),
+                (group_id, now(), max(0, source.at_once - fetching)),
             ).fetchall()
-            self._tried_again(db, group_id)
+        ready = not rows or source.ready(plan)
         for row in rows:
             if self._closing:
                 return
-            step = getattr(self, f"_{row['state']}")
             try:
-                change = step(plan, row)
+                if row["state"] in ("arriving", "found", "fetching"):
+                    if ready or row["state"] == "fetching":
+                        self._from_source(source, plan, row)
+                elif change := getattr(self, f"_{row['state']}")(plan, row):
+                    self._set(row, change)
             except JobProblem as problem:
-                change = {"state": "failed", "note": str(problem)}
+                self._set(row, {"state": "failed", "note": str(problem)})
             except Exception as error:
-                log.exception("image %s of workflow %s", row["key"], group_id)
-                change = {"state": "failed", "note": f"This did not work ({type(error).__name__})."}
-            if change:
-                self._set(row, change)
+                log.exception("an image of workflow %s", group_id)
+                self._set(
+                    row,
+                    {"state": "failed", "note": f"This did not work ({type(error).__name__})."},
+                )
 
-    def _set(self, row: sqlite3.Row, change: dict) -> None:
+    def _from_source(self, source: Source, plan: WorkflowPlan, row: sqlite3.Row) -> None:
+        try:
+            step = source.step(plan, row)
+        except TryLater as problem:
+            self._set(row, problem.about | self._later(source, plan, row, str(problem)))
+            return
+        if isinstance(step, Arrived):
+            self._set(row, step.about | self._known(row, step.image_id))
+        elif isinstance(step, LeftOut):
+            self._set(row, step.about | {"state": "skipped", "note": step.why})
+        elif isinstance(step, Change):
+            kept = self._set(row, step.values)
+            if not kept and step.values.get("began"):  # the workflow was deleted in this moment
+                with self.store.transaction() as db:
+                    unwanted = self._alone(db, step.values["began"].split(), row["group_id"])
+                source.let_go(unwanted)
+        elif isinstance(step, Gone):
+            with self.store.transaction() as db:
+                db.execute(
+                    "DELETE FROM workflow_item WHERE group_id = ? AND key = ?",
+                    (row["group_id"], row["key"]),
+                )
+            self._dirty = True
+
+    def _set(self, row: sqlite3.Row, change: dict) -> bool:
+        """Whether the item was still there."""
         names = ", ".join(f"{name} = ?" for name in change)
         with self.store.transaction() as db:
-            db.execute(
+            kept = db.execute(
                 f"UPDATE workflow_item SET {names}, changed_utc = ?"  # noqa: S608
                 " WHERE group_id = ? AND key = ?",
                 (*change.values(), now(), row["group_id"], row["key"]),
@@ -538,140 +565,61 @@ class Workflows:
         self._dirty = True
         if change.get("state") in ("found", "ready"):
             self._wake()
+        return kept.rowcount > 0
 
     def _tried_again(self, db: sqlite3.Connection, group_id: str) -> None:
         """The operator may have pressed Try again for the run of a failed image."""
         changed = db.execute(
             """UPDATE workflow_item SET state = 'searching', note = NULL, seen = 0
-                WHERE group_id = ? AND state = 'failed' AND image_id IN
-                      (SELECT image_id FROM job WHERE state IN ('queued', 'running', 'done'))""",
+                WHERE group_id = ? AND state = 'failed' AND EXISTS
+                      (SELECT 1 FROM job WHERE job.id = (SELECT id FROM job newest
+                              WHERE newest.image_id = workflow_item.image_id
+                              ORDER BY created_utc DESC, position DESC LIMIT 1)
+                          AND (job.state IN ('queued', 'running') OR job.state = 'done'
+                               AND job.finished_utc >= workflow_item.changed_utc))""",
             (group_id,),
         )
         self._dirty = self._dirty or changed.rowcount > 0
 
     # ---- one step of one image, by the name of its state ----
 
-    def _arriving(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict | None:
-        if datetime.now(UTC) - datetime.fromisoformat(row["changed_utc"]) < timedelta(
-            seconds=SETTLE_S
-        ):
-            return None
-        seen = signature(Path(row["key"]))
-        if seen != row["signature"]:
-            return {"signature": seen}
-        return {"state": "found"}
-
-    def _found(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict:
-        if plan.source == "online":
-            if image_id := self._in_library(row["key"]):
-                return self._known(row, image_id)
-            self.downloads.add([row["key"]])
-            return {"state": "fetching", "note": None}
-        [found, *others] = inspect([Path(row["key"])], self.worker)
-        if problem := found.get("problem"):
-            return self._later(row, plan, problem)
-        if others:  # cannot happen for what `products_in` names
-            return {"state": "failed", "note": NOTES["picture"]}
-        about = {
-            "name": found["name"], "satellite": found["satellite"], "time_utc": found["time_utc"],
-            "cloud": found["cloud"],
-        }  # fmt: skip
-        if plan.area:
-            about["covered"] = search._covered(_ring(plan.area), found["footprint"])
-        if why := self._unwanted(plan, about):
-            return about | {"state": "skipped", "note": NOTES[why]}
-        answer = self.library.add_found(found, plan.copy_to_library)
-        if answer.image is None:
-            return about | self._later(row, plan, answer.problem or NOTES["picture"])
-        return about | self._known(row, answer.image.id)
-
-    def _unwanted(self, plan: WorkflowPlan, about: dict) -> str | None:
-        if about["satellite"] not in self._satellites(plan):
-            return "kind"
-        taken = datetime.fromisoformat(about["time_utc"])
-        if plan.mode in ("history", "hybrid"):
-            if (start := _utc(plan.start)) and taken < start:
-                return "early"
-            if (until := _utc(plan.until)) and taken > until:
-                return "late"
-        if about["cloud"] is not None and about["cloud"] > plan.most_cloud:
-            return "cloud"
-        if plan.area and not _covers(plan, about["covered"]):
-            return "cover"
-        return None
-
     def _known(self, row: sqlite3.Row, image_id: str) -> dict:
-        """An image of the library. What another job holds stays there: it has one result."""
+        """Takes an image of the library into the job, unless another job holds it.
+
+        An image has one result, so it stays where it is. Two workflows may find the same one: the
+        first takes it here, in the same transaction that looks.
+        """
         with self.store.transaction() as db:
             image = db.execute("SELECT group_id FROM image WHERE id = ?", (image_id,)).fetchone()
             twice = db.execute(
                 "SELECT 1 FROM workflow_item WHERE group_id = ? AND image_id = ? AND key <> ?",
                 (row["group_id"], image_id, row["key"]),
             ).fetchone()
-        if image is None:
-            return {"state": "skipped", "note": NOTES["removed"]}
-        if image["group_id"] not in (None, row["group_id"]):
-            return {"state": "skipped", "note": NOTES["elsewhere"]}
-        if twice:
-            return {"state": "skipped", "note": NOTES["twice"]}
+            if image is None:
+                return {"state": "skipped", "note": REMOVED}
+            if image["group_id"] not in (None, row["group_id"]):
+                return {"state": "skipped", "note": ELSEWHERE}
+            if twice:
+                return {"state": "skipped", "note": TWICE}
+            db.execute(
+                """UPDATE image SET group_id = ? WHERE id = ?
+                      AND EXISTS (SELECT 1 FROM image_group WHERE id = ?)""",
+                (row["group_id"], image_id, row["group_id"]),
+            )
         return {"state": "ready", "image_id": image_id, "note": None}
 
-    def _later(self, row: sqlite3.Row, plan: WorkflowPlan, problem: str) -> dict:
+    @staticmethod
+    def _later(source: Source, plan: WorkflowPlan, row: sqlite3.Row, problem: str) -> dict:
         """Tries again after a while, and gives up after some times."""
-        online = plan.source == "online"
         tries = row["tries"] + 1
-        if tries >= (ONLINE_TRIES if online else FOLDER_TRIES):
+        if tries >= source.tries:
             return {"state": "failed", "note": problem, "tries": tries}
-        wait = min(max(plan.minutes, 10), 360) if online else 1
-        after = _text(datetime.now(UTC) + timedelta(minutes=wait))
+        after = text(datetime.now(UTC) + source.wait(plan))
         return {"state": "found", "note": problem, "tries": tries, "after_utc": after}
-
-    def _fetching(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict | None:
-        # In this order, because an image is in the library before its download is off the list.
-        waiting = {one.id: one for one in self.downloads.all()}
-        image_id = self._in_library(row["key"])
-        if image_id is None:
-            one = waiting.get(row["key"])
-            if one is None:
-                return {"state": "skipped", "note": NOTES["no_download"]}
-            if one.state != "failed":
-                return None
-            self.downloads.remove(one.id)
-            return self._later(row, plan, one.error or "")
-        if row["earlier_key"] is None and (older := self._earlier(image_id, row["key"])):
-            self.downloads.add([older])
-            return {"earlier_key": older}
-        helper = waiting.get(row["earlier_key"] or "")
-        if helper and helper.state != "failed":
-            return None
-        if helper:
-            self.downloads.remove(helper.id)  # the search works without it, and says so
-        return self._known(row, image_id)
-
-    def _earlier(self, image_id: str, number: str) -> str | None:
-        """The older radar image that helps to tell platforms from targets (SRC-10)."""
-        about = self.plugins.detector(number[:2])
-        if about is None or about.earlier_image is None:
-            return None
-        image = next((one for one in self.library.images() if one.id == image_id), None)
-        if image is None or image.earlier_image_id:
-            return None
-        try:
-            older = search.earlier(self.internet, number)
-        except (JobProblem, LookupError, ValueError):
-            return None
-        return older.id if older and not self._in_library(older.id) else None
-
-    def _in_library(self, number: str) -> str | None:
-        with self.store.transaction() as db:
-            images = db.execute(
-                "SELECT id, name FROM image WHERE satellite = ?", (number[:2],)
-            ).fetchall()
-        return next((i["id"] for i in images if search.same_image(number, i["name"])), None)
 
     def _ready(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict:
         if row["image_id"] is None:
-            return {"state": "skipped", "note": NOTES["removed"]}
+            return {"state": "skipped", "note": REMOVED}
         if not plan.georegister:
             return self._search(plan, row, None)
         if (problem := self.geo_problem()) is None:
@@ -684,7 +632,7 @@ class Workflows:
 
     def _registering(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict | None:
         if row["image_id"] is None:
-            return {"state": "skipped", "note": NOTES["removed"]}
+            return {"state": "skipped", "note": REMOVED}
         if self.geo is None:
             return self._search(plan, row, f"Not geo-registered. {self.geo_problem()}")
         state, note = self.geo.state(row["image_id"])
@@ -695,6 +643,12 @@ class Workflows:
         return self._search(plan, row, note)
 
     def _search(self, plan: WorkflowPlan, row: sqlite3.Row, note: str | None) -> dict:
+        with self.store.transaction() as db:
+            image = db.execute(
+                "SELECT group_id FROM image WHERE id = ?", (row["image_id"],)
+            ).fetchone()
+        if image and image["group_id"] not in (None, row["group_id"]):
+            return {"state": "skipped", "note": ELSEWHERE}  # the operator moved it meanwhile
         group = GroupChoice(id=row["group_id"])
         self.groups.move([row["image_id"]], group)
         area = plan.area if plan.inside_only else None
@@ -703,7 +657,7 @@ class Workflows:
 
     def _searching(self, plan: WorkflowPlan, row: sqlite3.Row) -> dict | None:
         if row["image_id"] is None:
-            return {"state": "skipped", "note": NOTES["removed"]}
+            return {"state": "skipped", "note": REMOVED}
         with self.store.transaction() as db:
             run = db.execute(
                 """SELECT state, error FROM job WHERE image_id = ?
@@ -711,19 +665,19 @@ class Workflows:
                 (row["image_id"],),
             ).fetchone()
         if run is None:
-            return {"state": "skipped", "note": NOTES["no_run"]}
+            return {"state": "skipped", "note": NO_RUN}
         if run["state"] == "done":
             return {"state": "done"}
         if run["state"] == "failed":
-            return {"state": "failed", "note": (run["error"] or NOTES["run_failed"]).split("\n")[0]}
-        return {"state": "failed", "note": NOTES["stopped"]} if run["state"] == "stopped" else None
+            return {"state": "failed", "note": (run["error"] or RUN_FAILED).split("\n")[0]}
+        return {"state": "failed", "note": STOPPED} if run["state"] == "stopped" else None
 
     # ---- the end ----
 
     @staticmethod
     def _end(plan: WorkflowPlan) -> datetime | None:
         """The moment of the last look, if the operator set one."""
-        until = _utc(plan.until)
+        until = utc(plan.until)
         if until is None or plan.mode == "history":
             return None
         return until + GRACE if plan.source == "online" else until
@@ -739,7 +693,7 @@ class Workflows:
                        AND looked_utc >= ? AND next_utc > ? AND NOT EXISTS
                            (SELECT 1 FROM workflow_item WHERE group_id = workflow.group_id
                                AND state IN {UNDER_WAY})""",  # noqa: S608
-                (group_id, _text(end) if end else "", now()),
+                (group_id, text(end) if end else "", now()),
             )
         if ended.rowcount:
             self._dirty = True
@@ -754,71 +708,45 @@ ASIDE = ("minutes", "until", "inside_only", "georegister", "georegister_options"
          "copy_to_library")  # fmt: skip
 
 
-def products_in(folder: Path) -> list[tuple[Path, Literal["product", "movie", "picture"]]]:
-    """What lies in a folder and the folders in it, by its names alone."""
-    found = []
+def ask_again(
+    db: sqlite3.Connection, group_id: str, plan: WorkflowPlan, old: WorkflowPlan | None = None
+) -> None:
+    """Forgets what was not searched yet, so that the next look finds it again if it fits.
 
-    def walk(place: Path, depth: int) -> None:
-        with os.scandir(place) as entries:
-            inside = sorted(entries, key=lambda entry: entry.name)
-        if depth and _is_product([entry.name.lower() for entry in inside]):
-            found.append((place, "product"))
-            return
-        for entry in inside:
-            name = entry.name.lower()
-            if name.startswith((".", "~", "$")) or entry.is_symlink():
-                continue
-            if entry.is_dir():
-                if depth < DEEPEST:
-                    try:
-                        walk(Path(entry.path), depth + 1)
-                    except OSError:  # one closed folder does not hide the others
-                        log.warning("a folder inside a watched folder cannot be read")
-            elif name.endswith(ARCHIVES):
-                found.append((Path(entry.path), "product"))
-            elif name.endswith(MOVIES):
-                found.append((Path(entry.path), "movie"))
-            elif name.endswith(PICTURES):
-                found.append((Path(entry.path), "picture"))
-
-    try:
-        # A folder may be a product itself, but then there is nothing to watch.
-        walk(folder, 0)
-    except OSError as error:
-        raise JobProblem(
-            "The folder cannot be reached. Check the drive, or choose another one."
-        ) from error
-    return found
-
-
-def _is_product(names: list[str]) -> bool:
-    return any(
-        name == "manifest.safe" or name.startswith("mtd_msil") or name.endswith("_mtl.txt")
-        for name in names
+    What a watched place had before the workflow began stays known, or else the next look would be
+    the first one and take all that is new for old. Another place is watched from the beginning.
+    """
+    places = [
+        (p.mode, p.source, p.folder, p.source == "online" and p.area) for p in (plan, old) if p
+    ]
+    same = places[0] == places[-1]
+    # Also what is there already, which was not wanted before.
+    more = plan.mode == "folder" and plan.existing and old is not None and not old.existing
+    if same and plan.mode in WATCHING and not more:
+        # The archive is asked only for the time since the last look, so the oldest counts.
+        row = db.execute(
+            """SELECT looked_utc, (SELECT min(time_utc) FROM workflow_item i
+                       WHERE i.group_id = w.group_id AND state IN ('found', 'skipped')) AS oldest
+                 FROM workflow w WHERE group_id = ?""",
+            (group_id,),
+        ).fetchone()
+        if plan.source == "online" and row[0] and row[1]:
+            since = text(datetime.fromisoformat(row[1]) + LATE)  # `look` goes back by LATE
+            db.execute(
+                "UPDATE workflow SET looked_utc = ? WHERE group_id = ?",
+                (min(row[0], since), group_id),
+            )
+    else:
+        db.execute("UPDATE workflow SET looked_utc = NULL WHERE group_id = ?", (group_id,))
+        db.execute("DELETE FROM workflow_item WHERE group_id = ? AND state = 'before'", (group_id,))
+    db.execute(
+        "DELETE FROM workflow_item WHERE group_id = ? AND state IN ('arriving', 'found')",
+        (group_id,),
     )
-
-
-def signature(path: Path) -> str:
-    """Changes while files are still being copied. Empty if there is nothing."""
-    try:
-        files = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file()]
-        stats = [file.stat() for file in files]
-    except OSError:
-        return ""
-    newest = max((s.st_mtime_ns for s in stats), default=0)
-    return f"{len(stats)} {sum(s.st_size for s in stats)} {newest}"
-
-
-def _covers(plan: WorkflowPlan, covered: float) -> bool:
-    return covered >= (WHOLE if plan.least_cover == 100 else plan.least_cover / 100)
-
-
-def _utc(moment: datetime | None) -> datetime | None:
-    """A moment without a zone is meant as UTC, as everywhere in the app."""
-    if moment is None:
-        return None
-    return moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
-def _text(moment: datetime) -> str:
-    return _utc(moment).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # What the operator took off a list, or removed, does not come back by itself.
+    asked = [NOTES[why] for why in ("kind", "early", "late", "cloud", "cover")] + [ELSEWHERE]
+    db.execute(
+        f"""DELETE FROM workflow_item WHERE group_id = ? AND state = 'skipped'
+               AND (? OR note IN ({", ".join("?" * len(asked))}))""",  # noqa: S608
+        (group_id, not same, *asked),
+    )

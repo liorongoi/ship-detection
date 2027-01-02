@@ -13,7 +13,7 @@ export const NOUNS: Record<string, [string, string]> = {
   hour: ['שעה אחת', 'שעות'],
   day: ['יום אחד', 'ימים'],
   'new result': ['תוצאה חדשה אחת', 'תוצאות חדשות'],
-  'other mission': ['משימה אחרת אחת', 'משימות אחרות'],
+  'other job': ['עבודה אחרת אחת', 'עבודות אחרות'],
 };
 
 export const HEBREW: Record<string, string> = {
@@ -763,11 +763,15 @@ export const HEBREW: Record<string, string> = {
   'Asking the service…': 'פונה לשירות…',
   'Connect': 'התחברות',
   'Back': 'חזרה',
-  // ---- missions ----
-  'Its mission ends and is deleted too. ': 'המשימה שלה מסתיימת ונמחקת גם היא. ',
-  'Missions': 'משימות',
-  'New mission': 'משימה חדשה',
-  'No missions yet.': 'עדיין אין משימות.',
+  // ---- the Jobs screen, and workflows ----
+  Rename: 'שינוי שם',
+  'Without a workflow': 'ללא תהליך',
+  'Add a workflow': 'הוספת תהליך',
+  'Delete the workflow': 'מחיקת התהליך',
+  'You add the images of this job yourself. With a workflow it finds new ones and searches them.': 'את ההדמאות של העבודה הזאת אתם מוסיפים. עם תהליך היא מוצאת חדשות ובודקת אותן.',
+  'Its workflow is deleted too. ': 'התהליך שלה נמחק גם הוא. ',
+  'Jobs': 'עבודות',
+  'No jobs yet.': 'עדיין אין עבודות.',
   'Watch a folder': 'מעקב אחר תיקייה',
   'Every new image in the folder is searched': 'כל הדמאה חדשה בתיקייה נבדקת',
   'Watch an archive': 'מעקב אחר ארכיון',
@@ -789,7 +793,7 @@ export const HEBREW: Record<string, string> = {
   'Problem': 'בעיה',
   '{0} new': '{0} חדשות',
   'Let a job work by itself': 'עבודה שפועלת מעצמה',
-  'A mission looks for new images, searches each one for targets, and tells you when there are results.': 'משימה מחפשת הדמאות חדשות, מאתרת מטרות בכל אחת, ומודיעה לכם כשיש תוצאות.',
+  'A job can look for new images, search each one for targets, and tell you when there are results.': 'עבודה יכולה לחפש הדמאות חדשות, לאתר מטרות בכל אחת ולהודיע לכם כשיש תוצאות.',
   'Online archive': 'ארכיון מקוון',
   'Folder': 'תיקייה',
   'Local archive': 'ארכיון מקומי',
@@ -822,7 +826,7 @@ export const HEBREW: Record<string, string> = {
   'At least {0} minutes': 'לפחות {0} דקות',
   'Workflow of {0}': 'התהליך של {0}',
   'Such as: Haifa port, daily': 'למשל: נמל חיפה, יומי',
-  'Start the mission': 'הפעלת המשימה',
+  'Start the job': 'הפעלת העבודה',
   '{0} fit now': '{0} מתאימות עכשיו',
   '{0} in the last 30 days': '{0} ב-30 הימים האחרונים',
   'Source': 'מקור',

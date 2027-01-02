@@ -23,8 +23,8 @@ from visint_service.internet import Internet, NoAnswer
 from visint_service.jobs import JobProblem
 from visint_service.map_model import Kept
 from visint_service.map_pieces import deepest, pieces_of
+from visint_service.map_sources import Sources
 from visint_service.sealed import seal
-from visint_service.sources import Sources
 from visint_worker import register
 from visint_worker.rasters import _check
 
@@ -293,7 +293,7 @@ def test_an_answer_ends(sources, monkeypatch):
         def read1(self, size=-1):
             return b"."
 
-    monkeypatch.setattr("visint_service.sources.LONGEST_S", 0.1)
+    monkeypatch.setattr("visint_service.map_sources.LONGEST_S", 0.1)
     sources.internet.source = lambda *_: Trickle()
     with pytest.raises(NoAnswer):
         sources._get(kept(), "https://maps.example/wms")

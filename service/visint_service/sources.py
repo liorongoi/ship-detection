@@ -1,371 +1,376 @@
-"""Map services and heights that the operator can choose (GEO-2).
+"""Where a workflow gets its images from.
 
-A source is a map to compare images with, which can also lie under them on the map, or a height
-model of the land. It comes from the internet, from a server on the own network, or from files on
-this computer. What a service offers is read as in georeg (georeg.connectors), the operator's
-geo-registration program.
-
-Passwords stay in one file of the library folder. Windows seals them for this user, and a backup
-does not hold them.
+`workflows.py` knows only `Source`. It decides when to look, what becomes of an image and what the
+operator is told. A source knows how to look and how to get one image into the library. To add
+another one, write a class like those below and name it in `Workflows.__init__`.
 """
 
 from __future__ import annotations
 
-import base64
-import http.client
-import json
-import logging
-import os
-import threading
-import time
-import urllib.error
-import urllib.parse
-import uuid
-from collections.abc import Callable, Iterator
-from dataclasses import asdict, replace
-from itertools import islice
+import sqlite3
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Protocol
 
-from visint_contracts.api import (
-    Source,
-    SourceAdd,
-    SourceCheck,
-    SourceLayer,
-    SourceLook,
-    SourceOffer,
-)
+from visint_contracts.api import FoundImage, WorkflowPlan
 
-from .internet import Internet, NoAnswer
-from .map_addresses import (
-    cleaned,
-    has_marks,
-    keys_of,
-    same_server,
-    sealed_keys,
-    signed,
-    with_query,
-)
-from .map_model import COPERNICUS, Kept, Offer, Piece
-from .map_pieces import DEEPEST, deepest, look_at, map_tile, pieces_of
-from .map_services import REFUSED, describe, kinds_of, question, read, read_coverage
-from .orthophotos import Orthophotos
-from .problems import JobProblem
-from .sealed import seal, unseal
+from . import search
+from .downloads import Downloads
+from .folders import GONE, products_in, signature
+from .internet import Internet
+from .jobs import JobProblem, _ring
+from .library import Library
+from .plugins import Plugins
+from .processes import inspect
+from .store import Store
 
-log = logging.getLogger("visint.sources")
+# An archive gets an image hours or days after it was taken, so each look goes back this far.
+LATE = timedelta(days=10)
+WHOLE = 0.995  # of the area. The corners of an outline are rounded
+SETTLE_S = 10  # a file that did not change for so long has been copied completely
+RADAR, OPTICAL = ("S1",), ("S2", "L8", "L9")
+# These modes want only what comes after they began.
+WATCHING = ("folder", "monitor")
 
-FILE = "sources.json"
-MOST_ANSWER, MOST_PICTURE, MOST_HEIGHTS = 30 * 10**6, 20 * 10**6, 80 * 10**6  # bytes
-LONGEST_S = 120  # for one answer
-MOST_LAYERS, MOST_SOURCES = 2000, 50
-KINDS = {b"\x89PN": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIF": "image/webp"}
-TIFF = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")
-HEIGHT_FILES = (".tif", ".tiff", ".dt0", ".dt1", ".dt2", ".hgt")
-MOST_HEIGHT_FILES = 5000
-CREDITS = {
-    "sentinel2": "Sentinel-2 cloudless by EOX (Copernicus data 2020)",
-    "copernicus": "Copernicus DEM GLO-90 © DLR e.V. and Airbus Defence and Space GmbH, "
-    "provided under COPERNICUS by the European Union and ESA",
+NOTES = {
+    "movie": "This is a movie. The algorithm needs Sentinel or Landsat images, so it is left out.",
+    "picture": "This picture has no satellite data with it, so it is left out.",
+    "kind": "This kind of image is not asked for, so it is left out.",
+    "early": "It was taken before the chosen time.",
+    "late": "It was taken after the chosen time.",
+    "cloud": "It has more cloud than allowed.",
+    "cover": "It shows too little of the area.",
+    "no_download": "Its download was taken off the list.",
 }
 
 
-BUILT_IN = (
-    Kept(
-        "sentinel2",
-        "map",
-        "online",
-        "Sentinel-2 cloudless",
-        "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg",
-        False,
-        about={"deepest": 14},
-        credit=CREDITS["sentinel2"],
-        built_in=True,
-    ),
-    Kept(
-        "copernicus",
-        "heights",
-        "online",
-        "Copernicus heights, 90 m",
-        COPERNICUS,
-        False,
-        credit=CREDITS["copernicus"],
-        built_in=True,
-    ),
-)
+# ---- what can come of one step of one image ----
 
 
-class Sources:
+@dataclass
+class Arrived:
+    """The image is in the library."""
+
+    image_id: str
+    about: dict = field(default_factory=dict)
+
+
+@dataclass
+class LeftOut:
+    """The image does not fit what was asked for."""
+
+    why: str
+    about: dict = field(default_factory=dict)
+
+
+@dataclass
+class Change:
+    """The item goes on. `values` are columns of `workflow_item`."""
+
+    values: dict
+
+
+class Gone:
+    """The file is no longer there, so there is nothing to say of it."""
+
+
+class TryLater(Exception):
+    """It did not work now, for the reason given to the operator."""
+
+    def __init__(self, problem: str, about: dict | None = None) -> None:
+        super().__init__(problem)
+        self.about = about or {}
+
+
+Step = Arrived | LeftOut | Change | Gone | None  # None: nothing new
+
+
+class Source(Protocol):
+    least_minutes: int  # between two looks
+    at_once: int  # images that one workflow gets at the same time
+    tries: int  # for one image, before it is given up
+
+    def check(self, plan: WorkflowPlan) -> None:
+        """Raises a JobProblem if this plan can never work."""
+
+    def ready(self, plan: WorkflowPlan) -> bool:
+        """Whether it can be reached now. If not, its images wait and no try is counted."""
+
+    def satellites(self, plan: WorkflowPlan) -> list[str]:
+        """Those of the chosen kinds that the algorithm reads and this source can have."""
+
+    def look(self, plan: WorkflowPlan, looked: datetime | None, began: datetime) -> list[dict]:
+        """Items for what fits. `looked` is the last look, or None for the first one."""
+
+    def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
+        """One step of an item that is `arriving`, `found` or `fetching`. May raise TryLater."""
+
+    def wait(self, plan: WorkflowPlan) -> timedelta:
+        """How long after a failure it tries an image again."""
+
+    def let_go(self, numbers: Sequence[str]) -> None:
+        """Ends what it began under these numbers, as in the column `began`."""
+
+
+class _Common:
+    least_minutes = 1
+
+    def __init__(self, plugins: Plugins) -> None:
+        self.plugins = plugins
+
+    def satellites(self, plan: WorkflowPlan) -> list[str]:
+        kinds = (RADAR if plan.radar else ()) + (OPTICAL if plan.optical else ())
+        return [one for one in kinds if self.plugins.detector(one)]
+
+
+class OnlineArchive(_Common):
+    """The catalogue of Sentinel-1 and Sentinel-2. The key of an item is its number there."""
+
+    least_minutes = 15  # so that the provider is not asked all the time
+    at_once = 2
+    tries = 5
+
     def __init__(
         self,
-        folder: Path,
+        store: Store,
+        library: Library,
+        downloads: Downloads,
         internet: Internet,
-        orthophotos: Orthophotos,
-        changed: Callable[[], None] = lambda: None,
+        plugins: Plugins,
     ) -> None:
-        self._file, self.internet, self.orthophotos = folder / FILE, internet, orthophotos
-        self._changed = changed
-        self._lock = threading.Lock()
-        self._kept: dict[str, Kept] = {}
-        try:
-            for one in json.loads(self._file.read_text("utf-8")):
-                kept = Kept(**one)
-                self._kept[kept.id] = kept
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError, TypeError):
-            log.exception("the list of map services cannot be read")
+        super().__init__(plugins)
+        self.store, self.library = store, library
+        self.downloads, self.internet = downloads, internet
 
-    # ---- the list ----
+    def check(self, plan: WorkflowPlan) -> None:
+        if not plan.area:
+            raise JobProblem("Choose the area first.")
+        if plan.mode in ("history", "hybrid") and plan.start is None:
+            raise JobProblem("Choose the first date.")
 
-    def all(self) -> list[Source]:
-        photos = [
-            Source(id=o.id, purpose="map", kind="file", name=o.name, place="", local=True)
-            for o in self.orthophotos.all()
-        ]
-        with self._lock:
-            kept = sorted(self._kept.values(), key=lambda k: k.name.lower())
-        return [*photos, *(self._shown(one) for one in (*kept, *BUILT_IN))]
+    def ready(self, plan: WorkflowPlan) -> bool:
+        return self.internet.on
 
-    def _shown(self, one: Kept) -> Source:
-        problem = None
-        if one.kind == "folder":
-            if not Path(one.address).is_dir():
-                problem = "This folder is not there any more."
-        elif not one.local and not self.internet.on:
-            problem = "It needs the internet, which is switched off in Settings."
-        place = one.address if one.kind == "folder" else urllib.parse.urlsplit(one.address).netloc
-        return Source(
-            id=one.id,
-            purpose=one.purpose,
-            kind=one.kind,
-            name=one.name,
-            place=place,
-            layer=one.about.get("title", one.layer),
-            local=one.local,
-            built_in=one.built_in,
-            problem=problem,
-            credit=one.credit,
-            deepest=deepest(one),
+    def satellites(self, plan: WorkflowPlan) -> list[str]:
+        return [one for one in super().satellites(plan) if one in search.COLLECTIONS]
+
+    def wait(self, plan: WorkflowPlan) -> timedelta:
+        return timedelta(minutes=min(max(plan.minutes, 10), 360))
+
+    def look(self, plan: WorkflowPlan, looked: datetime | None, began: datetime) -> list[dict]:
+        since, until = utc(plan.start), utc(plan.until)
+        end = min(until, began) if until else began
+        if plan.mode == "monitor" and looked is None:
+            # What the archive has already is not new, also if the operator asks for more later.
+            whole = plan.model_copy(update={"radar": True, "optical": True, "most_cloud": 100})
+            return [
+                {"key": one.id, "name": one.id, "state": "before"}
+                for one in self._every(whole, began - LATE, end)
+            ]
+        if plan.mode == "history" or looked is None:
+            start = since
+        else:
+            start = max(looked - LATE, since) if since else looked - LATE
+        return [
+            {
+                "key": one.id, "name": one.id, "state": "found", "satellite": one.satellite,
+                "time_utc": text(one.time_utc), "cloud": one.cloud, "covered": one.covered,
+            }
+            for one in self.fitting(plan, start, end)
+        ]  # fmt: skip
+
+    def fitting(self, plan: WorkflowPlan, start: datetime, end: datetime) -> list[FoundImage]:
+        return [one for one in self._every(plan, start, end) if covers(plan, one.covered)]
+
+    def _every(self, plan: WorkflowPlan, start: datetime, end: datetime) -> list[FoundImage]:
+        return search.every(
+            self.internet, plan.area, self.satellites(plan), start, end, plan.most_cloud
         )
 
-    def shown(self, number: str) -> Source | None:
-        return next((one for one in self.all() if one.id == number), None)
+    def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
+        return self._begin(row["key"]) if row["state"] == "found" else self._go_on(row)
 
-    def find(self, number: str, purpose: str | None = None) -> Kept:
-        with self._lock:
-            one = self._kept.get(number) or next((b for b in BUILT_IN if b.id == number), None)
-        if one is None or (purpose and one.purpose != purpose):
-            raise JobProblem("This map or height source is not in the list any more.")
-        return one
-
-    def remove(self, number: str) -> None:
-        if self.orthophotos.picture(number):
-            self.orthophotos.remove(number)
-            return
-        with self._lock:
-            if self._kept.pop(number, None) is None:
-                return
-            self._save()
-        self._changed()
-
-    def _save(self) -> None:
-        new = self._file.with_name(FILE + ".new")
-        text = json.dumps([asdict(one) for one in self._kept.values()], ensure_ascii=False)
-        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
-            file.write(text)
-        os.replace(new, self._file)
-
-    def _keep(self, one: Kept) -> Source:
-        with self._lock:
-            if len(self._kept) >= MOST_SOURCES:
-                raise JobProblem("There are too many services. Remove one that you do not use.")
-            self._kept[one.id] = one
-            self._save()
-        self._changed()
-        return self._shown(one)
-
-    # ---- adding ----
-
-    def add_folder(self, path: Path) -> Source:
-        """Heights from files of the operator, which stay where they are."""
-        if not path.is_dir():
-            raise JobProblem("This folder is not there any more.")
-        if next(height_files(path), None) is None:
-            raise JobProblem(
-                f"{path.name} holds no height files. GeoTIFF, DTED and HGT files can be used."
-            )
-        return self._keep(
-            Kept(uuid.uuid4().hex, "heights", "folder", path.name or str(path), str(path), True)
-        )
-
-    def look(self, request: SourceLook) -> SourceOffer:
-        """What a service offers. The kind of the service is found out from its answer."""
-        one, offer = self._ask(request)
-        return SourceOffer(
-            kind=one.kind,
-            title=offer.title or urllib.parse.urlsplit(one.address).netloc,
-            local=one.local,
-            layers=[SourceLayer(name=x.name, title=x.title) for x in offer.layers[:MOST_LAYERS]],
-        )
-
-    def add(self, request: SourceAdd) -> Source:
-        one, offer = self._ask(request)
-        layer = next((x for x in offer.layers if x.name == request.layer), None)
-        if offer.layers and layer is None:
-            raise JobProblem("Choose one of the layers that the service offers.")
-        one = replace(one, name=request.name.strip() or one.name)
-        if layer:
-            one = replace(one, layer=layer.name, about=one.about | {"title": layer.title})
-            if one.kind in ("wms", "wmts"):
-                one = replace(one, about=one.about | layer.about)
-            if one.kind == "wcs":
-                one = read_coverage(one, self._get(one, describe(one)))
-        return self._keep(one)
-
-    def _ask(self, request: SourceLook) -> tuple[Kept, Offer]:
-        address, extra = cleaned(request.address)
-        host = urllib.parse.urlsplit(address).hostname or ""
-        one = Kept(
-            uuid.uuid4().hex,
-            request.purpose,
-            "",
-            host,
-            address,
-            self.internet.near(host),
-            user=request.user,
-            password=seal(request.password),
-            about=sealed_keys(extra),
-        )
-        if not one.local and not self.internet.on:
-            raise JobProblem(
-                "This address is on the internet, which is switched off in Settings. "
-                "A server on your own network works without it."
-            )
-        return self._recognise(one)
-
-    def _recognise(self, one: Kept) -> tuple[Kept, Offer]:
-        problem: JobProblem | None = None
-        for kind in kinds_of(one):
-            if kind == "xyz":  # map tiles have no way to say what they are
-                return replace(one, kind="xyz", about=one.about | {"deepest": 19}), Offer("", [])
-            try:
-                return read(one, kind, self._get(one, question(one, kind)))
-            except JobProblem as error:
-                problem = error if isinstance(error, NoAnswer) or not problem else problem
-        assert problem is not None  # noqa: S101
-        raise problem
-
-    # ---- requests ----
-
-    def _get(self, one: Kept, url: str, most: int = MOST_ANSWER) -> bytes:
-        headers = {}
-        # A key, a user and a password go only to the server that they were given for.
-        if same_server(url, one.address):
-            extra = keys_of(one)
-            url = with_query(url, extra) if extra else url
-            if has_marks(url):
-                url = signed(url, one)
-            elif one.user or one.password:
-                words = f"{one.user}:{unseal(one.password)}".encode()
-                headers["authorization"] = f"Basic {base64.b64encode(words).decode()}"
-        # From here on the address may hold a password. It is in the errors too, so they end here.
+    def _begin(self, number: str) -> Step:
+        if image_id := self._in_library(number):
+            return Arrived(image_id)
         try:
-            with self.internet.source(url, one.address, one.local, headers) as answer:
-                content = _whole(answer, most)
-        except urllib.error.HTTPError as error:
-            code = error.code
-            if code in (401, 403):
-                raise JobProblem(REFUSED) from None
-            if code in (400, 404, 204):
-                raise Missing("The service has nothing at this place.") from None
-            raise NoAnswer("The map service does not answer. Try again later.") from None
-        except (OSError, http.client.HTTPException, ValueError):
-            raise NoAnswer(
-                "The map service does not answer. Check the address and the connection."
-            ) from None
-        return content
-
-    def fetch(self, one: Kept, piece: Piece) -> bytes | None:
-        """The picture or heights of one piece as they came, or None if there are none."""
-        try:
-            most = MOST_HEIGHTS if one.purpose == "heights" else MOST_PICTURE
-            content = self._get(one, piece.url, most)
-        except Missing:
-            return None
-        right = content[:4] in TIFF if one.purpose == "heights" else content[:3] in KINDS
-        return content if right else None
-
-    def check(self, number: str) -> SourceCheck:
-        """Asks for one small picture, or for heights, and says how long it took."""
-        if self.orthophotos.picture(number):
-            return SourceCheck(seconds=0, about="It is a file on this computer.")
-        one = self.find(number)
-        began = time.monotonic()
-        if one.kind == "folder":
-            count = sum(1 for _ in height_files(Path(one.address)))
-            if not count:
-                raise JobProblem("This folder is not there any more.")
-            return SourceCheck(seconds=0, about=f"Height files found: {count}")
-        if one.purpose == "heights":
-            if one.id == "copernicus":
-                self._get(one, f"{COPERNICUS}/tileList.txt")
-            elif not any(self.fetch(one, p) for p in islice(pieces_of(one, look_at(one), 30), 1)):
-                raise JobProblem("The service answers, but gave no heights. Choose another layer.")
-            return SourceCheck(seconds=round(time.monotonic() - began, 1), about="It answers.")
-        pieces = pieces_of(one, look_at(one), 40_000 if one.kind in ("wms", "arcgis") else 1e6)
-        for piece in islice(pieces, 4):
-            if content := self.fetch(one, piece):
-                kind = KINDS[content[:3]]
-                picture = f"data:{kind};base64,{base64.b64encode(content).decode()}"
-                return SourceCheck(
-                    seconds=round(time.monotonic() - began, 1), picture=picture, about="It answers."
-                )
-        raise JobProblem("The service answers, but gave no picture. Choose another layer.")
-
-    def tile(self, number: str, z: int, x: int, y: int) -> tuple[bytes, str] | None:
-        """A piece of the map background. None if there is none, or it cannot be had now."""
-        try:
-            one = self.find(number, "map")
+            begun = self.downloads.add([number])
         except JobProblem:
+            if not self.internet.on:  # it was switched off in this moment
+                return None
+            raise
+        return Change({"state": "fetching", "note": None, "began": " ".join(begun)})
+
+    def _go_on(self, row: sqlite3.Row) -> Step:
+        # In this order, because an image is in the library before its download is off the list.
+        waiting = {one.id: one for one in self.downloads.all()}
+        image_id = self._in_library(row["key"])
+        if image_id is None:
+            one = waiting.get(row["key"])
+            if one is None:
+                return LeftOut(NOTES["no_download"])
+            if one.state != "failed":
+                return None
+            self.downloads.remove(one.id)
+            raise TryLater(one.error or "")
+        if row["earlier_key"] is None and (older := self._earlier(image_id, row["key"])):
+            number, begun = older
+            return Change({"earlier_key": number, "began": " ".join([row["began"], *begun])})
+        helper = waiting.get(row["earlier_key"] or "")
+        if helper and helper.state != "failed":
             return None
-        if not (0 <= z <= DEEPEST and 0 <= x < 2**z and 0 <= y < 2**z):
+        if helper:
+            self.downloads.remove(helper.id)  # the search works without it, and says so
+        return Arrived(image_id)
+
+    def _earlier(self, image_id: str, number: str) -> tuple[str, list[str]] | None:
+        """Fetches the older radar image that helps to tell platforms from targets (SRC-10).
+
+        Gives its number, and again if its download was begun here.
+        """
+        about = self.plugins.detector(number[:2])
+        if about is None or about.earlier_image is None:
             return None
-        if not one.local and not self.internet.on:
-            return None
-        if (piece := map_tile(one, z, x, y)) is None:
+        image = next((one for one in self.library.images() if one.id == image_id), None)
+        if image is None or image.earlier_image_id:
             return None
         try:
-            content = self.fetch(one, piece)
-        except JobProblem:
-            return None  # the map's own background stays visible
-        return (content, KINDS[content[:3]]) if content else None
+            older = search.earlier(self.internet, number)
+            if older is None or self._in_library(older.id):
+                return None
+            return older.id, self.downloads.add([older.id])
+        except (JobProblem, LookupError, ValueError):
+            return None
+
+    def _in_library(self, number: str) -> str | None:
+        with self.store.transaction() as db:
+            images = db.execute(
+                "SELECT id, name FROM image WHERE satellite = ?", (number[:2],)
+            ).fetchall()
+        return next((i["id"] for i in images if search.same_image(number, i["name"])), None)
+
+    def let_go(self, numbers: Sequence[str]) -> None:
+        for number in numbers:
+            self.downloads.remove(number)
 
 
-def _whole(answer: Any, most: int) -> bytes:
-    """All of an answer, if it is not too large and does not trickle in for ever."""
-    end, parts, size = time.monotonic() + LONGEST_S, [], 0
-    while part := answer.read1(1 << 16):  # what has come, without waiting for more
-        parts.append(part)
-        size += len(part)
-        if size > most:
-            raise JobProblem("The map service gave an answer that is too large.")
-        if time.monotonic() > end:
-            raise TimeoutError
-    return b"".join(parts)
+class Folder(_Common):
+    """A folder on this computer or its network. The key of an item is its path."""
+
+    at_once = 1  # a file is read at once and takes a moment, so the others get their turn
+    tries = 2
+
+    def __init__(self, library: Library, plugins: Plugins, worker: Sequence[str]) -> None:
+        super().__init__(plugins)
+        self.library, self.worker = library, tuple(worker)
+
+    def check(self, plan: WorkflowPlan) -> None:
+        if not self.ready(plan):
+            raise JobProblem(GONE)
+
+    def ready(self, plan: WorkflowPlan) -> bool:
+        try:
+            return bool(plan.folder) and Path(plan.folder).is_dir()
+        except (OSError, ValueError):
+            return False
+
+    def wait(self, plan: WorkflowPlan) -> timedelta:
+        return timedelta(minutes=1)
+
+    def look(self, plan: WorkflowPlan, looked: datetime | None, began: datetime) -> list[dict]:
+        if not self.ready(plan):
+            raise JobProblem(GONE)
+        existing = plan.mode == "folder" and plan.existing
+        leave = looked is None and plan.mode in WATCHING and not existing
+        items = []
+        for path, kind in products_in(Path(plan.folder)):
+            item = {"key": str(path), "name": path.name, "signature": signature(path)}
+            if leave:
+                item["state"] = "before"
+            elif kind == "product":
+                item["state"] = "arriving"
+            elif plan.mode == "folder":
+                item |= {"state": "skipped", "note": NOTES[kind]}
+            else:
+                continue  # an archive may hold anything
+            items.append(item)
+        return items
+
+    def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
+        path = Path(row["key"])
+        seen = signature(path)
+        if not seen and _missing(path):
+            return Gone() if self.ready(plan) else None
+        if row["state"] == "arriving":
+            if seconds_since(row["changed_utc"]) < SETTLE_S:
+                return None
+            return Change({"signature": seen} if seen != row["signature"] else {"state": "found"})
+        return self._read(plan, path)
+
+    def _read(self, plan: WorkflowPlan, path: Path) -> Step:
+        [found, *others] = inspect([path], self.worker)
+        if problem := found.get("problem"):
+            if not self.ready(plan):  # the drive went away meanwhile
+                return None
+            raise TryLater(problem)
+        if others:  # cannot happen for what `products_in` names
+            return LeftOut(NOTES["picture"])
+        about = {name: found[name] for name in ("name", "satellite", "time_utc", "cloud")}
+        if plan.area:
+            about["covered"] = search._covered(_ring(plan.area), found["footprint"])
+        if why := self._unwanted(plan, about):
+            return LeftOut(NOTES[why], about)
+        answer = self.library.add_found(found, plan.copy_to_library)
+        if answer.image is None:
+            raise TryLater(answer.problem or NOTES["picture"], about)
+        return Arrived(answer.image.id, about)
+
+    def _unwanted(self, plan: WorkflowPlan, about: dict) -> str | None:
+        if about["satellite"] not in self.satellites(plan):
+            return "kind"
+        taken = datetime.fromisoformat(about["time_utc"])
+        if plan.mode in ("history", "hybrid"):
+            if (start := utc(plan.start)) and taken < start:
+                return "early"
+            if (until := utc(plan.until)) and taken > until:
+                return "late"
+        if about["cloud"] is not None and about["cloud"] > plan.most_cloud:
+            return "cloud"
+        if plan.area and not covers(plan, about["covered"]):
+            return "cover"
+        return None
+
+    def let_go(self, numbers: Sequence[str]) -> None:
+        """Nothing goes on here between two steps."""
 
 
-class Missing(JobProblem):
-    """The service is there, but not this piece."""
+def _missing(path: Path) -> bool:
+    """Whether it is certain. A network that did not answer says nothing about the file."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    return False
 
 
-def height_files(folder: Path) -> Iterator[Path]:
-    """The height files in a folder and the folders in it, as many as are sensible."""
-    count = 0
-    for place, _, names in os.walk(folder):
-        for name in sorted(names):
-            if name.lower().endswith(HEIGHT_FILES):
-                yield Path(place) / name
-                count += 1
-                if count >= MOST_HEIGHT_FILES:
-                    return
+def covers(plan: WorkflowPlan, covered: float) -> bool:
+    return covered >= (WHOLE if plan.least_cover == 100 else plan.least_cover / 100)
+
+
+def utc(moment: datetime | None) -> datetime | None:
+    """A moment without a zone is meant as UTC, as everywhere in the app."""
+    if moment is None:
+        return None
+    return moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def text(moment: datetime) -> str:
+    return utc(moment).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def seconds_since(moment: str) -> float:
+    return (datetime.now(UTC) - datetime.fromisoformat(moment)).total_seconds()
