@@ -13,7 +13,7 @@ from .processes import QUIET, WORKER
 from .store import Store
 
 TARGETS = """
-    SELECT i.id AS image, i.path, earlier.path AS earlier,
+    SELECT i.id AS image, i.path, i.sea_level, earlier.path AS earlier,
            r.east_m, r.north_m, d.id, d.source, d.lon, d.lat,
            d.length_m, d.width_m, d.heading_deg, d.target_type, d.motion, d.motion_by, d.score,
            iif(d.review = 'declined', 'not a target', 'target') AS label
@@ -39,9 +39,9 @@ def export(store: Store, target: Path, worker: Sequence[str] = WORKER) -> tuple[
     for row in rows:
         key = row.pop("image"), row.pop("path"), row.pop("earlier")
         move = row.pop("east_m") or 0, row.pop("north_m") or 0
-        images.setdefault(key, {"path": key[1], "earlier": key[2], "move": move, "targets": []})[
-            "targets"
-        ].append(row)
+        about = {"path": key[1], "earlier": key[2], "move": move}
+        about["sea_level"] = bool(row.pop("sea_level"))
+        images.setdefault(key, about | {"targets": []})["targets"].append(row)
     folder = target / f"target training data {datetime.now():%Y-%m-%d %H.%M.%S}"
     try:
         done = subprocess.run(  # noqa: S603

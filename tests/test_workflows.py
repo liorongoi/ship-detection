@@ -715,6 +715,7 @@ def test_a_library_of_the_first_version_gets_the_tables(tmp_path):
     with closing(sqlite3.connect(path)) as db:
         db.executescript(
             "DROP TABLE registration; DROP TABLE workflow_item; DROP TABLE workflow;"
+            "ALTER TABLE image DROP COLUMN sea_level;"
             "PRAGMA user_version = 1;"
         )
     Store(path)
@@ -722,7 +723,10 @@ def test_a_library_of_the_first_version_gets_the_tables(tmp_path):
 
     def tables(file):
         with closing(sqlite3.connect(file)) as db:
-            return set(db.execute("SELECT name, sql FROM sqlite_schema"))
+            # A column that was added later stands last.
+            image = set(db.execute("SELECT name, type, dflt_value FROM pragma_table_info('image')"))
+            others = db.execute("SELECT name, sql FROM sqlite_schema WHERE name <> 'image'")
+            return image, set(others)
 
     assert tables(path) == tables(tmp_path / "new.db")
 

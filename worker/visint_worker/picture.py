@@ -54,7 +54,7 @@ class _Sentinel1(Sentinel1Scene):
         super().__init__(product)
         self._files = [self._source(product.bands[band]) for band in ("VV", "VH")]
         points, _ = self._files[0].gcps
-        points = at_sea_level(points, self._files[0].width)
+        points = at_sea_level(points, self._files[0].width, product.sea_level)
         self._bent = GCPTransformer(points, tps=True)
 
     def read(self, tile: Tile) -> Pixels:

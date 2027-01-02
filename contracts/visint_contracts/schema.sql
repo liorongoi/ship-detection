@@ -36,6 +36,9 @@ CREATE TABLE image (
     match_due       INTEGER NOT NULL DEFAULT 0,      -- 1: to be compared with AIS again (AIS-11)
     -- An image has one result, so its runs are all in the same group. Empty: in none.
     group_id        TEXT REFERENCES image_group (id) ON DELETE SET NULL,
+    -- 1: a radar image is placed by the real height of the sea. 0: it was added before the app
+    -- knew that height, and everything found in it lies by the height 0 of its product.
+    sea_level       INTEGER NOT NULL DEFAULT 0 CHECK (sea_level IN (0, 1)),
     added_utc       TEXT NOT NULL
 ) STRICT;
 CREATE INDEX image_in_group ON image (group_id);
@@ -256,4 +259,4 @@ CREATE TABLE workflow_item (
 CREATE INDEX workflow_item_state ON workflow_item (group_id, state);
 CREATE INDEX workflow_item_image ON workflow_item (image_id);
 
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;

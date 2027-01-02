@@ -309,6 +309,7 @@ class Registrations:
         try:
             order = {
                 "product": row["path"],
+                "sea_level": bool(row["sea_level"]),
                 "land": str(self.area / "land"),
                 "target_m": options.target_m,
                 "with_heights": bool(options.heights),

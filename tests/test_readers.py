@@ -41,6 +41,20 @@ def pair(tmp_path):
     ]
 
 
+@pytest.mark.parametrize("sea_level", [True, False])
+def test_a_reader_places_an_image_as_the_search_does(pair, sea_level):
+    product = recognise(Path(pair[0]), sea_level)
+    with (
+        open_scene(product, bands=BANDS) as scene,
+        open_scene(recognise(Path(pair[0]), not sea_level), bands=BANDS) as other,
+        more_readers(pair[0], None, BANDS, 1, sea_level) as [helper],
+    ):
+        tile = plan_tiles(scene.width, scene.height, 64, 8)[5]
+        pixels = scene.look(tile)
+        assert np.array_equal(pixels, helper.look(tile))
+        assert not np.array_equal(pixels, other.look(tile))
+
+
 @pytest.mark.parametrize("with_earlier", [True, False])
 def test_more_readers_give_the_same_tiles_in_the_same_order(pair, with_earlier):
     now, before = pair[0], pair[1] if with_earlier else None

@@ -39,7 +39,8 @@ IN_USE = "in-use.json"
 NOT_SHOWN = ("detector", "sha256")
 
 REVIEWED = """
-    SELECT i.id AS image, i.path, earlier.path AS earlier, r.east_m, r.north_m, d.lon, d.lat,
+    SELECT i.id AS image, i.path, i.sea_level, earlier.path AS earlier, r.east_m, r.north_m,
+           d.lon, d.lat,
            CASE d.review WHEN 'unreviewed' THEN 'unknown' WHEN 'declined' THEN 'other'
                 ELSE 'target' END AS label
       FROM detection d
@@ -363,6 +364,7 @@ def _by_image(rows: list[sqlite3.Row]) -> list[dict]:
             row["image"],
             {
                 "path": row["path"],
+                "sea_level": bool(row["sea_level"]),
                 "earlier": None,
                 "move": (row["east_m"] or 0, row["north_m"] or 0),
                 "targets": [],

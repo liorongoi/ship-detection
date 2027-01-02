@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.control import GroundControlPoint
+from visint_worker.geoid import sea_height
 from visint_worker.picture import make_picture
 from visint_worker.products import ProductError, recognise
 from visint_worker.scenes import at_sea_level, footprint, open_scene
@@ -46,8 +47,11 @@ def test_sentinel1_bright_point_lands_on_its_control_points(sentinel1, tmp_path)
         tile = Tile(0, 0, 64)
         np.testing.assert_array_equal(scene.complete(tile, scene.look(tile)), scene.read(tile))
     assert pixels.shape[0] == 4
-    # Control points sit on pixel corners; the bright pixel's centre is half a pixel on.
-    assert lon == pytest.approx(50.0 + 100.5 * 9.3e-5 + 100.5 * 1e-5, abs=1e-4)
+    # Control points sit on pixel corners; the bright pixel's centre is half a pixel on. The sea
+    # lies lower than they say, and the satellite was in the west.
+    lower = sea_height(50, 15) / np.tan(np.radians(38)) / 10 * 9.3e-5
+    assert lower < -1e-4
+    assert lon == pytest.approx(50.0 + 100.5 * 9.3e-5 + 100.5 * 1e-5 + lower, abs=1e-4)
     assert lat == pytest.approx(15.0 - 100.5 * 9.0e-5 + 100.5 * 1e-5, abs=1e-4)
 
 
@@ -82,9 +86,35 @@ def test_radar_points_on_mountains_are_moved_to_sea_level(eastwards):
             shift = height / np.tan(np.radians(38)) / 10 * degrees
             sea.append((50 + col * degrees, 15 - row * 1e-4))
             points.append(GroundControlPoint(row, col, sea[-1][0] + shift, sea[-1][1], height))
-    moved = at_sea_level(points, width)
+    moved = at_sea_level(points, width, real=False)
     np.testing.assert_allclose([(p.x, p.y) for p in moved], sea, atol=1e-9)
     assert abs(points[4].x - sea[4][0]) > 60e-4
+
+
+def test_the_height_of_the_sea_is_that_of_the_public_model():
+    """Places with known heights: the lowest sea, the highest, the poles and the date line."""
+    places = [(78.75, 4.75, -106.6), (56.5, 25.25, -25.6), (0, 90, 13.6), (100, -90, -29.5)]
+    for lon, lat, height in places:
+        assert sea_height(lon, lat) == pytest.approx(height, abs=1)
+    assert sea_height(-180, 12.3) == pytest.approx(sea_height(180, 12.3))
+    assert sea_height(-0.1, 50) == pytest.approx(sea_height(0.1, 50), abs=0.5)
+
+
+@pytest.mark.parametrize("eastwards", [1, -1])
+def test_a_low_sea_lies_nearer_to_the_satellite(eastwards):
+    """Off Fujairah it is 25 m below height 0, so a radar draws it 25 / tan(angle) too far away."""
+    width, degrees = 1000, 1e-4 * eastwards
+    points = [
+        GroundControlPoint(row, col, 56.5 + col * degrees, 25 - row * 1e-4, 0)
+        for row in (0, 500)
+        for col in (0, 500, 1000)
+    ]
+    moved = at_sea_level(points, width)
+    for before, after, angle in zip(points, moved, (30, 38, 46) * 2, strict=True):
+        pixels = -sea_height(before.x, before.y) / np.tan(np.radians(angle)) / 10
+        assert 2 < pixels < 5
+        assert (before.x - after.x) / degrees == pytest.approx(pixels)
+        assert after.y == pytest.approx(before.y)
 
 
 @pytest.mark.parametrize(

@@ -10,7 +10,7 @@ from visint_contracts.api import (
     JobRequest,
     RegistrationOptions,
 )
-from visint_service import moves
+from visint_service import moves, trainer, training
 from visint_service.jobs import JobProblem
 
 from .conftest import large_sentinel2
@@ -212,3 +212,38 @@ def test_a_target_stays_on_the_earth():
     assert moves.on_earth(180.001, 10) == pytest.approx((-179.999, 10))
     assert moves.on_earth(-180.001, 10) == pytest.approx((179.999, 10))
     assert moves.on_earth(50, 10) == (50, 10)
+
+
+def test_an_image_from_before_the_height_of_the_sea_keeps_its_place(bench, images, tmp_path):
+    """Everything that reads it has to know, or its targets would lie beside it."""
+    service, (older, newer) = bench.service, images
+    query(bench, "UPDATE image SET sea_level = 0 WHERE id = ?", older)
+    service.library.worker = (
+        sys.executable,
+        "-c",
+        "import json, pathlib, sys;"
+        "pathlib.Path(sys.argv[3], 'asked').write_text(json.dumps(sys.argv[4:]))",
+    )
+    for count, image, known in ((1, older, False), (2, newer, True)):
+        service.registrations.start(image, OPTIONS)
+        ended(bench, count)
+        order = json.loads((service.registrations.folder / image / "order.json").read_text())
+        assert order["sea_level"] is known
+        [job] = bench.begin(image)
+        bench.under_way(job)
+        order = json.loads((bench.folder / "jobs" / job / "order.json").read_text())
+        assert order["sea_level"] is known
+        bench.until(job, "done")
+        service.library._picture(image)
+        asked = json.loads((service.library.cache / image / "asked").read_text())
+        assert asked == ([] if known else ["--sea-at-zero"])
+    query(bench, "UPDATE detection SET review = 'accepted'")
+    with service.store.transaction() as db:
+        found = db.execute(trainer.REVIEWED, ('["S1", "S2"]', 0)).fetchall()
+    of = {image: str(service.library.path(image)) for image in images}
+    learned = {image["path"]: image["sea_level"] for image in trainer._by_image(found)}
+    assert learned == {of[older]: False, of[newer]: True}
+    echo = "import sys; open(sys.argv[2] + '.json', 'w').write(sys.stdin.read()); print([1, 0])"
+    target, *_ = training.export(service.store, tmp_path, (sys.executable, "-c", echo))
+    exported = json.loads(target.with_name(target.name + ".json").read_text())
+    assert {image["path"]: image["sea_level"] for image in exported} == learned

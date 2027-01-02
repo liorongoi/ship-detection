@@ -7,7 +7,6 @@ import logging
 import socket
 import subprocess
 import sys
-import time
 import urllib.error
 from dataclasses import replace
 from types import SimpleNamespace
@@ -74,12 +73,17 @@ def test_a_service_cannot_name_a_file_as_its_grid():
     assert offer.layers[0].about["crs"] == "EPSG:27700"
 
 
-def test_thousands_of_grids_are_read_once():
-    grids = "".join(f"<CRS>EPSG:{n}</CRS>" for n in range(2000, 6000))
+def test_thousands_of_grids_are_read_once(monkeypatch):
+    """300 layers with 500 grids each: each grid is looked up once, and not for every layer."""
+    map_services.code_of.cache_clear()
+    looked = []
+    monkeypatch.setattr(map_services, "CRS", SimpleNamespace(from_epsg=looked.append))
+    grids = "".join(f"<CRS>EPSG:{n}</CRS>" for n in range(2000, 2500))
     layers = "".join(f"<Layer><Name>{n}</Name></Layer>" for n in range(300))
-    began = time.monotonic()
     _, offer = map_services.read(kept(), "wms", WMS.format(grids + layers).encode())
-    assert len(offer.layers) == 301 and time.monotonic() - began < 15
+    assert len(offer.layers) == 301
+    assert len(looked) == len(set(looked)) >= 499
+    map_services.code_of.cache_clear()
 
 
 def test_a_grid_is_asked_for_by_the_name_that_the_service_knows():
