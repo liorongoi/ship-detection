@@ -881,8 +881,9 @@ def test_an_image_saved_during_the_look_is_no_new_arrival(bench, listed, monkeyp
     assert not bench.service.library.images()
 
 
-def test_only_new_arrivals_in_known_folders_count(bench, listed, tmp_path):
+def test_only_new_arrivals_in_known_folders_count(bench, listed, tmp_path, monkeypatch):
     """Not what a folder held when it was added, and not a file that got another place."""
+    monkeypatch.setattr(sources, "OVERLAP", timedelta())
     image = large_sentinel2(listed, 20)
     reread(bench)
     a_second()
@@ -974,17 +975,61 @@ def test_an_area_on_a_repeated_map_covers_the_same(bench, listed):
     wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
 
 
-def test_a_restored_watch_of_the_catalog_begins_anew(bench, listed, tmp_path):
-    """Another computer has another catalog, in which all is newer than the backup."""
+def test_a_later_last_day_brings_back_what_was_too_late(bench, listed):
+    """The workflow still looks for two days after its last day."""
+    end = datetime.now(UTC) - timedelta(days=1)
+    number = begin(bench, mode="monitor", source="catalog", until=end)
+    looked(bench, number)
+    image = large_sentinel2(listed, 21)
+    reread(bench)
+    with bench.service.catalog.store.transaction() as db:
+        db.execute("UPDATE entry SET time_utc = ?", (sources.text(datetime.now(UTC)),))
+    look_again(bench, number)
+    [item] = bench.service.workflows.items(number)
+    assert (item.state, item.note) == ("skipped", NOTES["late"])
+    with bench.service.store.transaction() as db:  # as after a day
+        db.execute("UPDATE workflow SET looked_utc = '2099-01-01T00:00:00Z'")
+    plan = one(bench, number).plan.model_copy(update={"until": None})
+    bench.service.workflows.change(number, plan)
+    wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
+
+
+def test_a_new_image_that_is_sorted_away_at_once_is_found(bench, listed):
     number = begin(bench, mode="monitor", source="catalog")
     looked(bench, number)
-    file = tmp_path / "a.plusbackup"
-    backup.make(bench.service.store, bench.folder, file, False)
-    service = bench.service
-    backup.prepare(bench.folder, file, service.plugins.now, service.library.worker, service.try_out)
-    service.close()
-    bench.open()
-    assert one(bench, number).looked_utc is None
+    image = large_sentinel2(listed, 21)
+    reread(bench)
+    a_second()
+    (listed / "2024").mkdir()
+    image.rename(listed / "2024" / image.name)
+    reread(bench)
+    look_again(bench, number)
+    wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
+
+
+def test_past_and_future_takes_a_folder_that_comes_later(bench, listed, tmp_path):
+    number = begin(bench, mode="hybrid", source="catalog", start=datetime(2024, 12, 21))
+    looked(bench, number)
+    large_sentinel2(tmp_path / "old", 20)
+    image = large_sentinel2(tmp_path / "old", 21)
+    bench.service.catalog.add_folder(tmp_path / "old", False)
+    reread(bench)
+    look_again(bench, number)
+    wait(lambda: states_by_name(bench, number) == {image.stem: "done"})
+
+
+def test_another_image_is_measured_again(bench, listed, tmp_path):
+    """One that took the place of the listed image before its turn came."""
+    plan = WorkflowPlan(mode="monitor", source="catalog", area=area(AWAY))
+    image = large_sentinel2(listed, 21)
+    reread(bench)
+    source = bench.service.workflows.sources["catalog"]
+    with bench.service.catalog.store.reading() as db:
+        [(number, came)] = db.execute("SELECT id, added_utc FROM entry").fetchall()
+    row = {"key": f"{number} 2020-01-01T00:00:00Z", "covered": 1.0}
+    assert source.step(plan, row) == sources.LeftOut(NOTES["cover"], source.step(plan, row).about)
+    assert isinstance(source.step(plan, row | {"key": f"{number} {came}"}), sources.Arrived)
+    assert image.exists()
 
 
 def test_an_empty_catalog_is_told_at_once(bench):

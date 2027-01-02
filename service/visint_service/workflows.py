@@ -221,7 +221,11 @@ class Workflows:
             looked_utc=row["looked_utc"],
             next_utc=row["next_utc"] if row["state"] == "active" else None,
             problem=row["problem"]
-            or (self._away.get(row["group_id"]) if counts["waiting"] else None),
+            or (
+                self._away.get(row["group_id"])
+                if counts["waiting"] and row["state"] != "paused"
+                else None
+            ),
             counts=WorkflowCounts(**dict(counts)),
         )
 
@@ -270,6 +274,7 @@ class Workflows:
                     (group_id,),
                 )
             if plan.until != old.until:
+                _count_back(db, group_id, plan)
                 db.execute(
                     "DELETE FROM workflow_item WHERE group_id = ? AND state = 'skipped'"
                     " AND note = ?",
@@ -713,6 +718,23 @@ ASIDE = ("minutes", "until", "inside_only", "georegister", "georegister_options"
          "copy_to_library")  # fmt: skip
 
 
+def _count_back(db: sqlite3.Connection, group_id: str, plan: WorkflowPlan) -> None:
+    """Sources are asked only for what is new since the last look, so the oldest item counts."""
+    [looked] = db.execute(
+        "SELECT looked_utc FROM workflow WHERE group_id = ?", (group_id,)
+    ).fetchone()
+    waiting = db.execute(
+        """SELECT time_utc, signature FROM workflow_item
+            WHERE group_id = ? AND state IN ('found', 'skipped')""",
+        (group_id,),
+    ).fetchall()
+    if looked:
+        db.execute(
+            "UPDATE workflow SET looked_utc = ? WHERE group_id = ?",
+            (count_from(plan, looked, waiting), group_id),
+        )
+
+
 def ask_again(
     db: sqlite3.Connection, group_id: str, plan: WorkflowPlan, old: WorkflowPlan | None = None
 ) -> None:
@@ -728,20 +750,7 @@ def ask_again(
     # Also what is there already, which was not wanted before.
     more = plan.mode == "folder" and plan.existing and old is not None and not old.existing
     if same and plan.mode in WATCHING and not more:
-        # Sources are asked only for what is new since the last look, so the oldest counts.
-        [looked] = db.execute(
-            "SELECT looked_utc FROM workflow WHERE group_id = ?", (group_id,)
-        ).fetchone()
-        waiting = db.execute(
-            """SELECT time_utc, signature FROM workflow_item
-                WHERE group_id = ? AND state IN ('found', 'skipped')""",
-            (group_id,),
-        ).fetchall()
-        if looked:
-            db.execute(
-                "UPDATE workflow SET looked_utc = ? WHERE group_id = ?",
-                (count_from(plan, looked, waiting), group_id),
-            )
+        _count_back(db, group_id, plan)
     else:
         db.execute("UPDATE workflow SET looked_utc = NULL WHERE group_id = ?", (group_id,))
         db.execute("DELETE FROM workflow_item WHERE group_id = ? AND state = 'before'", (group_id,))

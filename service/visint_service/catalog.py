@@ -64,10 +64,12 @@ HOME_AWAY = "The catalog folder cannot be reached. Check that its drive is conne
 AWAY = "The folder cannot be reached. Check the drive, or choose another one."
 
 USABLE = "e.kind = 'product' AND e.problem IS NULL"
-ARRIVED = """e.saved = 0
-    AND e.added_utc > (SELECT f.first_utc FROM folder f WHERE f.id = e.folder_id)
+# What the app did not save itself. Of a file that got another place only the first entry counts, if
+# it was there before the moment that is asked for.
+FROM_OUTSIDE = """e.saved = 0
     AND NOT EXISTS (SELECT 1 FROM entry o WHERE o.checksum = e.checksum AND o.number <> e.number
-                       AND o.added_utc < e.added_utc AND o.problem IS NULL)"""
+                       AND o.added_utc < ? AND o.problem IS NULL)"""
+NOT_AT_FIRST = "e.added_utc > (SELECT f.first_utc FROM folder f WHERE f.id = e.folder_id)"
 SHOW = {
     "images": USABLE,
     "others": "e.kind <> 'product' AND e.problem IS NULL",
@@ -225,12 +227,13 @@ class Catalog:
         end: datetime | None,
         most_cloud: float = 100,
         added_after: datetime | None = None,
-        arrived: bool = False,
+        with_folder: bool = True,
     ) -> list[CatalogImage]:
         """Every satellite image that fits, the oldest first.
 
-        With `arrived` only those that came from outside into a folder that was known already, and
-        not what a folder held when it was added, a moved file, or what the app saved itself.
+        With `added_after` only those that came from outside since then: no moved file, and nothing
+        that the app saved itself. `with_folder` tells whether what a folder held when it was added
+        came with it.
         """
         wanted = list(satellites)
         if not wanted:
@@ -238,8 +241,10 @@ class Catalog:
         tests = [(USABLE, ()), _one_of(wanted), _cloud(most_cloud)]
         tests += [("e.time_utc >= ?", (_text(start),))] if start else []
         tests += [("e.time_utc <= ?", (_text(end),))] if end else []
-        tests += [("e.added_utc >= ?", (_text(added_after),))] if added_after else []
-        tests += [(ARRIVED, ())] if arrived else []
+        if added_after:
+            since = _text(added_after)
+            tests += [("e.added_utc >= ?", (since,)), (FROM_OUTSIDE, (since,))]
+            tests += [] if with_folder else [(NOT_AT_FIRST, ())]
         found = self._find(tests, area)[::-1]
         shares = dict(found)
         return [
@@ -373,6 +378,12 @@ class Catalog:
                 (number,),
             ).fetchone()
         return row is None or Path(row["path"]).is_dir()
+
+    def added(self, number: str) -> str | None:
+        """When it came, which is later if another image took its place."""
+        with self.store.reading() as db:
+            row = db.execute("SELECT added_utc FROM entry WHERE id = ?", (number,)).fetchone()
+        return row and row["added_utc"]
 
     # ---- saving what is imported ----
 

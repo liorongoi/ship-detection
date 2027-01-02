@@ -370,18 +370,28 @@ class CatalogSource(_Files):
 
     def _new(self, plan: WorkflowPlan, since: datetime) -> list[dict]:
         """All that came, so that the job can say why it left one out, and take it later."""
-        shares = {one.id: one.covered for one in self._arrived(plan.area, since)}
+        hybrid = plan.mode == "hybrid"
+        came = self._arrived(None, since, hybrid)
+        # Asked for afterwards, so that no image can lack its share because it came in between.
+        shares = {}
+        if plan.area:
+            shares = {one.id: one.covered for one in self._arrived(plan.area, since, hybrid)}
         items = []
-        for one in self._arrived(None, since):
+        for one in came:
             item = self._item(one, shares.get(one.id, 0.0) if plan.area else None)
             if why := self._unwanted(plan, item):
+                if why == "early":
+                    continue  # a folder that was added can hold many
                 item |= {"state": "skipped", "note": NOTES[why]}
             items.append(item)
         return items
 
-    def _arrived(self, area: dict | None, since: datetime) -> list[CatalogImage]:
+    def _arrived(
+        self, area: dict | None, since: datetime, with_folder: bool = False
+    ) -> list[CatalogImage]:
+        kinds = RADAR + OPTICAL
         return self.catalog.search(
-            area, RADAR + OPTICAL, None, None, added_after=since, arrived=True
+            area, kinds, None, None, added_after=since, with_folder=with_folder
         )
 
     @staticmethod
@@ -399,7 +409,7 @@ class CatalogSource(_Files):
         return [one for one in found if covers(plan, one.covered)]
 
     def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
-        number = row["key"].split()[0]
+        number, came = row["key"].split()
         try:
             path = self.catalog.fetch(number)
         except JobProblem as problem:
@@ -408,7 +418,9 @@ class CatalogSource(_Files):
                 after = text(datetime.now(UTC) + self.wait(plan))
                 return Change({"note": str(problem), "after_utc": after})
             raise TryLater(str(problem)) from problem
-        return self._read(plan, path, row["covered"])
+        # If another image took its place meanwhile, the share is not known.
+        same = self.catalog.added(number) == came
+        return self._read(plan, path, row["covered"] if same else None)
 
 
 def _key(one: CatalogImage) -> str:
