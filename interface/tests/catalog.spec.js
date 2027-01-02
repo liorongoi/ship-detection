@@ -131,7 +131,7 @@ test('a connection that fails once leaves no list empty', async ({ page }) => {
   await expect(items(page).first()).toBeVisible();
   await expect(page.locator('.catalog .side h2 ~ button .wrong')).toBeVisible(); // a folder has a problem
   expect(left.size).toBe(0);
-  await page.click('nav button:has-text("Map")');
+  await page.click('nav button:has-text("Review")');
   await expect(page.locator('.item').first()).toBeVisible();
 });
 

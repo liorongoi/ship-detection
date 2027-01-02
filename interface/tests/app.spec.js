@@ -19,7 +19,18 @@ test.afterEach(async () => {
   expect(errors).toEqual([]);
 });
 
-const go = (page, name) => page.click(`nav button:has-text("${name}")`);
+/** The map is a view of Review. */
+const go = async (page, name) => {
+  await page.click(`nav button:has-text("${name === 'Map' ? 'Review' : name}")`);
+  if (name === 'Map' || name === 'Review') await page.click(`[aria-label=View] >> text="${name === 'Map' ? 'Map' : 'Gallery'}"`);
+};
+
+/** Turns the pages of the list until this shows. The list may turn by itself to what is open when its space changes. */
+const turnTo = async (page, row) => {
+  const turn = (name) => page.locator('.side').getByRole('button', { name });
+  while (!(await row.count()) && await turn('‹ Back').isEnabled()) await turn('‹ Back').click();
+  while (!(await row.count())) await turn('Next ›').click();
+};
 
 for (const [width, height] of SIZES) {
   test(`every screen fits ${width} x ${height}`, async ({ page }) => {
@@ -35,7 +46,7 @@ for (const [width, height] of SIZES) {
     await fits('map');
     for (const image of service.data.images.slice(0, 8)) {
       const row = page.locator(`.item button[title="${image.name}"]`);
-      while (!(await row.count())) await page.click('text=Next ›');
+      await turnTo(page, row);
       await row.click();
       await expect(page.locator('.card h3')).toBeVisible();
       await fits(`map with a ${image.state} image`);
@@ -46,7 +57,7 @@ for (const [width, height] of SIZES) {
     await page.click('text=Adjust');
     await fits('nothing to adjust');
     const seen = service.data.images[5];
-    while (!(await page.locator(`.item button[title="${seen.name}"]`).count())) await page.click('text=Next ›');
+    await turnTo(page, page.locator(`.item button[title="${seen.name}"]`));
     await page.click(`.item button[title="${seen.name}"]`);
     await expect(page.getByLabel('Saturation')).toBeVisible();
     await fits('adjust');
@@ -114,9 +125,8 @@ for (const [width, height] of SIZES) {
     // As above: one 4K drawing can keep the page busy for seconds.
     const fits = (name) => expect.poll(() => page.evaluate(misfits), { message: name, timeout: 15_000 }).toEqual([]);
     await go(page, 'Insights');
-    await expect(page.locator('text=Review first')).toBeVisible();
+    await expect(page.locator('.left-out')).toBeVisible();
     await fits('insights before the review');
-    await page.click('text=/^Go on without/');
     for (const topic of TOPICS) {
       await page.locator(`.topics >> text="${topic}"`).click();
       await fits(`insights, ${topic}`);
@@ -179,7 +189,6 @@ for (const theme of ['light', 'dark']) {
     await clear('target');
     await go(page, 'Insights');
     await clear('insights before the review');
-    await page.click('text=/^Go on without/');
     for (const topic of TOPICS) {
       await page.locator(`.topics >> text="${topic}"`).click();
       await clear(`insights, ${topic}`);
@@ -190,9 +199,7 @@ for (const theme of ['light', 'dark']) {
 test('Insights wait for the review, draw the area and write the report', async ({ page }) => {
   await page.goto(service.address);
   await go(page, 'Insights');
-  await expect(page.locator('.side')).toContainText('9 targets in 3 images still wait for your decision');
-  expect(service.asked.filter((a) => a.includes('insights'))).toEqual([]);
-  await page.click('text=Go on without these images');
+  await expect(page.locator('.left-out')).toContainText('9 targets in 3 images to review first');
   await expect(page.locator('.finding').first()).toContainText('targets are visible at once');
   // All images go along. The service leaves out those that wait, and the report says so.
   expect(JSON.parse(service.asked.find((a) => a.startsWith('POST insights')).slice(14)).image_ids).toHaveLength(6);
@@ -318,7 +325,7 @@ test('another earlier radar image is chosen for the next run', async ({ page }) 
   await go(page, 'Map');
   const [image, older] = [service.data.images[12], service.data.images[4]];
   const row = page.locator(`.item button[title="${image.name}"]`);
-  while (!(await row.count())) await page.click('text=Next ›');
+  await turnTo(page, row);
   await row.click();
   await page.selectOption('[aria-label="Earlier image"]', older.id);
   await page.locator('.item[aria-selected=true] input').check();
@@ -526,7 +533,7 @@ test('Ctrl+A ticks every target in the list, on all pages', async ({ page }) => 
   await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 targets');
-  await expect(page.locator('.pages')).toContainText('Page 1 of');
+  await expect(page.locator('.gallery .pages')).toContainText('Page 1 of');
   const accept = page.locator('.gallery > .row .main');
   await page.keyboard.press('Control+a');
   await expect(accept).toHaveText('Accept 20'); // ten were removed by a filter
@@ -561,7 +568,7 @@ test('PgUp and PgDn turn the pages of the review', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('pictures', 'large')); // so that there are several pages
   await page.goto(service.address);
   await page.click('text=Review 30 targets');
-  const pages = page.locator('.pages');
+  const pages = page.locator('.gallery .pages');
   await page.keyboard.press('PageDown');
   await expect(pages).toContainText('Page 2 of');
   await page.keyboard.press('PageUp');
@@ -595,7 +602,7 @@ test('M goes to the map and back to the same place in the review', async ({ page
   const back = async () => {
     await page.keyboard.press('m');
     await expect(page.locator('.gallery')).toBeVisible();
-    await expect(page.locator('.pages')).toContainText('Page 2 of');
+    await expect(page.locator('.gallery .pages')).toContainText('Page 2 of');
     await expect(page.locator('[aria-label=Order]')).toHaveValue('long');
     await expect(accept).toHaveText('Accept 1');
     expect(await chosen()).toBe(1);
@@ -615,7 +622,7 @@ test('M goes to the map and back to the same place in the review', async ({ page
   await page.keyboard.press('m');
   await expect(page.locator('.closer')).toBeVisible(); // it was left from the closer look
   await page.keyboard.press('Escape');
-  await expect(page.locator('.pages')).toContainText('Page 2 of');
+  await expect(page.locator('.gallery .pages')).toContainText('Page 2 of');
 });
 
 test('a wrong motion is corrected in the review, and taken back', async ({ page }) => {
@@ -750,7 +757,7 @@ test('an image is registered by itself or before a search, and its result can be
   await go(page, 'Map');
   const pick = async (image) => {
     const row = page.locator(`.item button[title="${image.name}"]`);
-    while (!(await row.count())) await page.click('text=Next ›');
+    await turnTo(page, row);
     await row.click();
   };
   await pick(service.data.images[13]);
@@ -807,7 +814,7 @@ test('a correction that failed leaves the earlier one, and a problem is seen abo
   await page.goto(service.address);
   await go(page, 'Map');
   const row = page.locator(`.item button[title="${service.data.images[13].name}"]`);
-  while (!(await row.count())) await page.click('text=Next ›');
+  await turnTo(page, row);
   await row.click();
   await expect(page.locator('.position b')).toHaveText('The earlier correction stays');
   await page.locator('.position button').click();
@@ -827,13 +834,14 @@ test('keys do nothing behind the result of a geo-registration', async ({ page })
   await page.goto(service.address);
   await go(page, 'Map');
   const row = page.locator(`.item button[title="${service.data.images[13].name}"]`);
-  while (!(await row.count())) await page.click('text=Next ›');
+  await turnTo(page, row);
   await row.click();
   await page.locator('.position button').click();
   await page.locator('dialog.alone').waitFor();
   await page.keyboard.press('g');
   await expect(page.locator('dialog.alone')).toBeVisible();
-  await expect(page.locator('nav [aria-current=page]')).toContainText('Map');
+  await page.click('dialog.alone >> text=Close');
+  await expect(page.locator('[aria-label=View] [aria-pressed=true]')).toHaveText('Map');
 });
 
 for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
@@ -856,7 +864,7 @@ for (const [width, height] of [[1024, 600], [1920, 1080], [720, 900]]) {
     await page.click('dialog button:text-is("Close")');
     await go(page, 'Map');
     const row = page.locator(`.item button[title="${service.data.images[5].name}"]`);
-    while (!(await row.count())) await page.click('text=Next ›');
+    await turnTo(page, row);
     await row.click();
     await fits('the card');
     await page.locator('.position button').click();
@@ -1030,6 +1038,7 @@ test('targets that only AIS knows can be looked at, and matches changed by hand'
   await page.click('text=Draw the target');
   await expect(page.locator('button:text-is("Add target")')).toHaveAttribute('aria-pressed', 'true');
   await go(page, 'Review');
+  await page.getByLabel('Show all images').click();
   await page.selectOption('[aria-label=Notes]', 'ais no_match');
   await expect(page.locator('.crop')).toHaveCount(3);
   await page.click('text=Show on the map');
@@ -1055,6 +1064,7 @@ test('the map shows the outlines of all images, or only of the chosen one', asyn
   await page.goto(service.address);
   await go(page, 'Map');
   const box = await page.locator('canvas').boundingBox();
+  await page.getByLabel('Only the chosen image').click(); // at first it shows the chosen one
   const only = page.getByLabel('Only the chosen image');
   const row = (n) => page.locator('.side .item').nth(n);
   const blue = [86, 199, 255]; // a running image, and all found ones
@@ -1080,7 +1090,6 @@ test('the map shows the outlines of all images, or only of the chosen one', asyn
   service.data.online = true;
   service.change();
   await page.click('text=Search online');
-  await expect(only).toHaveCount(0); // nothing was found yet
   await page.click('text=From a file');
   await page.click('button:text-is("Search")');
   await expect(row(0)).toBeVisible();
@@ -1096,6 +1105,7 @@ test('the map shows the outlines of all images, or only of the chosen one', asyn
 test('the map shows the ships and wakes of all images, or only of the chosen one', async ({ page }) => {
   service.data.algorithm = ALGORITHMS.ships;
   // Another image has an accepted ship with a wake in the middle of this one.
+  await page.addInitScript(() => localStorage.setItem('outlines', 'all'));
   const green = [143, 240, 207];
   const its = service.data.targets.find((s) => s.properties.image === 'image13');
   its.geometry.coordinates = [58.265, 25.5]; // left of the card
@@ -1119,6 +1129,8 @@ test('the map shows the ships and wakes of all images, or only of the chosen one
   await only.click();
   await page.locator('.side .item .name').nth(0).click();
   await go(page, 'Review');
+  await expect(page.locator('.crop')).toHaveCount(0); // the gallery is of the chosen image
+  await page.getByLabel('Show all images').click();
   await page.locator('.crop > button').first().click();
   await page.keyboard.press('m');
   await expect(page.locator('.side .item').nth(5)).toHaveAttribute('aria-selected', 'true');
@@ -1126,6 +1138,7 @@ test('the map shows the ships and wakes of all images, or only of the chosen one
 
 test('the map shows the targets and outlines of all images, or only of the chosen one', async ({ page }) => {
   // Another image has an accepted area in the middle of this one.
+  await page.addInitScript(() => localStorage.setItem('outlines', 'all'));
   const green = [143, 240, 207];
   const its = service.data.targets.find((s) => s.properties.image === 'image13');
   its.geometry.coordinates = [58.265, 25.5]; // left of the card
@@ -1149,6 +1162,8 @@ test('the map shows the targets and outlines of all images, or only of the chose
   await only.click();
   await page.locator('.side .item .name').nth(0).click();
   await go(page, 'Review');
+  await expect(page.locator('.crop')).toHaveCount(0); // the gallery is of the chosen image
+  await page.getByLabel('Show all images').click();
   await page.locator('.crop > button').first().click();
   await page.keyboard.press('m');
   await expect(page.locator('.side .item').nth(5)).toHaveAttribute('aria-selected', 'true');
@@ -1184,17 +1199,23 @@ for (const [width, height] of SIZES) {
     await fits('home');
     await go(page, 'Map');
     await fits('library');
-    await page.locator('.item.group input:enabled').first().check();
+    await page.locator('.side .item input:enabled').first().check();
     await page.selectOption('[aria-label="Job for the ticked images"]', 'new');
     await fits('a new job for ticked images');
-    await page.locator('.side .item.inside .name').first().click();
+    const job = page.locator(`.side .item .name[title="${service.data.groups[0].name}"]`);
+    await turnTo(page, job);
+    await job.click();
+    await fits('the images of a job');
+    await page.locator('.side .item .name').nth(1).click();
     await expect(page.locator('.card h3')).toBeVisible();
     await fits('an image in a job');
-    await page.locator('.item.group .bad').first().click();
+    await page.click('text=Gallery');
+    await fits('the gallery of one image');
+    await page.locator('.side .icon.bad').click();
     await expect(page.locator('dialog input[type=radio]')).toHaveCount(3);
     await fits('deleting a job');
     await page.keyboard.press('Escape');
-    await page.locator('.item.group .icon').first().click();
+    await page.locator('.side .icon').first().click();
     await fits('renaming a job');
     await page.keyboard.press('Escape');
     await go(page, 'Insights');
@@ -1210,30 +1231,18 @@ for (const [width, height] of SIZES) {
   });
 }
 
-test('the library and Home are grouped by job, and a job folds away', async ({ page }) => {
+test('Home is grouped by job, and a job folds away', async ({ page }) => {
   grouped(service.data);
-  await page.setViewportSize({ width: 1280, height: 2000 });
+  await page.setViewportSize({ width: 1280, height: 3000 });
   await page.goto(service.address);
-  const heads = page.locator('.item.group');
+  const head = page.locator('.item.group .name').first();
   const inside = page.locator('.item.inside');
-  await expect(heads).not.toHaveCount(0);
-  await go(page, 'Map');
-  await expect(heads).toHaveText([/^Fujairah anchorage.*8 images, 3 to review/, /^Week 51/, /^Not in a job/]);
-  await expect(inside).toHaveCount(24);
-  await heads.nth(0).locator('.name').click();
-  await expect(inside).toHaveCount(16);
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await expect(inside).not.toHaveCount(0);
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
   await page.reload();
-  await go(page, 'Map');
-  await expect(inside).toHaveCount(16); // it is remembered
-  // An image that is opened from elsewhere is shown in the list too.
-  await go(page, 'Review');
-  await page.selectOption('[aria-label=Images]', { label: 'Job: Fujairah anchorage and the lanes to the Strait of Hormuz' });
-  await page.selectOption('[aria-label=Show]', 'all');
-  await expect(page.locator('.crop')).toHaveCount(3);
-  await page.locator('.crop > button').first().click();
-  await page.keyboard.press('m');
-  await expect(page.locator('.side .item[aria-selected=true]')).toHaveCount(1);
-  await expect(inside).toHaveCount(24);
+  await expect(head).toHaveAttribute('aria-expanded', 'false'); // it is remembered
 });
 
 test('a run goes to a new job, to a known one or to none', async ({ page }) => {
@@ -1241,7 +1250,11 @@ test('a run goes to a new job, to a known one or to none', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 2000 });
   await page.goto(service.address);
   await go(page, 'Map');
-  const tick = (id) => page.locator('.side .item', { has: page.locator(`[title="${service.data.images[id].name}"]`) }).locator('input').check();
+  const open = async (job) => { const back = page.locator('text=‹ All jobs'); if (await back.count()) await back.click(); await page.click(`.side .item button[title^="${job}"]`); };
+  const tick = async (id) => {
+    await open(id < 8 ? 'Not in a job' : 'Fujairah');
+    await page.locator('.side .item', { has: page.locator(`[title="${service.data.images[id].name}"]`) }).locator('input').check();
+  };
   const where = page.getByLabel('Job for the ticked images');
   const run = page.locator('.side .begin .main');
   const asked = async (count) => { await expect.poll(() => service.asked.length).toBe(count); await expect(where).toHaveCount(0); /* the answer came, and took the ticks away */ return JSON.parse(service.asked.at(-1).replace(/^[A-Z]+ \S+ /, '')); };
@@ -1271,6 +1284,7 @@ test('a run goes to a new job, to a known one or to none', async ({ page }) => {
   expect(service.asked.at(-1)).toMatch(/^PUT images\/group /);
 
   // On the card of an image that runs, too.
+  await open('Not in a job');
   await page.locator(`.item button[title="${service.data.images[0].name}"]`).click();
   await page.getByLabel('Job', { exact: true }).selectOption('new');
   await page.fill('dialog input', 'Night');
@@ -1323,7 +1337,15 @@ test('the insights are of one job, or of all together', async ({ page }) => {
   await expect(area.locator('option')).toHaveText([/^Fujairah.*, 2 images$/, 'Week 51, 2 images', 'Not in a job, 2 images', 'All jobs, 6 images']);
   const last = () => JSON.parse(service.asked.filter((a) => a.startsWith('POST insights')).at(-1).slice(14)).image_ids;
   await expect.poll(() => service.asked.length).toBeGreaterThan(0);
-  expect(last()).toEqual(['image13', 'image14']);
-  await area.selectOption({ label: 'All jobs, 6 images' });
-  await expect.poll(() => last().length).toBe(6);
+  expect(last()).toHaveLength(6);
+  await area.selectOption({ label: 'Week 51, 2 images' });
+  await expect.poll(last).toEqual(['image21', 'image22']);
+  // Review is about the same job then, and the other way round.
+  await go(page, 'Review');
+  await expect(page.locator('.side h3')).toHaveText('Week 51');
+  await page.click('text=‹ All jobs');
+  await page.click('.side button[title^="Fujairah"]');
+  await go(page, 'Insights');
+  await expect(area.locator('option:checked')).toHaveText(/^Fujairah/);
+  await expect.poll(last).toEqual(['image13', 'image14']);
 });

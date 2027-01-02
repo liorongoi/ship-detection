@@ -24,14 +24,14 @@ export function Alerts({ quiet }: { quiet: boolean }) {
   const told = useRef<Record<string, number>>({});
   const fresh = useMemo(() => app.workflows.filter((w) => w.counts.unseen > 0), [app.workflows]);
   const visible = useVisible();
-  const here = (one: Workflow) => visible && app.screen === 'jobs' && app.groupId === one.id;
+  const here = (one: Workflow) => visible && (app.screen === 'jobs' || app.screen === 'review') && app.jobId === one.id;
   useEffect(() => {
     for (const one of fresh) {
       const before = told.current[one.id] ?? 0;
       if (one.counts.unseen <= before || here(one)) continue;
       if (one.plan.notify === 'screen') {
         if (quiet || before) continue; // not over a question, and once until it was seen
-        app.openJob(one.id);
+        app.openJob(one.id, true);
       } else if ('Notification' in window && Notification.permission === 'granted') {
         const note = new Notification(one.name, { body: fresher(one), tag: one.id, icon: '/icon.png' });
         note.onclick = () => { window.focus(); app.openJob(one.id); };

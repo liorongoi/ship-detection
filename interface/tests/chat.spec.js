@@ -41,7 +41,7 @@ test('an answer shows what it rests on, and its targets on the map', async ({ pa
   await expect(page.locator('.card dl')).toBeVisible(); // the target, on the map beside the answer
   await expect(page.locator('.talk .asked')).toHaveCount(2);
   await page.click('text=See it in the image');
-  await expect(page.locator('nav [aria-current]')).toHaveText('Map');
+  await expect(page.locator('nav [aria-current]')).toHaveText('Review');
   await expect(page.locator('.card dl')).toBeVisible();
   await page.click('nav button:has-text("Insights")');
   await expect(page.locator('.talk .asked')).toHaveCount(2); // the conversation stays
@@ -88,7 +88,7 @@ test('an answer arrives while another screen is open', async ({ page }) => {
   await page.goto(service.address);
   await page.click('nav button:has-text("Insights")');
   await ask(page, 'How many targets move?');
-  await page.click('nav button:has-text("Map")');
+  await page.click('nav button:has-text("Review")');
   await page.waitForTimeout(2000);
   await page.click('nav button:has-text("Insights")');
   await expect(page.locator('.talk')).toContainText('There are 9 targets.');

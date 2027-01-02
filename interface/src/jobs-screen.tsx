@@ -24,7 +24,7 @@ const ITEM: Record<WorkflowItem['state'], { name: string; sign: string; look: st
 export function JobsScreen({ dark }: { dark: boolean }) {
   const app = useApp();
   const [editing, edit] = useState<Editing | null>(null);
-  const chosen = app.groups.find((g) => g.id === app.groupId) ?? app.groups[0];
+  const chosen = app.groups.find((g) => g.id === app.jobId) ?? app.groups[0];
   const workflowOf = (group: Group) => app.workflows.find((w) => w.id === group.id);
   const workflow = chosen && workflowOf(chosen);
   if (editing) {
@@ -82,7 +82,8 @@ function Plain({ group, add }: { group: Group; add: () => void }) {
     <section className="results by-hand">
       <div className="row wrap">
         <h2 className="cut">{group.name}</h2><span className="push" />
-        <button className="main" onClick={add}>{t`Add a workflow`}</button>
+        <button className="main" disabled={!images.length} onClick={() => app.review('gallery', group.id)}>{t`Review`}</button>
+        <button onClick={add}>{t`Add a workflow`}</button>
         <button onClick={() => rename(app, group)}>{t`Rename`}</button>
         <button className="bad" onClick={() => remove(app, group, images)}>{t`Delete`}</button>
       </div>
@@ -120,7 +121,8 @@ function Results({ one, edit }: { one: Workflow; edit: () => void }) {
     <section className="results">
       <div className="row wrap">
         <h2 className="cut">{one.name}</h2><span className="push" />
-        {one.state === 'active' ? <button onClick={() => act('pause')}>{t`Pause`}</button> : one.state === 'paused' && <button className="main" onClick={() => act('resume')}>{t`Resume`}</button>}
+        <button className="main" disabled={!app.images.some((i) => i.group_id === one.id)} onClick={() => app.review('gallery', one.id)}>{t`Review`}</button>
+        {one.state === 'active' ? <button onClick={() => act('pause')}>{t`Pause`}</button> : one.state === 'paused' && <button onClick={() => act('resume')}>{t`Resume`}</button>}
         <button disabled={one.looking || one.state === 'paused'} onClick={() => act('check')}>{t`Check now`}</button>
         <button onClick={edit}>{t`Edit`}</button>
         <button className="bad" onClick={end}>{t`Delete the workflow`}</button>
