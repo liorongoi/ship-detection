@@ -38,7 +38,21 @@ from .store import StoreError
 SETTINGS = "server.json"
 LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 HOST_NAME = re.compile(rf"(?=.{{1,253}}$){LABEL}(\.{LABEL})*")
+CARD = r"[0-9]{1,2}|(GPU|MIG)-[0-9a-fA-F-]{36}"  # as nvidia-smi names them
 MOST_CONNECTIONS = 1000
+
+
+def own_names() -> list[str]:
+    """What this computer calls itself, the best for an address first."""
+    names = [name.lower() for name in (socket.getfqdn(), socket.gethostname())]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+        try:
+            line.connect(("192.0.2.1", 9))  # sends nothing, and only finds the own address
+            names.append(line.getsockname()[0])
+        except OSError:
+            pass  # no network
+    usable = [n for n in names if HOST_NAME.fullmatch(n) and not n.startswith("localhost")]
+    return list(dict.fromkeys(usable)) or ["localhost"]
 
 
 class Settings(BaseModel):
@@ -48,11 +62,12 @@ class Settings(BaseModel):
 
     listen: str = "0.0.0.0"  # noqa: S104 - it is there to be reached, and lets in only known people
     port: Annotated[int, Field(ge=1024, le=65535)] = 8443
-    names: Annotated[list[str], Field(min_length=1, max_length=20)] = ["localhost"]
+    names: list[str] = Field(default_factory=own_names, min_length=1, max_length=20)
     images: Annotated[list[Path], Field(max_length=50)] = []
     certificate: Path | None = None
     key: Path | None = None
     language: Language = "en"
+    card: Annotated[str, Field(pattern=rf"^({CARD})$")] | None = None
     may_go_online: bool = False
     chat: bool = True
 
@@ -142,6 +157,9 @@ def run(folder: Path, program: Path, settings: Settings) -> bool:
     """Until it is stopped. True if it shall begin again, as after a restored backup."""
     if wrong := faults(folder, program, settings):
         sys.exit("\n".join(wrong))
+    if settings.card:
+        # For every program that this one starts. The numbers are those of nvidia-smi.
+        os.environ |= {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": settings.card}
     _keep_log(folder)
     _keep_audit(folder)
     claim = _claim(folder)
@@ -290,6 +308,7 @@ def _arguments() -> argparse.ArgumentParser:
     change.add_argument("--key", type=Path)
     change.add_argument("--own-certificate", action="store_true", help="back to the app's own")
     change.add_argument("--language", choices=("en", "he"), help="before a person chose one")
+    change.add_argument("--card", help="the graphics card, by its number or UUID in nvidia-smi")
     change.add_argument("--may-go-online", action=argparse.BooleanOptionalAction)
     change.add_argument("--chat", action=argparse.BooleanOptionalAction)
     person = commands.add_parser("person", help="who may use the server")
@@ -324,6 +343,8 @@ def main(given: Sequence[str] | None = None) -> None:
             sealed, _ = sealing(folder, settings)
             print(settings.model_dump_json(indent=2))
             print(f"Address: https://{settings.hosts()[0]}")
+            for host in settings.hosts()[1:]:
+                print(f"Also: https://{host}")
             print(f"Certificate, SHA-256: {certificate.fingerprint(sealed)}")
     except (JobProblem, StoreError) as problem:
         sys.exit(str(problem))

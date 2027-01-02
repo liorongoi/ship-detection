@@ -25,6 +25,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -752,10 +753,15 @@ def _heard(lines: Iterable[bytes]) -> dict:
 
 def _surroundings() -> dict[str, str]:
     """PyTorch brings the same NVIDIA libraries, so they are not installed twice."""
-    beside = Path(sys.prefix) / "Lib" / "site-packages" / "torch" / "lib"
     kept = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "GGML_"))}
-    if beside.is_dir():
-        kept["PATH"] = f"{beside}{os.pathsep}{kept.get('PATH', '')}"
+    if sys.platform == "win32":
+        variable, packages = "PATH", Path(sys.prefix) / "Lib" / "site-packages"
+        beside = [packages / "torch" / "lib"]
+    else:
+        variable, packages = "LD_LIBRARY_PATH", Path(sysconfig.get_path("platlib"))
+        beside = sorted(packages.glob("nvidia/*/lib"))
+    if found := [str(folder) for folder in beside if folder.is_dir()]:
+        kept[variable] = os.pathsep.join([*found, *filter(None, [kept.get(variable)])])
     return kept
 
 

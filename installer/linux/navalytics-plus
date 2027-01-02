@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Starts, stops and sets up the installed app. Run it as the user who installed it, without sudo.
+set -euo pipefail
+here=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" && pwd) # FOLDER/app/VERSION/server
+# shellcheck source=installer/linux/common.sh
+source "$here/common.sh"
+program=$(dirname "$here")
+folder=$(dirname "$(dirname "$program")")
+data=$folder/data
+umask 077
+
+help() {
+    cat << END
+$NAME COMMAND
+
+  start | stop | restart     the server
+  status                     whether it runs, and where people open it
+  show                       the settings and the fingerprint of the certificate
+  log                        the last errors and who changed what
+  selftest                   tries every algorithm on its sample
+
+  person list                who may use it
+  person add "NAME" [--administrator]     prints the personal link, which is shown only once
+  person link "NAME"         a new link, for one that was lost. The old one stops.
+  person remove "NAME"       takes the link away. What the person decided stays.
+
+  set [--port N] [--names NAME ...] [--images FOLDER ...] [--card N] [--language en|he]
+      [--certificate FILE --key FILE | --own-certificate] [--listen ADDRESS]
+      [--chat | --no-chat] [--may-go-online | --no-may-go-online]
+                             changes settings. They count from the next restart.
+END
+}
+
+inside() { # MODULE ...: runs a part of the app with its own Python and nothing of this shell
+    env -u LD_LIBRARY_PATH -u LD_PRELOAD "$program/python/bin/python3" -I -m "$@"
+}
+server() { inside visint_service.server --folder "$data" --program "$program" "$@"; }
+
+open_files() { # every person takes some, and the usual 1024 are few
+    ulimit -Sn "$(ulimit -Hn)" 2> /dev/null || true
+}
+
+# ---- without systemd: a small keeper that starts the server again if it fails ----
+
+keeper() { # its number, if it runs
+    [[ -f $data/keeper.pid ]] || return 1
+    ! flock -n "$data/keeper.pid" true || return 1 # it holds this lock as long as it lives
+    cat "$data/keeper.pid"
+}
+
+keep() {
+    exec 9>> "$data/keeper.pid"
+    flock -n 9 || stop_with "It runs already."
+    echo $$ > "$data/keeper.pid"
+    child=
+    local wait=2 began
+    trap leave TERM INT
+    while :; do
+        began=$SECONDS
+        run > "$data/start.log" 2>&1 9>&- &
+        child=$!
+        wait "$child" && exit 0 # it was stopped on purpose
+        child=
+        ((SECONDS - began < 60)) || wait=2
+        sleep "$wait" 9>&- &
+        wait $!
+        wait=$((wait < 60 ? wait * 2 : 60))
+    done
+}
+leave() {
+    trap '' TERM INT
+    if [[ -n $child ]]; then
+        kill -TERM "$child" 2> /dev/null || true
+        wait "$child" || true
+    fi
+    exit 0
+}
+
+run() {
+    exec env -u LD_LIBRARY_PATH -u LD_PRELOAD "$program/python/bin/python3" -I -m visint_service.server \
+        --folder "$data" --program "$program" run
+}
+
+# ---- commands ----
+
+by_systemd() { [[ -f $UNIT ]] && grep -qF "ExecStart=$folder/" "$UNIT" && with_systemd; }
+
+running() { { by_systemd && systemctl --user is-active --quiet "$NAME"; } || keeper > /dev/null; }
+
+start() {
+    if running; then
+        say "It runs already."
+    elif by_systemd; then
+        systemctl --user reset-failed "$NAME" 2> /dev/null || true
+        systemctl --user start "$NAME"
+    else
+        setsid "$here/$NAME" keep < /dev/null > /dev/null 2>&1 &
+    fi
+    local left
+    for ((left = 90; left > 0; left--)); do
+        ! server answers || { status && return; }
+        sleep 1
+    done
+    say "It does not answer. What it said:" >&2
+    if by_systemd; then
+        journalctl --user -u "$NAME" -n 20 --no-pager -o cat >&2 || true
+    else
+        tail -n 20 "$data/start.log" >&2 || true
+    fi
+    stop_with "See also $data/app.log"
+}
+
+stop() {
+    local number left
+    if by_systemd; then systemctl --user stop "$NAME"; fi
+    if number=$(keeper); then
+        kill -TERM "$number"
+        for ((left = 60; left > 0; left--)); do
+            keeper > /dev/null || break
+            sleep 1
+        done
+        ! keeper > /dev/null || stop_with "It does not stop. Its number is $number."
+    fi
+    say "It is stopped."
+}
+
+status() {
+    if server answers; then
+        say "It runs at $(server show | sed -n 's/^Address: //p'). People open their personal link."
+    elif running; then
+        say "It was started but does not answer yet. See $data/app.log"
+        return 1
+    else
+        say "It does not run."
+        return 1
+    fi
+}
+
+command=${1:-help}
+(($# == 0)) || shift
+[[ $command == help || $command == --help || $command == -h ]] || {
+    ((EUID != 0)) || stop_with "Run it as the user who installed it, not as root."
+    [[ -O $folder/$MARK ]] || stop_with "Only the user who installed it can do this."
+}
+case $command in
+start | stop | status) "$command" ;;
+restart) stop && start ;;
+show) server show ;;
+person | set)
+    server "$command" "$@"
+    [[ $command == person ]] || ! running || say "This counts after: $folder/$NAME restart"
+    ;;
+log)
+    for one in app.log audit.log; do
+        say "== $one"
+        tail -n 30 "$data/$one" 2> /dev/null || say "(empty)"
+    done
+    ;;
+selftest) inside visint_worker.cli selftest --plugins "$program/plugins" "$@" ;;
+run | keep) # for systemd, and for start
+    open_files
+    "$command"
+    ;;
+help | --help | -h) help ;;
+*) stop_with "$command is no command. See: $NAME help" ;;
+esac

@@ -9,7 +9,7 @@ to make the usual changes. `docs/plugins.md` tells how to connect an algorithm, 
 | Part | Process | Task |
 |---|---|---|
 | `interface` | The browser | Shows and asks. It knows only the web API |
-| `service` | One, on 127.0.0.1 | Owns the database, the queue and the shapefiles. It never opens an image and never runs anything of a plug-in: it only reads `plugin.json` |
+| `service` | One, on 127.0.0.1, or on a port for everyone on a shared server | Owns the database, the queue and the shapefiles. It never opens an image and never runs anything of a plug-in: it only reads `plugin.json` |
 | `worker` | One for each job, picture or check, and up to five more that read along with a radar job on a graphics card | Reads images, runs the plug-in, writes a result file. It never opens the database |
 | `llama-server` | One, on 127.0.0.1, while questions are asked | Runs the language model. Only in the NVIDIA version, if chosen in the installer |
 | `contracts` | None | What the others share: the API records, `schema.sql`, what a plug-in is (`plugin.py`, `detector.py`) |
@@ -17,6 +17,41 @@ to make the usual changes. `docs/plugins.md` tells how to connect an algorithm, 
 
 A crash of a worker costs one group of tiles. A crash of the service leaves a complete database,
 and the worker notices that its input closed, saves and ends.
+
+## One operator or several people
+
+`main.py` starts the app for one operator: on 127.0.0.1, with a secret made at each start. This is what
+the Windows installers use. `server.py` starts the same app for several people. There is one process,
+one library for each algorithm and one queue for the graphics card. `create_app` and `Host` take a
+`Shared`, which is None for one operator:
+
+| File | Task |
+|---|---|
+| `server.py` | The commands `run`, `set`, `show`, `answers` and `person`, and `server.json` with the settings |
+| `people.py` | Who may use it (`people.db`). A personal link holds a secret, of which only the SHA-256 is kept. `PERSON` is who asks right now |
+| `exchange.py` | Which folders of the server people may look into, and the files on their way to and from a browser |
+| `shared.py` | What each role may do, and the calls that only a server has |
+| `certificate.py` | The app's own certificate, if the organisation gives none |
+
+**A new call of the API** must be named in `MEMBER`, `ADMINISTRATOR`, `SHARED` or `LOCAL` in `shared.py`
+if it changes something: a server refuses what is not named, and a test finds it. **A new path in a request**
+must go through `given`, `on_server` or `fresh`. In the page, `shared()` in `api.ts` tells the two apart.
+
+## The package for Linux servers
+
+`installer/linux` makes one folder to copy to a server. `README.txt` there is for whoever installs it.
+
+| File | Task |
+|---|---|
+| `build.sh` | Puts the package together. Libraries are taken for glibc 2.28, whatever computer builds it |
+| `native.sh` | Compiles llama.cpp, because the published program needs a newer glibc |
+| `precheck.sh` | Tells what is missing on a server, and changes nothing |
+| `install.sh` | Installs or updates. Each version has its own folder in `app`, and `current` leads to the one in use. If anything fails, the version and the databases before are put back |
+| `navalytics-plus` | Starts and stops it. It is run by systemd of the user if that may stay without a sign-in, or else by a small keeper of its own and the crontab |
+| `uninstall.sh` | Removes only what the installer made, and the data only if asked |
+| `try.sh` | Does all of this in bare Rocky Linux 8 and Ubuntu 22.04, as an ordinary user without a network |
+
+The scripts use only bash and what every server has. They must pass `shellcheck`.
 
 ## Jobs, runs and groups
 
@@ -169,7 +204,7 @@ write "target", and not another word for it.
   under `'{0} added'`. A message of the service is one whole sentence, with its Hebrew in
   `service/visint_service/hebrew.py`. The tests stop at a text without Hebrew. Change the guide in
   `interface/public/guide/he` too. The files that the app writes for other programs stay English.
-- **A newer library:** the command is in `installer/build.ps1`. Every build stops if a library has
+- **A newer library:** the commands are in `installer/build.ps1` and `installer/linux/build.sh`. Every build stops if a library has
   a known weakness.
 
 ## Rules
@@ -184,6 +219,6 @@ write "target", and not another word for it.
 ## A release
 
 Raise the version in `pyproject.toml`, and push a commit with `[installer]` in its message.
-GitHub builds the standard and the NVIDIA installer. It installs each without a network, tests every
+GitHub builds the standard and the NVIDIA installer for Windows and the package for Linux servers. It installs each without a network, tests every
 plug-in, runs one on a test image, and keeps it as an artifact with `checksums.txt`. GitHub has no
-graphics card, so test the NVIDIA version on one as well.
+graphics card, so test the NVIDIA and the Linux version on one as well.

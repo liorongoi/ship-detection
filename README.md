@@ -3,7 +3,8 @@
 A Windows app that finds ships in satellite images as Navalytics 0.12.0 does, **and takes other
 algorithms too**. It reads Sentinel-1, Sentinel-2 and Landsat 8/9 images, and has a queue, a map, a
 review, insights, shapefiles, a chat assistant and training on reviewed targets, all offline and in
-English and Hebrew. What it looks for comes from a plug-in, a folder in `plugins`. The one for ships
+English and Hebrew. It works for one operator on Windows, or for several people from one Linux server.
+What it looks for comes from a plug-in, a folder in `plugins`. The one for ships
 is `plugins/ships`.
 
 It is installed beside Navalytics and shares nothing with it. A backup of Navalytics 0.12.0 can be
@@ -25,10 +26,10 @@ Three examples are in `examples`: `bright-spots` (Python), `water-areas` (model 
 | `plugins` | The algorithms. The numbers behind the ship detection are in `docs/models.md` |
 | `examples` | Algorithms to copy from |
 | `contracts` | The records, database tables and plug-in description that the parts share |
-| `service` | The local web service, on 127.0.0.1 only |
+| `service` | The web service: on 127.0.0.1 for one operator, or over HTTPS for the people of a server |
 | `worker` | Reads images and runs the algorithms, in its own process |
 | `interface` | The browser interface |
-| `installer` | The offline installer |
+| `installer` | The offline installers for Windows, and in `linux` the one for servers |
 | `tests`, `tools`, `docs` | Automatic tests, developer tools, and the developer guide (`docs/developer.md`) |
 
 ## Setting up for development
@@ -51,6 +52,13 @@ python tools/get_models.py
 cd interface && npm ci && npm run build && cd ..
 python tools/make_area.py D:\targets\area
 visint-service --folder D:\targets --area D:\targets\area
+```
+
+Or for several people, as on a server (`docs/developer.md`). `person add` prints a personal link:
+
+```
+python -m visint_service.server --folder data --program app person add Dana --administrator
+python -m visint_service.server --folder data --program app run
 ```
 
 Or run a plug-in on one image without it, and test all of them:

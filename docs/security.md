@@ -22,11 +22,31 @@ them yet.** The workflows were audited on 2 January 2027: see the end.
 | Administrator rights (SEC-6) | The installer writes to the user's own folder, and offers no other | `installer/try.ps1` |
 | Known weaknesses or changed files in the libraries (SEC-8) | `installer/requirements*.txt` fix each version and its checksum. `installer/check.py` compares the model files with their plug-in and the area package with the approved one. Each installer build stops at a known weakness or a wrong checksum. `components.txt` in the installed copy lists all libraries and licences | `pip-audit`, `npm audit` |
 
+## A server for several people
+
+This is the Linux package, or `visint_service.server`. The rows above hold for it too, except that it
+listens to others. The app for one operator has none of these calls.
+
+| Risk | Protection | Checked by |
+|---|---|---|
+| Somebody without a link uses the app | Every call of the API needs the secret of a person: 256 bits at random, of which only the SHA-256 is stored. It travels behind the `#` of the link, which no browser sends, and then in a header, so another web page cannot make a browser send it. An unknown host name or another origin is refused | `test_shared.py` |
+| Somebody listens in, or stands in between | Only HTTPS. The app's own certificate makes the browser warn once, and the person must then compare the fingerprint. **Whoever clicks it away without comparing is not protected from somebody in between.** A certificate of the organisation avoids this | `test_shared.py`, `installer/linux/try.sh` |
+| A link gets into wrong hands | A new link stops the old one, and a removed person is out within seconds, also from open pages. **A link does not expire, and it lies in the storage of the browser.** On a computer that several people use, each needs a profile of their own | `test_shared.py` |
+| A member does what only an administrator may | Each call that changes something is named for a role in `shared.py`. One that is not named is refused | `test_shared.py` |
+| Somebody reads or overwrites files of the server | People reach only the folders that the administrator of the server named, without links that lead out, and their own exchange folder. A folder that holds the app or its data, or lies in them, is refused. Files are written only to new places in the exchange folder. They are fetched with tickets of 256 bits, which work for 5 minutes, and removed after a day | `test_shared.py` |
+| Somebody denies what they did | `audit.log` holds each change and each refused call, with time, person and address. Each decision on a target holds who made it. The user who runs the app can change both | `test_shared.py` |
+| Others on the server read the data | Everything is in one folder with the rights 0700, and new files have 0600 | `installer/linux/try.sh` |
+| The installation does harm | It refuses to run as root and never calls `sudo`. It compares all checksums before it unpacks, writes only to its own folder, the systemd unit of the user and one line in the crontab, and removes only what carries its mark. **The checksums lie beside the files, so they show damage, not a forger.** Compare `checksums.txt` with the one on GitHub | `installer/linux/try.sh` |
+
+Not protected: a person with a link can fill the disk with imports or the queue with jobs, and everyone
+sees every image of the library. Who must not see each other's images needs a server, or an installation
+under another user, of their own.
+
 ## Known weaknesses that do not reach the app
 
 - **Pillow 13.0.0, CVE-2026-137940.** Dividing in `ImageMath` can crash. The app does not use
   `ImageMath`. No corrected version exists yet.
-- **PyTorch 2.9.1, in the NVIDIA version only.** CVE-2026-4538, CVE-2025-3000, CVE-2025-3001 and
+- **PyTorch 2.9.1, in the NVIDIA and Linux versions only.** CVE-2026-4538, CVE-2025-3000, CVE-2025-3001 and
   CVE-2026-24747 are in `torch.load`, `torch.jit`, the loader of `pt2` files and `lstm_cell`. The
   installed app calls none of these. Newer versions that still accept older NVIDIA drivers should
   replace it after a test on such a card.

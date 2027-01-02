@@ -274,9 +274,20 @@ def test_settings_that_would_be_unsafe_are_refused(tmp_path):
     for root in (tmp_path, data, program, program / "plugins"):
         assert server.faults(data, program, server.Settings(images=[root])), root
     assert not server.faults(data, program, server.Settings(images=[images]))
-    for wrong in ({"port": 443}, {"names": ["a b"]}, {"names": []}, {"listen": "x"}):
+    for wrong in (
+        {"port": 443},
+        {"names": ["a b"]},
+        {"names": []},
+        {"listen": "x"},
+        {"card": "0; x"},
+    ):
         with pytest.raises(ValueError):
             server.Settings(**wrong)
+
+
+def test_a_server_knows_how_it_is_called():
+    names = server.own_names()
+    assert names and server.Settings(names=names).names == names
 
 
 def test_the_certificate_is_kept_until_the_names_change(tmp_path):
@@ -303,7 +314,10 @@ def test_a_running_server_answers_and_begins_again(tmp_path):
     def ask(*words: str) -> subprocess.CompletedProcess:
         return subprocess.run([*base, *words], capture_output=True, text=True, timeout=60)
 
-    assert ask("set", "--port", str(port), "--listen", "127.0.0.1").returncode == 0
+    assert (
+        ask("set", "--port", str(port), "--listen", "127.0.0.1", "--names", "localhost").returncode
+        == 0
+    )
     link = ask("person", "add", "Dana", "--administrator").stdout.strip()
     assert link.startswith(f"https://localhost:{port}/#key=")
     running = subprocess.Popen([*base, "run"], stdout=subprocess.PIPE, text=True)

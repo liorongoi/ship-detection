@@ -49,7 +49,7 @@ def ask(request: urllib.request.Request) -> bytes | None:
         except urllib.error.HTTPError as error:
             if error.code in (403, 404):
                 return None
-            if error.code < 500 or wait is None:
+            if (error.code < 500 and error.code != 429) or wait is None:
                 raise
         except OSError:  # a lost connection, or no answer in time
             if wait is None:
