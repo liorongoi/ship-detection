@@ -861,7 +861,7 @@ export const HEBREW: Record<string, string> = {
   'At least {0}%': 'לפחות {0}%',
   'Least share of the area': 'החלק הקטן ביותר של האזור',
   'Count the images': 'ספירת ההדמאות',
-  'From the Map screen': 'מתוך מסך המפה',
+  'The area drawn in Review': 'האזור שסומן בבדיקה',
   'Anywhere': 'בכל מקום',
   'Drag for a rectangle, or click corner by corner and double-click to finish.': 'גררו לסימון מלבן, או לחצו על פינה אחר פינה ולחצו לחיצה כפולה לסיום.',
   'Only images of this area are taken.': 'נלקחות רק הדמאות של האזור הזה.',

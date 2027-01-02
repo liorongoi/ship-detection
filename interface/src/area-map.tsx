@@ -58,7 +58,7 @@ export function AreaMap({ area, set, optional, dark, outlines }: Props) {
         <button aria-pressed={!drawing} onClick={() => draw(false)}>{t`Move`}</button>
         <button aria-pressed={drawing} onClick={() => draw(true)}>{area ? t`Draw another area` : t`Draw the area`}</button>
         <button onClick={load}>{t`From a file`}</button>
-        {app.area && app.area !== area && <button onClick={() => { set(app.area); draw(false); chart?.showArea(app.area!); }}>{t`From the Map screen`}</button>}
+        {app.area && app.area !== area && <button onClick={() => { set(app.area); draw(false); chart?.showArea(app.area!); }}>{t`The area drawn in Review`}</button>}
         {area && optional && <button onClick={() => set(null)}>{t`Anywhere`}</button>}
         <button aria-label={t`Zoom in`} onClick={() => chart?.zoom(1)}>+</button><button aria-label={t`Zoom out`} onClick={() => chart?.zoom(-1)}>−</button>
       </div>
