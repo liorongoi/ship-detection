@@ -7,6 +7,10 @@ English and Hebrew. It works for one operator on Windows, or for several people 
 What it looks for comes from a plug-in, a folder in `plugins`. The one for ships
 is `plugins/ships`.
 
+A catalog lists the images in the operator's own folders. A job can look for new images by itself, in
+the catalog, in a folder or in the online archive, put them in their right place on the map
+(geo-registration) and search them.
+
 It is installed beside Navalytics and shares nothing with it. A backup of Navalytics 0.12.0 can be
 restored into its library for ships.
 

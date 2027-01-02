@@ -292,7 +292,8 @@ function Stage({ dark, found, topic, target, leave, talking }: { talking: Talkin
   }, [dark]);
   // Newer numbers of the same place leave the choice alone.
   const motion = found?.motion;
-  useEffect(() => setSurface((motion !== false && SURFACE[topic]) || 'all'), [topic, motion]);
+  const first = (motion !== false && SURFACE[topic]) || 'all';
+  useEffect(() => setSurface(first), [topic, first]); // not when the numbers arrive: a choice made then stays
   const most = useMemo(() => {
     if (!found || surface === 'occupied') return 1;
     const known = found.grid[surface].filter((v) => v !== null).sort((a, b) => a - b);

@@ -136,12 +136,16 @@ export function useLive(say: (message: string) => void) {
   const [status, setStatus] = useState<Status | null>(null);
   const [lost, setLost] = useState(false);
   const newest = useRef(0);
+  const failed = useRef(0); // tries since the last answer
+  const again = useRef(0);
 
   const refresh = useCallback(async () => {
     const turn = ++newest.current;
+    clearTimeout(again.current);
     try {
       const [images, groups, targets, orthophotos, status, aisLayers, ais, sources, workflows] = await Promise.all([api.images(), api.groups(), api.targets(), api.orthophotos(), api.status(), api.aisLayers(), api.aisTargets(), api.sources(), api.workflows()]);
       if (turn !== newest.current) return; // a later answer is on its way
+      failed.current = 0;
       setImages(images);
       setGroups(groups);
       setWorkflows(workflows);
@@ -152,9 +156,14 @@ export function useLive(say: (message: string) => void) {
       setAisLayers(aisLayers);
       setAis(ais);
     } catch (error) {
-      if (turn === newest.current) say((error as Error).message);
+      if (turn !== newest.current) return;
+      if (!failed.current) say((error as Error).message); // once, and not at each new try
+      failed.current += 1;
+      // Without another try the lists would stay as they are until something changes in the service.
+      again.current = window.setTimeout(() => void refresh(), Math.min(1000 * 2 ** (failed.current - 1), 30_000));
     }
   }, [say]);
+  useEffect(() => () => { newest.current += 1; clearTimeout(again.current); }, []);
 
   const latest = useRef(targets);
   latest.current = targets;
@@ -175,6 +184,7 @@ export function useLive(say: (message: string) => void) {
     };
     setTargets(latest.current);
     newest.current += 1; // an answer that is under way does not know this decision
+    clearTimeout(again.current); // the list is read again after the decision
     line.current = line.current.then(async () => {
       try {
         for (const review of new Set(wanted.values())) await api.decide([...wanted].filter(([, r]) => r === review).map(([id]) => id), review);

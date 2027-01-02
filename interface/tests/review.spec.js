@@ -356,3 +356,10 @@ test('the small window over the map is closed, and comes back with an image', as
   await page.click(title(14));
   await expect(card.locator('h3')).toBeVisible();
 });
+
+test('the images come although the connection fails several times at the start', async ({ page }) => {
+  let left = 4; // one more than a single request tries
+  await page.route('**/api/images', (route) => (left-- > 0 ? route.abort('connectionfailed') : route.fallback()));
+  await start(page, records());
+  await expect(rows(page).nth(5)).toBeVisible();
+});
