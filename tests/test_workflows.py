@@ -452,7 +452,7 @@ def test_other_wishes_do_not_make_new_images_old(bench, archive):
     looked(bench, number)
     archive.slow = {archive.offer(day) for day in (19, 20, 21)}
     check(bench, number)
-    wait(lambda: one(bench, number).counts.waiting == 3)
+    wait(lambda: sorted(states(bench, number).values()) == ["fetching", "fetching", "found"])
     cloudy = archive.offer(22, cloud=55.0)
     plan = one(bench, number).plan.model_copy(update={"most_cloud": 60})
     bench.service.workflows.change(number, plan)
@@ -505,7 +505,7 @@ def test_a_lost_drive_costs_no_image(bench, watched, monkeypatch):
 
 
 def test_a_file_that_was_taken_away_is_forgotten(bench, watched, monkeypatch):
-    monkeypatch.setattr(sources, "SETTLE_S", 1)
+    monkeypatch.setattr(sources, "SETTLE_S", 3600)  # it stays in this state
     image = large_sentinel2(watched, 21)
     number = begin(bench, mode="history", folder=str(watched))
     wait(lambda: states(bench, number) == {image.name: "arriving"})
