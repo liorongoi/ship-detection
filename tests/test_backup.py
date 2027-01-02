@@ -140,7 +140,7 @@ def test_settings_cannot_lead_the_worker_elsewhere(restore, tmp_path):
     away = {key: "//else.example/s" for key in ("product", "plugin", "land", "earlier")}
     settings = json.dumps(json.loads(SETTINGS) | away)
     service = restore((IMAGE, (A, SHAPE, "/images/x")), (JOB, (B, A, settings)))
-    row = {"settings": settings, "path": "/images/x", "earlier_path": None}
+    row = {"settings": settings, "path": "/images/x", "earlier_path": None, "image_id": A}
     for _ in range(2):  # the second time it finds an order from before
         service.jobs._write_order(row, tmp_path / "job")
         assert "else.example" not in (tmp_path / "job" / "order.json").read_text()

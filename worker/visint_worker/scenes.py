@@ -72,6 +72,7 @@ class Scene:
 
     def __init__(self) -> None:
         self._open: list[rasterio.DatasetReader] = []
+        self.moved = (0.0, 0.0)
 
     def _source(self, path: str, formats: tuple[str, ...] = IMAGES) -> rasterio.DatasetReader:
         try:
@@ -123,6 +124,11 @@ class Scene:
         self.crs, self.transform = crs, transform
         self.width, self.height = width, height
         self._to_degrees = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+
+    def move(self, east_m: float, north_m: float) -> None:
+        """Places the image where geo-registration found it. Its pixels stay as they are (GEO-4)."""
+        self.moved = (east_m, north_m)
+        self.transform = Affine.translation(east_m, north_m) * self.transform
 
 
 class OpticalScene(Scene):
@@ -367,9 +373,20 @@ class Sentinel1Scene(Scene):
 
 
 def open_scene(
-    product: Product, earlier: Product | None = None, bands: Sequence[str] | None = None
+    product: Product,
+    earlier: Product | None = None,
+    bands: Sequence[str] | None = None,
+    move: Sequence[float] = (0, 0),
 ) -> Scene:
-    """`bands` are those to read, in this order. Without them, the usual ones are read."""
+    """`bands` are those to read, in this order. Without them, the usual ones are read. `move` is
+    how far the image lies from where its files say, in metres to the east and to the north."""
+    scene = _opened(product, earlier, bands)
+    if any(move):
+        scene.move(*move)
+    return scene
+
+
+def _opened(product: Product, earlier: Product | None, bands: Sequence[str] | None) -> Scene:
     if product.satellite == Satellite.SENTINEL_1:
         if earlier is not None:
             if earlier.satellite != Satellite.SENTINEL_1:

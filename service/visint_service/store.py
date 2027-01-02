@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
-VERSION = 2
+VERSION = 3
 UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f]|[. ]$')
 # Names of devices in Windows, also with an ending.
 RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)", re.I)
@@ -53,6 +53,22 @@ CREATE TABLE workflow_item (
 ) STRICT;
 CREATE INDEX workflow_item_state ON workflow_item (group_id, state);
 CREATE INDEX workflow_item_image ON workflow_item (image_id);
+""",
+    2: """
+CREATE TABLE registration (
+    image_id  TEXT PRIMARY KEY REFERENCES image (id) ON DELETE CASCADE,
+    state     TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'done', 'failed')),
+    reference TEXT NOT NULL,                         -- name of the map it was compared with
+    heights   TEXT,
+    options   TEXT NOT NULL,                         -- JSON
+    run       TEXT,                                  -- JSON: the run that begins afterwards
+    result    TEXT,                                  -- JSON: what was measured
+    note      TEXT,                                  -- in plain words
+    -- Everything that shows or reads the image adds this to what its files say.
+    east_m    REAL NOT NULL DEFAULT 0 CHECK (abs(east_m) < 5000),
+    north_m   REAL NOT NULL DEFAULT 0 CHECK (abs(north_m) < 5000),
+    asked_utc TEXT NOT NULL
+) STRICT;
 """,
 }
 

@@ -66,9 +66,16 @@ from visint_contracts.api import (
     PdfRequest,
     Problem,
     ProcessorLimit,
+    RegistrationRequest,
     Report,
     RestoreRequest,
     SearchRequest,
+    Source,
+    SourceAdd,
+    SourceCheck,
+    SourceFolder,
+    SourceLook,
+    SourceOffer,
     Status,
     SupportRequest,
     Switch,
@@ -100,12 +107,15 @@ from .internet import Internet
 from .jobs import JobManager, JobProblem
 from .library import Library
 from .matcher import Matcher
+from .moves import move_of
 from .orthophotos import Orthophotos
 from .places import load_fixed_objects
 from .plugins import Plugins
 from .processes import WORKER
+from .registration import Registrations
 from .security import LocalOnly
 from .shapefiles import ShapefileWriter
+from .sources import Sources
 from .store import Store
 from .targets import Targets
 from .trainer import Trainer
@@ -168,6 +178,18 @@ class Service:
         )
         self.orthophotos = Orthophotos(folder / "orthophotos", self.library_changed, worker)
         self.internet = Internet(folder, locked=not may_go_online)
+        self.sources = Sources(folder, self.internet, self.orthophotos, self.library_changed)
+        self.registrations = Registrations(
+            store,
+            folder / "registration",
+            area,
+            self.sources,
+            self.jobs,
+            self.shapefiles,
+            self.changed,
+            self.library_changed,
+            worker,
+        )
         self.downloads = Downloads(folder / "downloads", self.internet, self.library, self.changed)
         self.workflows = Workflows(
             store,
@@ -180,6 +202,7 @@ class Service:
             self.library_changed,
             worker,
         )
+        self.workflows.geo = self.registrations
         self.checkup = Checkup(store, folder, plugins, self.library_changed, worker)
         self.targets = Targets(store, self.shapefiles, self.library_changed)
         self.insights = InsightsMaker(store, folder / "insights", area, worker, self.plugins)
@@ -218,6 +241,7 @@ class Service:
         """Whether images or a training are under way. Downloads and map pictures go on later."""
         return bool(
             self.trainer.progress
+            or self.registrations.stage
             or any(job.state in ("running", "queued") for job in self.jobs.jobs())
         )
 
@@ -233,6 +257,7 @@ class Service:
         self.library.start()
         self.jobs.start()
         self.downloads.start()
+        self.registrations.begin()
         self.workflows.start()
         self.checkup.start()
         self.chat.start()
@@ -242,6 +267,7 @@ class Service:
         self.checkup.close()
         self.workflows.close()
         self.downloads.close()
+        self.registrations.close()
         self.trainer.close()
         self.jobs.close()
         self.library.close()
@@ -261,6 +287,7 @@ class Service:
                 for job in jobs
             ],
             library=self.library_change,
+            registering=(stage := self.registrations.stage) and told(stage),
             making_pictures=self.library.pictures_left,
             downloads=[
                 one.model_copy(update={"error": told(one.error)}) if one.error else one
@@ -269,6 +296,10 @@ class Service:
             training=self.trainer.progress,
             locked_shapefiles=locked,
         )
+
+    def move(self, image_id: str) -> tiles.Move:
+        with self.store.transaction() as db:
+            return move_of(db, image_id)
 
     def coverage(self) -> Coverage:
         now, ready = self.plugins.now, self.plugins.ready
@@ -298,8 +329,15 @@ class Service:
         )
 
 
-def _picture(path: Path | None, z: int, x: int, y: int, stretch: str | None = None) -> Response:
-    content = tiles.piece(path, z, x, y, stretch) if path and path.is_file() else None
+def _picture(
+    path: Path | None,
+    z: int,
+    x: int,
+    y: int,
+    stretch: str | None = None,
+    move: tiles.Move = tiles.STILL,
+) -> Response:
+    content = tiles.piece(path, z, x, y, stretch, move) if path and path.is_file() else None
     # An empty answer is normal: the picture does not reach this piece of the map.
     if content is None:
         return Response(status_code=204)
@@ -585,7 +623,22 @@ def create_app(
 
     @app.get("/api/images", responses=problems)
     def images() -> list[Image]:
-        return library.images()
+        return [
+            one
+            if (found := one.registration) is None
+            else one.model_copy(
+                update={
+                    "registration": found.model_copy(
+                        update={
+                            "note": found.note and told(found.note),
+                            "reference": told(found.reference),
+                            "heights": found.heights and told(found.heights),
+                        }
+                    )
+                }
+            )
+            for one in library.images()
+        ]
 
     @app.post("/api/images", responses=problems)
     def add_images(request: ImportRequest) -> list[ImportResult]:
@@ -637,7 +690,8 @@ def create_app(
     ) -> Response:
         if view not in VIEWS or not image_id.isalnum():
             return Response(status_code=404)
-        return _picture(library.cache / image_id / f"{view}.tif", z, x, y, stretch)
+        path = library.cache / image_id / f"{view}.tif"
+        return _picture(path, z, x, y, stretch, service.move(image_id))
 
     @app.get("/api/images/{image_id}/levels/{view}", responses=problems)
     def levels(
@@ -652,7 +706,7 @@ def create_app(
         path = library.cache / image_id / f"{view}.tif"
         if view not in VIEWS or not image_id.isalnum() or not path.is_file():
             return None
-        found = tiles.levels(path, west, south, east, north)
+        found = tiles.levels(path, west, south, east, north, service.move(image_id))
         return Levels(stretch=found) if found else None
 
     @app.get(
@@ -673,6 +727,30 @@ def create_app(
     @app.post("/api/jobs", responses=problems)
     def add_jobs(request: JobRequest) -> list[Job]:
         return jobs.add(request)
+
+    @app.post("/api/registrations", status_code=204, responses=problems)
+    def register(request: RegistrationRequest) -> None:
+        """Puts images in their right place on the map, one after the other (GEO-1)."""
+        service.registrations.start_all(request.image_ids, request.options, request.run)
+
+    @app.delete("/api/registrations/{image_id}", status_code=204, responses=problems)
+    def undo_registration(image_id: str) -> None:
+        """Stops it, or puts the image back where its files say."""
+        service.registrations.undo(image_id)
+
+    @app.get(
+        "/api/registrations/{image_id}/{number}/{when}",
+        response_class=Response,
+        responses=problems,
+    )
+    def registration_picture(
+        image_id: str, number: int, when: Literal["before", "after"]
+    ) -> Response:
+        """A place where the map and the image lie in turn, like the squares of a chessboard."""
+        path = service.registrations.picture(image_id, number, when)
+        if path is None:
+            return Response(status_code=204)
+        return FileResponse(path, media_type="image/webp", headers={"cache-control": "no-store"})
 
     @app.post("/api/jobs/{job_id}/{action}", status_code=204, responses=problems)
     def change_job(job_id: str, action: JobAction) -> None:
@@ -786,9 +864,12 @@ def create_app(
     def crop(target_id: str, metres: Annotated[float, Query(ge=100, le=20_000)] = 800) -> Response:
         """The target in the middle of a small picture."""
         target = targets.one(target_id)
+        move = service.move(target.image_id)
         for view in ("vv", "true"):
             path = library.cache / target.image_id / f"{view}.tif"
-            if path.is_file() and (content := tiles.crop(path, target.lon, target.lat, metres)):
+            if path.is_file() and (
+                content := tiles.crop(path, target.lon, target.lat, metres, move)
+            ):
                 headers = {"cache-control": "private, max-age=86400"}
                 return Response(content, media_type="image/webp", headers=headers)
         return Response(status_code=204, headers={"cache-control": "no-store"})
@@ -888,6 +969,52 @@ def create_app(
         """The coarse map of the world, as GeoJSON."""
         path = service.area / BACKGROUND
         return FileResponse(path) if path.is_file() else Response(status_code=404)
+
+    @app.get("/api/sources", responses=problems)
+    def sources() -> list[Source]:
+        """Maps to compare images with, and heights of the land (GEO-2)."""
+        return [
+            one.model_copy(
+                update={
+                    "problem": one.problem and told(one.problem),
+                    "name": told(one.name) if one.built_in else one.name,
+                }
+            )
+            for one in service.sources.all()
+        ]
+
+    @app.post("/api/sources/look", responses=problems)
+    def look_at_source(request: SourceLook) -> SourceOffer:
+        """Asks a map service what it offers, before it is added."""
+        return service.sources.look(request)
+
+    @app.post("/api/sources", responses=problems)
+    def add_source(request: SourceAdd) -> Source:
+        return service.sources.add(request)
+
+    @app.post("/api/sources/folder", responses=problems)
+    def add_heights(request: SourceFolder) -> Source:
+        return service.sources.add_folder(Path(request.path))
+
+    @app.post("/api/sources/{number}/check", responses=problems)
+    def check_source(number: str) -> SourceCheck:
+        found = service.sources.check(number)
+        return found.model_copy(update={"about": told(found.about)})
+
+    @app.delete("/api/sources/{number}", status_code=204, responses=problems)
+    def remove_source(number: str) -> None:
+        service.sources.remove(number)
+
+    @app.get("/api/sources/{number}/tiles/{z}/{x}/{y}", response_class=Response, responses=problems)
+    def source_tile(number: str, z: int, x: int, y: int) -> Response:
+        """A saved map service as the map background."""
+        found = service.sources.tile(number, z, x, y)
+        if found is None:
+            return Response(status_code=204)
+        content, kind = found
+        return Response(
+            content, media_type=kind, headers={"cache-control": "private, max-age=86400"}
+        )
 
     @app.get("/api/orthophotos", responses=problems)
     def orthophotos() -> list[Orthophoto]:

@@ -44,6 +44,7 @@ TABLES = (
     "ais_match",
     "ais_target",
     "decision",
+    "registration",
     "workflow",
     "workflow_item",
 )
@@ -57,7 +58,7 @@ LONGEST, LONGEST_NOTE = 1300, 4000
 NOTES = ("note", "old_value", "new_value", "path", "source_path", "key", "signature")
 # The app reads these itself, and `error` is cut before it is shown to the assistant.
 SHAPES = ("footprint", "usable_area", "settings", "outline", "line", "before_ais",
-          "column_mapping", "error", "about", "plan")  # fmt: skip
+          "column_mapping", "error", "about", "plan", "options", "run", "result")  # fmt: skip
 LONGEST_S = 1800
 NAVALYTICS = 6  # the version of its database that can be taken over
 BAD = "This file is not a backup of this app, or it is damaged."
@@ -295,7 +296,7 @@ def _take_over(received: Path) -> None:
             db.execute(f"ALTER TABLE {old} TO {new}")
         db.execute("UPDATE decision SET field = 'target_type' WHERE field = 'ship_type'")
         db.execute("CREATE TABLE plugin (name TEXT, about TEXT)")
-        db.execute("PRAGMA user_version = 1")  # the form made here. Store adds what came later
+        db.execute("PRAGMA user_version = 1")  # the first of this app, which lacks later tables
 
 
 def _same_algorithm(database: Path, now: Plugin | None) -> None:

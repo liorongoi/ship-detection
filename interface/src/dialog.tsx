@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { t } from './language';
 import type { Answer, Question } from './state';
 
@@ -9,7 +10,7 @@ export function Dialog({ close, look, children }: { close: () => void; look?: bo
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  return <dialog ref={box} className={look ? 'look' : undefined} onCancel={(e) => { e.preventDefault(); close(); }}>{children}</dialog>;
+  return createPortal(<dialog ref={box} className={look ? 'look' : undefined} onCancel={(e) => { e.preventDefault(); close(); }}>{children}</dialog>, document.body);
 }
 
 /** A question before something is done. */

@@ -1,5 +1,5 @@
 // The same job buttons and words everywhere (UI-4).
-import { api, type Image, type Job } from './api';
+import { api, jobRequest, type Image, type Job } from './api';
 import { useApp } from './state';
 import { duration, SATELLITE, STATE, time } from './text';
 import { many, t, word } from './language';
@@ -12,7 +12,7 @@ export function JobButtons({ image }: { image: Image }) {
   const start = () => {
     if (state === 'paused') return change('resume');
     if (state === 'failed' || state === 'stopped') return change('retry');
-    return app.attempt(() => api.startJobs([image.id], null, app.earlier));
+    return app.attempt(() => api.startJobs(jobRequest([image.id], null, app.earlier)));
   };
   const active = state === 'running' || state === 'queued' || state === 'paused';
   const remove = () =>

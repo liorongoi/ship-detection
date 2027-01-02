@@ -4,6 +4,7 @@ import { api, type Polygon, type Workflow, type WorkflowItem, type WorkflowPlan 
 import { Bar } from './jobs';
 import { Chart } from './chart';
 import { Pages } from './pages';
+import { RegistrationChoice, usual } from './registration';
 import { useApp } from './state';
 import { SATELLITE, time } from './text';
 import { leftToRight, many, t } from './language';
@@ -340,13 +341,14 @@ function AreaMap({ area, set, optional, dark }: { area: Polygon | null; set: (ar
 function Process({ plan, change }: Part) {
   const app = useApp();
   const why = app.status?.georegistration;
+  const options = usual(app.sources, plan.georegister_options ?? undefined);
   return (
     <div className="process">
       <div className={`block${plan.georegister ? ' on' : ''}`}>
         <Icon path={GEO} />
-        <label><b>{t`Geo-registration`}</b><input type="checkbox" className="switch push" role="switch" disabled={!!why && !plan.georegister} checked={plan.georegister} onChange={(e) => change({ georegister: e.target.checked })} /></label>
+        <label><b>{t`Geo-registration`}</b><input type="checkbox" className="switch push" role="switch" disabled={!!why && !plan.georegister} checked={plan.georegister} onChange={(e) => change({ georegister: e.target.checked, georegister_options: options && { ...options } })} /></label>
         <span className="soft">{why || t`Corrects the place of each image before the search. If it does not work for an image, the image is searched as it is, and the result says so.`}</span>
-        {/* The choices of the geo-registration go here. They are kept in plan.georegister_options. */}
+        {plan.georegister && options && <RegistrationChoice value={options} onChange={(value) => change({ georegister_options: { ...value } })} />}
       </div>
       <div className="block on">
         <Icon path="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M14.5 14.500L20 20" />

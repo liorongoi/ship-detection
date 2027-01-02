@@ -22,7 +22,7 @@ SOURCES = [
     *Path("worker/visint_worker").glob("*.py"),
 ]
 # Names that Hebrew writes in Latin letters too.
-NAMES = r"Navalytics|AIS|MMSI|UTC|Sentinel|Landsat|Level|GRD|NVIDIA|Intel|RGB|CSV|KML|Shapefile|GeoPackage|GeoJSON|GeoTIFF|MBTiles|Navalytics Plus|Zip|zip|tar|shp|prj|PDF|Edge|Chrome|Ctrl|GeoJSON"
+NAMES = r"MapServer|ImageServer|ArcGIS|WCS|DTED|HGT|https|Navalytics|AIS|MMSI|UTC|Sentinel|Landsat|Level|GRD|NVIDIA|Intel|RGB|CSV|KML|Shapefile|GeoPackage|GeoJSON|GeoTIFF|MBTiles|Navalytics Plus|Zip|zip|tar|shp|prj|PDF|Edge|Chrome|Ctrl|GeoJSON"
 
 PROBLEMS = {
     "JobProblem",

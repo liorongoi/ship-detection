@@ -30,6 +30,7 @@ from visint_contracts.plugin import Detector
 from visint_worker.area import inside
 from visint_worker.land import LandMap
 
+from .moves import move_of
 from .places import distance_m, judge, zone
 from .plugins import Plugins
 from .problems import JobProblem
@@ -242,6 +243,14 @@ class JobManager:
                     ).fetchone()
                     if active:
                         continue
+                    if db.execute(
+                        "SELECT 1 FROM registration WHERE image_id = ?"
+                        " AND state IN ('waiting', 'running')",
+                        (image_id,),
+                    ).fetchone():
+                        raise JobProblem(
+                            "This image is being geo-registered. Wait until it is done, or stop it."
+                        )
                     chosen = request.earlier_image_ids.get(image_id)
                     about = self.plugins.needed(image["satellite"])
                     earlier = _earlier_image(db, image, chosen, about)
@@ -500,6 +509,7 @@ class JobManager:
             "land": str(land) if (land / "blocks.json").is_file() else None,
             "threads": self.threads,
             "learned": trained,
+            "move": self._move(job["image_id"]),
         }
         path = folder / "order.json"
         if path.is_file():
@@ -509,6 +519,10 @@ class JobManager:
         new = path.with_name("order.json.new")
         new.write_text(json.dumps(order), "utf-8")
         new.replace(path)
+
+    def _move(self, image_id: str) -> tuple[float, float]:
+        with self.store.transaction() as db:
+            return move_of(db, image_id)
 
     def _work_through(self, folder: Path, live: Live) -> int:
         """Runs the worker and follows its progress until it ends."""

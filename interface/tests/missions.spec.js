@@ -161,6 +161,25 @@ test('a folder is watched, and geo-registration can say why it is not there', as
   expect(plan.folder).toBeTruthy();
 });
 
+test('a mission registers its images with the chosen map and heights', async ({ page }) => {
+  await open(page, () => undefined);
+  await page.click('nav button:has-text("Missions")');
+  await page.locator('.missions .side .main').click();
+  await page.locator('.naming input').fill('Station');
+  await page.click('.modes button:has-text("Watch a folder")');
+  await next(page);
+  await page.click('.fields button:has-text("Choose a folder")');
+  await next(page);
+  await page.locator('.switch').check();
+  await page.getByLabel('Compare with').selectOption({ label: 'Office map server' });
+  await page.getByLabel('Heights (DTM)').selectOption({ label: 'DTM 10 m' });
+  await next(page);
+  await page.click('text=Start the mission');
+  await expect(page.locator('.results h2')).toHaveText('Station');
+  const { plan } = JSON.parse(sent('POST /api/workflows'));
+  expect(plan).toMatchObject({ georegister: true, georegister_options: { reference: 'm2', heights: 'h1', target_m: 30 } });
+});
+
 test('a mission is changed, paused, resumed, checked and deleted', async ({ page }) => {
   await open(page);
   await page.click('nav button:has-text("Missions")');

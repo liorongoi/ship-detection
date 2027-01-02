@@ -149,6 +149,13 @@ def _align(_: argparse.Namespace) -> None:
     print(json.dumps(compare(json.load(sys.stdin))))
 
 
+def _register(args: argparse.Namespace) -> int:
+    from .register import main as register
+
+    limit_memory()
+    return register(args.step, args.folder)
+
+
 def _selftest(args: argparse.Namespace) -> int:
     from .selftest import run
 
@@ -220,6 +227,11 @@ def main() -> int:
 
     command = commands.add_parser("align", help="compare the places in the pictures on the input")
     command.set_defaults(run=_align)
+
+    command = commands.add_parser("register", help="find the right place of an image on the map")
+    command.add_argument("step", choices=["plan", "fit"])
+    command.add_argument("folder", type=Path)
+    command.set_defaults(run=_register)
 
     command = commands.add_parser("selftest", help="check results, speed and memory here")
     command.add_argument("--plugins", type=Path, required=True)
