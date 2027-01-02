@@ -53,8 +53,12 @@ assert not open_to_others, open_to_others' "$folder/data"
 cp -a "$folder/app/current/examples/bright-spots" "$folder/app/current/plugins/"
 "$control" restart
 python /try/use.py first "$link" "$certificate"
-timeout 20 env "LD_LIBRARY_PATH=$(printf '%s:' "$folder"/app/current/python/lib/python3.12/site-packages/nvidia/*/lib)" \
-    "$folder/app/current/chat/llama/llama-server" --version
+# The program of the chat assistant finds all it needs but the library of the NVIDIA driver.
+chat=$folder/app/current/chat/llama
+beside=$(printf '%s:' "$folder"/app/current/python/lib/python3.12/site-packages/nvidia/*/lib)
+LD_LIBRARY_PATH=$beside "$chat/llama-server" --version
+missing=$(LD_LIBRARY_PATH=$beside ldd "$chat/libggml-cuda.so" | grep "not found")
+[[ $missing == *"libcuda.so.1 => not found" && $missing != *$'\n'* ]] || { echo "Missing: $missing" && exit 1; }
 "$control" status
 [[ $("$control" start) == "It runs already." ]]
 
