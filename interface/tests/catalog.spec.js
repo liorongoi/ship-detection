@@ -47,7 +47,7 @@ for (const lang of ['en', 'he']) {
       await fits('with a tick');
       for (const show of ['others', 'unusable']) {
         await page.locator('.catalog select').first().selectOption(show);
-        await expect(items(page)).toHaveCount(2, { timeout: 15_000 }); // drawing at 4K holds up the answer
+        await expect(items(page)).toHaveCount(2);
         await fits(show);
       }
       await page.locator('.catalog .side h2 ~ button').click();
