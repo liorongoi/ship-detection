@@ -92,3 +92,22 @@ and repaired:
   folder on the way to an image is now checked first.
 - A damaged time in a restored backup could have broken the list of workflows. It is now ignored.
 - An image with an impossible year stopped searches. It is now refused.
+
+## The audit of the shared server
+
+On 2 January 2027 the server for several people and the Linux package had one review of the code and one
+of the security, each by an automated reviewer (Claude) that had not written them. **No person and no
+outside company has audited them.** The review of the security was of the code alone: nothing was attacked
+in a running server.
+
+The review of the code found two ways around the limits. Both are repaired and have tests:
+
+- A crafted backup could name any file of the server as an image, and a second backup would have given it
+  away.
+- A page that was open stayed up to date after its person was removed, for as long as a job ran.
+
+The review of the security found one weakness of medium severity: a remote administrator could add a map
+service that is the server itself or a machine beside it, and so reach what only the server reaches. Such
+services must now be named on the server. Smaller points were repaired too: links inside a folder that is
+imported, files named in the projection of an area or AIS file, old files that stayed in the exchange folder,
+refused calls that were not in the log, and a link of somebody else that could replace the saved one.
