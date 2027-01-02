@@ -169,9 +169,12 @@ class Library:
     def add_found(self, found: dict, copy: bool) -> ImportResult:
         """Registers one product that `inspect` has looked at already."""
         with self._adding:
-            return self._add(found, copy)
+            return self._add(found, copy, chosen=False)
 
-    def _add(self, found: dict, copy: bool, move: bool = False) -> ImportResult:
+    def _add(
+        self, found: dict, copy: bool, move: bool = False, chosen: bool = True
+    ) -> ImportResult:
+        """`chosen`: the operator picked it, and it did not only appear in a folder."""
         path = Path(found["path"])
         if found.get("problem"):
             return ImportResult(path=str(path), problem=found["problem"])
@@ -186,7 +189,8 @@ class Library:
                 (found["checksum"], found["name"], found["satellite"]),
             ).fetchone()
             if row:
-                if not Path(row["path"]).exists() and not (copy or move):
+                same = chosen or row["checksum"] == found["checksum"]
+                if same and not Path(row["path"]).exists() and not (copy or move):
                     # The operator moved the files, so the image is now found here.
                     db.execute(
                         "UPDATE image SET path = ?, in_library = 0 WHERE id = ?",

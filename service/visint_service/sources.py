@@ -110,8 +110,8 @@ class Source(Protocol):
     def wait(self, plan: WorkflowPlan) -> timedelta:
         """How long after a failure it tries an image again."""
 
-    def let_go(self, keys: Sequence[str]) -> None:
-        """Ends what it still does for these items. Nobody wants them any more."""
+    def let_go(self, numbers: Sequence[str]) -> None:
+        """Ends what it began under these numbers, as in the column `began`."""
 
 
 class _Common:
@@ -196,12 +196,12 @@ class OnlineArchive(_Common):
         if image_id := self._in_library(number):
             return Arrived(image_id)
         try:
-            self.downloads.add([number])
+            begun = self.downloads.add([number])
         except JobProblem:
             if not self.internet.on:  # it was switched off in this moment
                 return None
             raise
-        return Change({"state": "fetching", "note": None})
+        return Change({"state": "fetching", "note": None, "began": " ".join(begun)})
 
     def _go_on(self, row: sqlite3.Row) -> Step:
         # In this order, because an image is in the library before its download is off the list.
@@ -216,7 +216,8 @@ class OnlineArchive(_Common):
             self.downloads.remove(one.id)
             raise TryLater(one.error or "")
         if row["earlier_key"] is None and (older := self._earlier(image_id, row["key"])):
-            return Change({"earlier_key": older})
+            number, begun = older
+            return Change({"earlier_key": number, "began": " ".join([row["began"], *begun])})
         helper = waiting.get(row["earlier_key"] or "")
         if helper and helper.state != "failed":
             return None
@@ -224,8 +225,11 @@ class OnlineArchive(_Common):
             self.downloads.remove(helper.id)  # the search works without it, and says so
         return Arrived(image_id)
 
-    def _earlier(self, image_id: str, number: str) -> str | None:
-        """Fetches the older radar image that helps to tell platforms from targets (SRC-10)."""
+    def _earlier(self, image_id: str, number: str) -> tuple[str, list[str]] | None:
+        """Fetches the older radar image that helps to tell platforms from targets (SRC-10).
+
+        Gives its number, and again if its download was begun here.
+        """
         about = self.plugins.detector(number[:2])
         if about is None or about.earlier_image is None:
             return None
@@ -236,10 +240,9 @@ class OnlineArchive(_Common):
             older = search.earlier(self.internet, number)
             if older is None or self._in_library(older.id):
                 return None
-            self.downloads.add([older.id])
+            return older.id, self.downloads.add([older.id])
         except (JobProblem, LookupError, ValueError):
             return None
-        return older.id
 
     def _in_library(self, number: str) -> str | None:
         with self.store.transaction() as db:
@@ -248,9 +251,9 @@ class OnlineArchive(_Common):
             ).fetchall()
         return next((i["id"] for i in images if search.same_image(number, i["name"])), None)
 
-    def let_go(self, keys: Sequence[str]) -> None:
-        for key in keys:
-            self.downloads.remove(key)
+    def let_go(self, numbers: Sequence[str]) -> None:
+        for number in numbers:
+            self.downloads.remove(number)
 
 
 class Folder(_Common):
@@ -298,7 +301,7 @@ class Folder(_Common):
     def step(self, plan: WorkflowPlan, row: sqlite3.Row) -> Step:
         path = Path(row["key"])
         seen = signature(path)
-        if not seen:
+        if not seen and _missing(path):
             return Gone() if self.ready(plan) else None
         if row["state"] == "arriving":
             if seconds_since(row["changed_utc"]) < SETTLE_S:
@@ -339,8 +342,19 @@ class Folder(_Common):
             return "cover"
         return None
 
-    def let_go(self, keys: Sequence[str]) -> None:
+    def let_go(self, numbers: Sequence[str]) -> None:
         """Nothing goes on here between two steps."""
+
+
+def _missing(path: Path) -> bool:
+    """Whether it is certain. A network that did not answer says nothing about the file."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def covers(plan: WorkflowPlan, covered: float) -> bool:

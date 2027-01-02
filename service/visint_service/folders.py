@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 from pathlib import Path
 from typing import Literal
 
@@ -65,8 +66,9 @@ def _is_product(names: list[str]) -> bool:
 def signature(path: Path) -> str:
     """Changes while files are still being copied. Empty if there is nothing."""
     try:
-        files = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file()]
-        stats = [file.stat() for file in files]
+        # A link is never followed: it may lead to a network, which learns who asks.
+        files = [path, *path.rglob("*")]
+        stats = [s for s in (file.lstat() for file in files) if stat.S_ISREG(s.st_mode)]
     except OSError:
         return ""
     if not stats:

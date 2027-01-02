@@ -3061,6 +3061,11 @@ export interface components {
             /** Note */
             note: string | null;
             /**
+             * Seen
+             * @description The operator looked since it finished or failed
+             */
+            seen: boolean;
+            /**
              * Changed Utc
              * Format: date-time
              */

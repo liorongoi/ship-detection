@@ -62,13 +62,13 @@ class Groups:
             ).fetchall()
         if along != "nothing" and any(run["state"] in UNFINISHED for run in runs):
             raise JobProblem("An image of this job is being processed. Stop its run first.")
-        self.leaving(group_id)
         if along == "images":
             for image_id in images:
                 self.library.remove(image_id)
         elif along == "runs":
             for run in runs:
                 self.jobs.delete(run["id"])
+        self.leaving(group_id)
         with self.store.transaction() as db:
             db.execute("DELETE FROM image_group WHERE id = ?", (group_id,))
         self._changed()

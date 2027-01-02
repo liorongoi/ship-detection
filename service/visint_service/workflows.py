@@ -41,6 +41,7 @@ from .library import Library
 from .plugins import Plugins
 from .processes import WORKER
 from .sources import (
+    LATE,
     NOTES,
     WATCHING,
     Arrived,
@@ -253,7 +254,8 @@ class Workflows:
         self._check(plan)
         unwanted = []
         with self.store.transaction() as db:
-            old = WorkflowPlan.model_validate_json(self._row(db, group_id)["plan"])
+            row = self._row(db, group_id)
+            old = WorkflowPlan.model_validate_json(row["plan"])
             same = {name: getattr(old, name) for name in ASIDE}
             if plan.model_copy(update=same) != old:
                 ask_again(db, group_id, plan, old)
@@ -275,7 +277,8 @@ class Workflows:
                 (plan.model_dump_json(), now(), group_id),
             )
         self._let_go(old, unwanted)
-        self._resume_runs(group_id)
+        if row["state"] == "paused":
+            self._resume_runs(group_id)
         return self._after(group_id)
 
     def act(self, group_id: str, action: WorkflowAction) -> None:
@@ -312,17 +315,23 @@ class Workflows:
         self._let_go(WorkflowPlan.model_validate_json(row["plan"]), unwanted)
         self._after(None)
 
-    @staticmethod
-    def _fetched(db: sqlite3.Connection, group_id: str) -> list[str]:
-        """What is being fetched for this workflow only."""
+    def _fetched(self, db: sqlite3.Connection, group_id: str) -> list[str]:
+        """The downloads that were begun for this workflow and that nobody else waits for."""
         rows = db.execute(
-            """SELECT key, earlier_key FROM workflow_item mine
-                WHERE group_id = ? AND state = 'fetching' AND NOT EXISTS
-                      (SELECT 1 FROM workflow_item other WHERE other.state = 'fetching'
-                          AND other.group_id <> mine.group_id AND other.key = mine.key)""",
+            "SELECT began FROM workflow_item WHERE group_id = ? AND state = 'fetching'",
             (group_id,),
         ).fetchall()
-        return [key for row in rows for key in row if key]
+        return self._alone(db, [one for row in rows for one in row["began"].split()], group_id)
+
+    @staticmethod
+    def _alone(db: sqlite3.Connection, numbers: Sequence[str], group_id: str) -> list[str]:
+        others = db.execute(
+            """SELECT key, earlier_key FROM workflow_item
+                WHERE group_id <> ? AND state = 'fetching'""",
+            (group_id,),
+        ).fetchall()
+        needed = {one for row in others for one in row}
+        return [one for one in numbers if one not in needed]
 
     def _let_go(self, plan: WorkflowPlan, keys: Sequence[str]) -> None:
         if keys:
@@ -532,8 +541,10 @@ class Workflows:
             self._set(row, step.about | {"state": "skipped", "note": step.why})
         elif isinstance(step, Change):
             kept = self._set(row, step.values)
-            if not kept and step.values.get("state") == "fetching":
-                source.let_go([row["key"]])  # the workflow was deleted in this moment
+            if not kept and step.values.get("began"):  # the workflow was deleted in this moment
+                with self.store.transaction() as db:
+                    unwanted = self._alone(db, step.values["began"].split(), row["group_id"])
+                source.let_go(unwanted)
         elif isinstance(step, Gone):
             with self.store.transaction() as db:
                 db.execute(
@@ -705,17 +716,34 @@ def ask_again(
     places = [
         (p.mode, p.source, p.folder, p.source == "online" and p.area) for p in (plan, old) if p
     ]
-    goes_on = plan.mode in WATCHING and places[0] == places[-1]
-    waiting = "group_id = :id AND state IN ('arriving', 'found', 'skipped')"
-    if goes_on and plan.source == "online":
+    same = places[0] == places[-1]
+    # Also what is there already, which was not wanted before.
+    more = plan.mode == "folder" and plan.existing and old is not None and not old.existing
+    if same and plan.mode in WATCHING and not more:
         # The archive is asked only for the time since the last look, so the oldest counts.
-        db.execute(
-            f"""UPDATE workflow SET looked_utc = min(looked_utc, coalesce(
-                       (SELECT min(time_utc) FROM workflow_item WHERE {waiting}), looked_utc))
-                 WHERE group_id = :id""",  # noqa: S608
-            {"id": group_id},
-        )
-    elif not goes_on:
+        row = db.execute(
+            """SELECT looked_utc, (SELECT min(time_utc) FROM workflow_item i
+                       WHERE i.group_id = w.group_id AND state IN ('found', 'skipped')) AS oldest
+                 FROM workflow w WHERE group_id = ?""",
+            (group_id,),
+        ).fetchone()
+        if plan.source == "online" and row[0] and row[1]:
+            since = text(datetime.fromisoformat(row[1]) + LATE)  # `look` goes back by LATE
+            db.execute(
+                "UPDATE workflow SET looked_utc = ? WHERE group_id = ?",
+                (min(row[0], since), group_id),
+            )
+    else:
         db.execute("UPDATE workflow SET looked_utc = NULL WHERE group_id = ?", (group_id,))
         db.execute("DELETE FROM workflow_item WHERE group_id = ? AND state = 'before'", (group_id,))
-    db.execute(f"DELETE FROM workflow_item WHERE {waiting}", {"id": group_id})  # noqa: S608
+    db.execute(
+        "DELETE FROM workflow_item WHERE group_id = ? AND state IN ('arriving', 'found')",
+        (group_id,),
+    )
+    # What the operator took off a list, or removed, does not come back by itself.
+    asked = [NOTES[why] for why in ("kind", "early", "late", "cloud", "cover")] + [ELSEWHERE]
+    db.execute(
+        f"""DELETE FROM workflow_item WHERE group_id = ? AND state = 'skipped'
+               AND (? OR note IN ({", ".join("?" * len(asked))}))""",  # noqa: S608
+        (group_id, not same, *asked),
+    )

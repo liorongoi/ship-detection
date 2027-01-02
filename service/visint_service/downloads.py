@@ -65,16 +65,19 @@ class Downloads:
         with self._work:
             return [item.model_copy() for item in self._list.values()]
 
-    def add(self, numbers: list[str]) -> None:
+    def add(self, numbers: list[str]) -> list[str]:
+        """Gives those that were not on the list yet."""
         if not self.internet.on:
             raise JobProblem(OFF)
         if not all(re.fullmatch(r"S[12]\w{18,118}", n) for n in numbers):
             raise JobProblem("This image is not known.")
+        begun = []
         with self._work:
             for number in numbers:
                 item = self._list.get(number)
                 if item and item.state != "failed":
                     continue
+                begun.append(number)
                 (self.folder / f"{number}.json").write_text("{}", "utf-8")
                 self._list.pop(number, None)
                 self._list[number] = Download(
@@ -82,6 +85,7 @@ class Downloads:
                 )
             self._work.notify_all()
         self._changed()
+        return begun
 
     def remove(self, number: str) -> None:
         with self._work:
