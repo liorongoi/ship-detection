@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import shutil
 from dataclasses import replace
 from types import SimpleNamespace
@@ -329,7 +330,9 @@ def test_the_list_is_kept_for_this_user_only(tmp_path, server):
     service = Service(tmp_path)
     source = added(SimpleNamespace(service=service), server)
     [file] = [f for f in tmp_path.iterdir() if f.name.startswith("sources")]
-    assert file.stat().st_mode & 0o077 == 0 and "secret" not in file.read_text()
+    assert "secret" not in file.read_text()
+    if os.name != "nt":  # Windows has no such modes, and there the password is sealed
+        assert file.stat().st_mode & 0o077 == 0
     again = Service(tmp_path).sources
     assert again.shown(source.id) == source
     again.remove(source.id)
