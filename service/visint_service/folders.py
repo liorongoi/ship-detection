@@ -21,14 +21,17 @@ GONE = "The folder cannot be reached. Check the drive, or choose another one."
 Kind = Literal["product", "movie", "picture"]
 
 
-def products_in(folder: Path) -> list[tuple[Path, Kind]]:
-    """What lies in a folder and the folders in it, by its names alone."""
+def products_in(folder: Path, closed: list[Path] | None = None) -> list[tuple[Path, Kind]]:
+    """What lies in a folder and the folders in it, by its names alone.
+
+    `closed` gets the folders inside that could not be read.
+    """
     found = []
 
     def walk(place: Path, depth: int) -> None:
         with os.scandir(place) as entries:
             inside = sorted(entries, key=lambda entry: entry.name)
-        if depth and _is_product([entry.name.lower() for entry in inside]):
+        if depth and is_product([entry.name.lower() for entry in inside]):
             found.append((place, "product"))
             return
         for entry in inside:
@@ -41,6 +44,8 @@ def products_in(folder: Path) -> list[tuple[Path, Kind]]:
                         walk(Path(entry.path), depth + 1)
                     except OSError:  # one closed folder does not hide the others
                         log.warning("a folder inside a watched folder cannot be read")
+                        if closed is not None:
+                            closed.append(Path(entry.path))
             elif name.endswith(ARCHIVES):
                 found.append((Path(entry.path), "product"))
             elif name.endswith(MOVIES):
@@ -56,7 +61,7 @@ def products_in(folder: Path) -> list[tuple[Path, Kind]]:
     return found
 
 
-def _is_product(names: list[str]) -> bool:
+def is_product(names: list[str]) -> bool:
     return any(
         name == "manifest.safe" or name.startswith("mtd_msil") or name.endswith("_mtl.txt")
         for name in names

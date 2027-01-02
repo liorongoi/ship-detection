@@ -5,14 +5,16 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from rasterio.errors import RasterioError
+from pyproj.exceptions import ProjError
+from rasterio.errors import CRSError, RasterioError
 from rasterio.windows import Window
 
 from .products import NotRecognised, Product, ProductError, recognise
 from .rasters import open_raster
-from .scenes import footprint
+from .scenes import footprint, outline
 
 MOST_PRODUCTS = 1000
+MOST_BANDS = 20  # of a picture that is only listed
 
 
 def fingerprint(path: Path) -> str:
@@ -103,3 +105,18 @@ def inspect(path: Path) -> list[dict]:
     found = _one(path)
     found.pop("unknown", None)
     return [found]
+
+
+def place(path: Path) -> list[dict]:
+    """Where a picture lies that is no satellite product, if it says so itself."""
+    try:
+        with open_raster(path, most_bands=MOST_BANDS) as source:
+            ring = outline(source, path.name)["coordinates"][0]
+    except (ProductError, RasterioError, CRSError, ProjError, ValueError, OSError):
+        ring = []
+    # It runs from west to east, unless the date line lies inside it.
+    if ring and ring[1][0] < ring[0][0] - 180:
+        ring = [[x + 360 if x < 0 else x, y] for x, y in ring]
+    on_earth = ring and all(-180 <= x <= 540 and -90 <= y <= 90 for x, y in ring)
+    footprint = {"type": "Polygon", "coordinates": [ring]} if on_earth else None
+    return [{"path": str(path), "footprint": footprint}]

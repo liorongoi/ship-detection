@@ -97,22 +97,26 @@ class StoreError(Exception):
 
 
 class Store:
+    """The database of one library. `schema`, `version` and `steps` are others for the catalog."""
+
+    schema, version, steps = "schema.sql", VERSION, STEPS
+
     def __init__(self, path: Path, seconds: float | None = None) -> None:
         """`seconds` limits how long each use may take, for a file that came from outside."""
         self.path, self._seconds = path, seconds
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._open()) as db:
             found = db.execute("PRAGMA user_version").fetchone()[0]
-            if found > VERSION:
+            if found > self.version:
                 raise StoreError("This library was made by a newer version of the app. Update it.")
             # Write-ahead logging survives a power cut and lets the map read while a job writes.
             db.execute("PRAGMA journal_mode = WAL")
             if found == 0:
-                schema = files("visint_contracts").joinpath("schema.sql").read_text("utf-8")
+                schema = files("visint_contracts").joinpath(self.schema).read_text("utf-8")
                 db.executescript(f"BEGIN;\n{schema}\nCOMMIT;")
-            for version in range(found or VERSION, VERSION):
+            for version in range(found or self.version, self.version):
                 db.executescript(
-                    f"BEGIN;\n{STEPS[version]}\nPRAGMA user_version = {version + 1};\nCOMMIT;"
+                    f"BEGIN;\n{self.steps[version]}\nPRAGMA user_version = {version + 1};\nCOMMIT;"
                 )
 
     def _open(self) -> sqlite3.Connection:

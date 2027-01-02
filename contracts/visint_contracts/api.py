@@ -132,6 +132,7 @@ class Status(Record):
         description="Why a workflow cannot use it now, or empty if it can"
     )
     chat: ChatState = Field(description="Whether questions can be asked (NVIDIA version only)")
+    catalog_folder: str | None = Field(description="Where imported images are saved, if chosen")
 
 
 class RegistrationOptions(Record):
@@ -405,6 +406,68 @@ class FoundImage(Record):
     in_library: bool
 
 
+class CatalogImage(FoundImage):
+    """A satellite image that lies in a folder of the catalog."""
+
+    name: str
+    added_utc: datetime = Field(description="When the catalog first saw it")
+
+
+class CatalogFolder(Record):
+    id: str
+    path: str
+    home: bool = Field(description="Whether imported images are saved here")
+    images: int = Field(description="Satellite images that the app can read")
+    others: int = Field(description="Movies and other pictures, which are only listed")
+    unusable: int = Field(description="What looks like an image and cannot be read")
+    looking: bool
+    done: int = Field(description="Of the new files that are being read now")
+    total: int
+    looked_utc: datetime | None = Field(description="The last look that worked")
+    problem: str | None = Field(description="Why the last look did not work")
+
+
+class CatalogFolderRequest(Record):
+    path: str = Field(min_length=1, max_length=1000)
+    home: bool = False
+
+
+class CatalogSearch(Record):
+    show: Literal["images", "others", "unusable"] = "images"
+    words: str = Field("", max_length=200, description="Parts of the name or the folder")
+    satellites: list[Satellite] = Field(default=[], description="Empty: all")
+    start: date | None = None
+    end: date | None = None
+    area: dict[str, Any] | None = Field(None, description="GeoJSON polygon; empty: anywhere")
+    most_cloud: int = Field(100, ge=0, le=100, description="Percent, for optical images")
+
+
+class CatalogEntry(Record):
+    """One line of the catalog, also for a movie or a file that cannot be read."""
+
+    id: str
+    path: str
+    name: str
+    kind: Literal["product", "picture", "movie"]
+    satellite: Satellite | None
+    time_utc: datetime | None
+    cloud: float | None
+    footprint: dict[str, Any] | None
+    covered: float | None = Field(description="Share of the searched area that it shows")
+    megabytes: float
+    problem: str | None
+    in_library: bool
+
+
+class CatalogFound(Record):
+    total: int = Field(description="All that fit, also if the list is cut")
+    entries: list[CatalogEntry] = Field(description="The newest first")
+
+
+class CatalogImport(Record):
+    ids: list[str] = Field(min_length=1, max_length=1000)
+
+
 # folder: what is added to a folder. monitor: what an archive gets from now on. history: what an
 # archive holds already. hybrid: first history, then monitor.
 WorkflowMode = Literal["folder", "monitor", "history", "hybrid"]
@@ -661,6 +724,7 @@ class Now(Record):
 
     jobs: list[Job]
     library: int = Field(description="Goes up when images or targets changed, so fetch them again")
+    catalog: int = Field(description="Goes up when the catalog changed, so fetch it again")
     registering: str | None = Field(None, description="What is being done to the image in work")
     making_pictures: int
     downloads: list[Download]

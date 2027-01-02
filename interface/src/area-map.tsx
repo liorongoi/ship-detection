@@ -39,6 +39,8 @@ export function AreaMap({ area, set, optional, dark, outlines }: Props) {
   }, [dark]);
   useEffect(() => chart?.setTool(drawing ? 'area' : 'move', area), [chart, drawing, area]);
   useEffect(() => { if (outlines) chart?.setFound(outlines.images, outlines.ticked, outlines.pointed); }, [chart, outlines?.images, outlines?.ticked, outlines?.pointed]);
+  const any = !!outlines?.images.length;
+  useEffect(() => { if (any && !area) chart?.showAll(outlines!.images); }, [chart, any]);
   useEffect(() => {
     const image = outlines?.images.find((one) => one.id === outlines.pointed);
     if (image) chart?.revealOutline(image);

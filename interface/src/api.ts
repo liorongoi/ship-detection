@@ -11,6 +11,9 @@ export type GroupChoice = Schemas['GroupChoice'];
 export type Workflow = Schemas['Workflow'];
 export type WorkflowPlan = Schemas['WorkflowPlan'];
 export type WorkflowItem = Schemas['WorkflowItem'];
+export type CatalogFolder = Schemas['CatalogFolder'];
+export type CatalogEntry = Schemas['CatalogEntry'];
+export type CatalogSearch = Schemas['CatalogSearch'];
 export type Now = Schemas['Now'];
 export type Orthophoto = Schemas['Orthophoto'];
 export type Target = Schemas['Target'];
@@ -58,15 +61,21 @@ const LOST = t`The app does not answer. Open it again from its icon.`;
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const isFile = body instanceof Blob;
-  let answer: Response;
-  try {
-    answer = await fetch(`/api/${path}`, {
-      method, signal,
-      headers: body === undefined || isFile ? SIGNED : { ...SIGNED, 'content-type': 'application/json' },
-      body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
-    });
-  } catch {
-    throw new Problem(LOST);
+  const ask = () => fetch(`/api/${path}`, {
+    method, signal,
+    headers: body === undefined || isFile ? SIGNED : { ...SIGNED, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
+  });
+  // A connection can fail for a moment. What only reads is asked again, or a list would stay empty.
+  const reads = method === 'GET' || path === 'catalog/search';
+  let answer: Response | undefined;
+  for (let left = reads ? 2 : 0; !answer; left -= 1) {
+    try {
+      answer = await ask();
+    } catch {
+      if (!left || signal?.aborted) throw new Problem(LOST);
+      await new Promise((again) => setTimeout(again, 300));
+    }
   }
   if (!answer.ok) {
     const content = await answer.json().catch(() => null);
@@ -120,6 +129,13 @@ export const api = {
   previewWorkflow: (plan: WorkflowPlan) => call<Schemas['WorkflowPreview']>('POST', 'workflows/preview', plan),
   actOnWorkflow: (id: string, action: Schemas['WorkflowAction']) => call<void>('POST', `workflows/${id}/${action}`),
   removeWorkflow: (id: string) => call<void>('DELETE', `workflows/${id}`),
+  catalogFolders: () => call<CatalogFolder[]>('GET', 'catalog/folders'),
+  addCatalogFolder: (path: string, home: boolean) => call<void>('POST', 'catalog/folders', { path, home }),
+  setCatalogHome: (id: string) => call<void>('PUT', `catalog/folders/${id}/home`),
+  lookAtCatalogFolder: (id: string) => call<void>('POST', `catalog/folders/${id}/look`),
+  removeCatalogFolder: (id: string) => call<void>('DELETE', `catalog/folders/${id}`),
+  searchCatalog: (request: CatalogSearch) => call<Schemas['CatalogFound']>('POST', 'catalog/search', request),
+  importFromCatalog: (ids: string[]) => call<ImportResult[]>('POST', 'catalog/import', { ids }),
   backup: (path: string, with_images: boolean) => call<void>('POST', 'backup', { path, with_images }),
   restore: (path: string) => call<void>('POST', 'restore', { path }),
   exportTraining: (folder: string) => call<Schemas['TrainingExport']>('POST', 'training', { folder }),

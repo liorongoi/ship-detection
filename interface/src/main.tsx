@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import type { Polygon } from './api';
 import { AddDialog, droppedFiles, type Dropped } from './add';
+import { CatalogScreen } from './catalog';
 import { useTalking } from './chat';
 import { Ask, Dialog, useCtrl } from './dialog';
 import { Alerts } from './alerts';
@@ -20,6 +21,7 @@ import { finds, many, rtl, t } from './language';
 const SCREENS: { id: Screen; name: string; icon: string }[] = [
   { id: 'home', name: t`Home`, icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
   { id: 'jobs', name: t`Jobs`, icon: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8M20 4v4M20 4h-4' },
+  { id: 'catalog', name: t`Catalog`, icon: 'M12 3c4.400 0 8 1.300 8 3s-3.600 3-8 3-8-1.300-8-3 3.600-3 8-3M4 6v6c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12v6c0 1.700 3.600 3 8 3s8-1.300 8-3v-6' },
   { id: 'map', name: t`Map`, icon: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14' },
   { id: 'gallery', name: t`Review`, icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2 2 4-5' },
   { id: 'insights', name: t`Insights`, icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' },
@@ -139,6 +141,7 @@ function Whole() {
         <main>
           {screen === 'home' && <Home />}
           {screen === 'jobs' && <JobsScreen dark={dark} />}
+          {screen === 'catalog' && <CatalogScreen dark={dark} />}
           {screen === 'map' && <MapScreen key={String(dark)} dark={dark} />}
           {screen === 'gallery' && <Gallery dark={dark} />}
           {screen === 'insights' && <InsightsScreen key={String(dark)} dark={dark} talking={talking} />}

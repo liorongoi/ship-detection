@@ -46,6 +46,21 @@ cannot be reached costs no image a try: `ready` says so, and the images wait.
 Geo-registration is an object with three methods, `GeoRegistration` in `workflows.py`, set as
 `service.workflows.geo`. Without one, the switch is off and says so.
 
+## The catalog
+
+`catalog.py` keeps a list of the images in the operator's folders, in a SQLite file of its own
+(`catalog/catalog.db`, `catalog.sql`). All libraries share it. It is an index: the folders are the
+truth, so a damaged one is set aside and made again, and it is not in a backup.
+
+- One thread looks at each folder when it is time. Only new and changed files go to a worker
+  (`place` in `intake.py`), which reads the satellite, time, place and cloud. The service itself
+  never opens an image.
+- `keep` is called for every import, once the algorithm has accepted the image. It writes a copy
+  under a draft name in the home folder, checks it, and renames it, so a half copy is never listed.
+- Others use `problem`, `search`, `fetch` and `keep`. `away` tells that an import cannot be saved now,
+  and `saved` which files the app put there itself. Another store of images, such as
+  a database server, would stand behind the same methods.
+
 ## Geo-registration
 
 `registration.py` takes the images one after the other. A worker (`register.py plan`) chooses up to 60
