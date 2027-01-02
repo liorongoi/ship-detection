@@ -103,5 +103,26 @@ crontab_now() { # prints it, or fails if it may not be used
 }
 
 crontab_without_us() { # LINES: takes our line out
-    printf '%s\n' "$1" | grep -vF "# $NAME $folder" || true
+    local line
+    while IFS= read -r line; do
+        [[ $line == *"# $NAME $folder" ]] || printf '%s\n' "$line"
+    done <<< "$1"
+}
+
+no_start_by_itself() { # takes our unit and our line in the crontab away
+    local lines others
+    if [[ -f $UNIT ]] && grep -qF "ExecStart=$folder/$NAME " "$UNIT"; then
+        ! with_systemd || systemctl --user disable "$NAME" > /dev/null 2>&1 || true
+        rm -f -- "${UNIT:?}"
+        ! with_systemd || systemctl --user daemon-reload || true
+    fi
+    if lines=$(crontab_now); then
+        others=$(crontab_without_us "$lines")
+        [[ $others == "$lines" ]] || printf '%s\n' "$others" | crontab -
+    fi
+}
+
+setting() { # NAME: what the installed app has for it, if it is a number or a word
+    sed -n "s/^ *\"$1\": \"\{0,1\}\([^\",]*\)\"\{0,1\},\{0,1\}$/\1/p" "$folder/data/server.json" 2> /dev/null |
+        grep -vx null || true
 }

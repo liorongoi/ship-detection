@@ -12,6 +12,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import unicodedata
 import uuid
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -102,7 +103,11 @@ class People:
             raise JobProblem("A name has 1 to 40 letters, digits, spaces, dots or hyphens.")
         secret = secrets.token_urlsafe(32)
         with self._store.transaction() as db:
-            old = db.execute("SELECT * FROM person WHERE name = ?", (name,)).fetchone()
+            # SQLite itself knows capitals only from A to Z.
+            old = next(
+                (row for row in db.execute("SELECT * FROM person") if _same(row["name"], name)),
+                None,
+            )
             if old and old["secret_hash"]:
                 raise JobProblem(f"{old['name']} is on the list already.")
             if old:  # the same person comes back
@@ -115,7 +120,9 @@ class People:
                     "INSERT INTO person VALUES (?, ?, ?, ?, ?, NULL)",
                     (uuid.uuid4().hex, name, role, _hash(secret), now()),
                 )
-            row = db.execute("SELECT * FROM person WHERE name = ?", (name,)).fetchone()
+            row = db.execute(
+                "SELECT * FROM person WHERE secret_hash = ?", (_hash(secret),)
+            ).fetchone()
         return _person(row), secret
 
     def new_link(self, number: str) -> tuple[Person, str]:
@@ -146,13 +153,20 @@ class People:
 
     def named(self, name: str) -> Person:
         for person in self.all():
-            if person.name.casefold() == name.strip().casefold():
+            if _same(person.name, name.strip()):
                 return person
         raise JobProblem("This person is not on the list.")
 
     def _forget(self) -> None:
         with self._lock:
             self._known.clear()
+
+
+def _same(one: str, other: str) -> bool:
+    return (
+        unicodedata.normalize("NFC", one).casefold()
+        == unicodedata.normalize("NFC", other).casefold()
+    )
 
 
 def _row(db: sqlite3.Connection, number: str) -> sqlite3.Row:

@@ -98,7 +98,8 @@ def make(store: Store, folder: Path, target: Path, with_images: bool) -> None:
 
 def _pack(file: zipfile.ZipFile, path: Path, place: str) -> None:
     for part in sorted(path.rglob("*")) if path.is_dir() else [path]:
-        if part.is_file():
+        # A link that leads out of the product could bring any file of this user along.
+        if part.is_file() and part.resolve().is_relative_to(path.resolve()):
             file.write(part, f"{place}/{part.relative_to(path.parent).as_posix()}")
 
 
@@ -108,11 +109,12 @@ def prepare(
     now: Plugin | None,
     worker: Sequence[str] = WORKER,
     try_out: Callable[[Path], None] = lambda _: None,
+    allowed: Callable[[str], bool] = lambda _: True,
 ) -> None:
     """Checks a backup and gets it ready for the next start. Nothing changes before that.
 
     Anyone may have made the file. `try_out` reads the new library as the app will, so that what
-    the app cannot use is refused now.
+    the app cannot use is refused now. `allowed` tells which files of this computer may be used.
     """
     draft, ready = folder / DRAFT, folder / READY
     shutil.rmtree(draft, ignore_errors=True)
@@ -135,7 +137,7 @@ def prepare(
                     "This is a backup of Navalytics. First choose the algorithm Ships."
                 )
             _take_over(draft / "received.db")
-        _rebuild(draft, folder)
+        _rebuild(draft, folder, allowed)
         _same_algorithm(draft / DATABASE, now)
         (draft / "received.db").unlink()
         _pictures_anew(draft, worker)
@@ -313,7 +315,7 @@ def _same_algorithm(database: Path, now: Plugin | None) -> None:
             db.commit()
 
 
-def _rebuild(draft: Path, folder: Path) -> None:
+def _rebuild(draft: Path, folder: Path, allowed: Callable[[str], bool]) -> None:
     """Copies the rows into a new database, so that nothing else in the file is taken over."""
     received = draft / "received.db"
     known = _known_paths(folder)
@@ -357,10 +359,12 @@ def _rebuild(draft: Path, folder: Path) -> None:
             )
         # Opening a path on a network tells its owner who asks, so only known ones are kept.
         for number, path in db.execute("SELECT id, path FROM main.image").fetchall():
-            if path not in known and not (own_disk(path) and ".." not in Path(path).parts):
+            ours = Path(path).parent == folder / "images" / number
+            fine = own_disk(path) and ".." not in Path(path).parts and (ours or allowed(path))
+            if path not in known and not fine:
                 away = folder / "images" / number / "files not in the backup"
                 db.execute("UPDATE main.image SET path = ? WHERE id = ?", (str(away), number))
-        _quiet_workflows(db, known)
+        _quiet_workflows(db, known, allowed)
         _quiet_registrations(db)
         if db.execute("PRAGMA main.foreign_key_check").fetchone():
             raise sqlite3.IntegrityError("rows point to nothing")
@@ -393,7 +397,9 @@ def _quiet_registrations(db: sqlite3.Connection) -> None:
     )
 
 
-def _quiet_workflows(db: sqlite3.Connection, known: set[str]) -> None:
+def _quiet_workflows(
+    db: sqlite3.Connection, known: set[str], allowed: Callable[[str], bool]
+) -> None:
     """A restored workflow waits for the operator, and looks into no folder on a network."""
     watched = {str(Path(path).parent) for path in known}
     for group_id, text in db.execute("SELECT group_id, plan FROM main.workflow").fetchall():
@@ -402,7 +408,7 @@ def _quiet_workflows(db: sqlite3.Connection, known: set[str]) -> None:
             _check_shape(plan.area, "Polygon", 1)
         folder = plan.folder
         if folder and folder not in watched:
-            if not own_disk(folder) or ".." in Path(folder).parts:
+            if not own_disk(folder) or ".." in Path(folder).parts or not allowed(folder):
                 plan = plan.model_copy(update={"folder": None})
         db.execute(
             "UPDATE main.workflow SET plan = ?, state = 'paused' WHERE group_id = ?",

@@ -46,8 +46,8 @@ remove_version() {
     chmod -R u+w "$app/$1"
     rm -rf -- "${app:?}/${1:?}"
 }
-databases() { # COMMAND ...: does this with every database of the data
-    (cd "${data:?}" && find . -type f -name '*.db*' -not -path './exchange/*' -exec "$@" {} +)
+records() { # COMMAND ...: does this with every database of the data, and the settings
+    (cd "${data:?}" && find . -type f '(' -name '*.db*' -o -name server.json ')' -not -path './exchange/*' -exec "$@" {} +)
 }
 undo() { # puts the version before back to work
     trap - EXIT
@@ -56,11 +56,12 @@ undo() { # puts the version before back to work
     if [[ $switched == yes ]]; then
         "$program/server/$NAME" stop > /dev/null 2>&1 || true
         if [[ -n $before ]]; then
-            # The new version may have changed the form of the databases.
-            databases rm -f --
+            # The new version may have changed the form of the databases and the settings.
+            records rm -f --
             cp -a "$saved/." "$data/"
             point_to "$before"
         else
+            no_start_by_itself
             rm -f -- "${app:?}/current" "${folder:?}/${NAME:?}" "${folder:?}/uninstall.sh"
         fi
     fi
@@ -102,7 +103,8 @@ fi
 inside() { env -u LD_LIBRARY_PATH -u LD_PRELOAD "$program/python/bin/python3" -I "$@" 8<&-; }
 say "Trying the algorithms..."
 if [[ $gpu == yes ]]; then
-    [[ -z $card ]] || export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$card
+    tried=${card:-$(setting card)}
+    [[ -z $tried ]] || export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$tried
     inside -c '
 import sys, torch
 if not torch.cuda.is_available():
@@ -120,7 +122,7 @@ if [[ -n $before ]]; then
     "$app/$before/server/$NAME" stop > /dev/null
     rm -rf -- "${folder:?}/before-update"
     mkdir "$saved"
-    databases cp -a --parents -t "$saved"
+    records cp -a --parents -t "$saved"
 fi
 switched=yes
 point_to "$new"
@@ -142,7 +144,7 @@ fi
 
 # Starts with the server: systemd if it lets this user stay without being signed in, or else cron.
 starts=
-if with_systemd && { [[ ! -f $UNIT ]] || grep -qF "ExecStart=$folder/" "$UNIT"; }; then
+if with_systemd && { [[ ! -f $UNIT ]] || grep -qF "ExecStart=$folder/$NAME " "$UNIT"; }; then
     stays || loginctl --no-ask-password enable-linger > /dev/null 2>&1 || true
     if stays; then
         mkdir -p "$(dirname "$UNIT")"

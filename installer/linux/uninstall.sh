@@ -52,15 +52,7 @@ fi
 
 cd /
 [[ ! -x $folder/$NAME ]] || "$folder/$NAME" stop
-if [[ -f $UNIT ]] && grep -qF "ExecStart=$folder/" "$UNIT"; then
-    ! with_systemd || systemctl --user disable "$NAME" > /dev/null 2>&1 || true
-    rm -f -- "${UNIT:?}"
-    ! with_systemd || systemctl --user daemon-reload || true
-fi
-if lines=$(crontab_now); then
-    others=$(crontab_without_us "$lines")
-    [[ $others == "$lines" ]] || printf '%s\n' "$others" | crontab -
-fi
+no_start_by_itself
 
 # Only what the installer made.
 [[ ! -d $folder/app ]] || chmod -R u+w "$folder/app"

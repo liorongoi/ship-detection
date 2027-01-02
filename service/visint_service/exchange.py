@@ -90,6 +90,14 @@ class Exchange:
             raise JobProblem(ELSEWHERE)
         return real
 
+    def offers(self, text: str) -> bool:
+        """Whether people may use this file of the server."""
+        try:
+            self.on_server(text)
+        except JobProblem:
+            return False
+        return True
+
     def look(self, text: str | None) -> ServerFolder:
         """What lies in a folder, for choosing."""
         if text is None:

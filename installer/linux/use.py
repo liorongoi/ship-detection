@@ -50,7 +50,7 @@ def wait(check, seconds):
 
 boss = Person(secret)
 assert b'<div id="root">' in boss("GET", "")
-assert boss("GET", "api/status")["me"]["role"] == "administrator"
+assert boss("GET", "api/status")["me"]["administrator"]
 
 if step == "again":
     [image] = boss("GET", "api/images")
@@ -66,7 +66,9 @@ assert Person("a guess").refused("GET", "api/images") == 403
 packages = boss("GET", "api/status")["packages"]
 assert packages["coastline"] and packages["background"], packages
 
-member = Person(boss("POST", "api/people", {"name": "Dana", "role": "member"})["address"].partition("#key=")[2])
+member = Person(
+    boss("POST", "api/people", {"name": "Dana", "role": "member"})["address"].partition("#key=")[2]
+)
 assert member("GET", "api/status")["me"]["name"] == "Dana"
 member.refused("POST", "api/people", {"name": "Eve", "role": "administrator"})
 member.refused("POST", "api/close")

@@ -83,7 +83,7 @@ run() {
 
 # ---- commands ----
 
-by_systemd() { [[ -f $UNIT ]] && grep -qF "ExecStart=$folder/" "$UNIT" && with_systemd; }
+by_systemd() { [[ -f $UNIT ]] && grep -qF "ExecStart=$folder/$NAME " "$UNIT" && with_systemd; }
 
 running() { { by_systemd && systemctl --user is-active --quiet "$NAME"; } || keeper > /dev/null; }
 
@@ -156,7 +156,11 @@ log)
         tail -n 30 "$data/$one" 2> /dev/null || say "(empty)"
     done
     ;;
-selftest) inside visint_worker.cli selftest --plugins "$program/plugins" "$@" ;;
+selftest)
+    used=$(setting card)
+    [[ -z $used ]] || export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$used
+    inside visint_worker.cli selftest --plugins "$program/plugins" "$@"
+    ;;
 run | keep) # for systemd, and for start
     open_files
     "$command"

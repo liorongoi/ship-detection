@@ -37,7 +37,7 @@ DRAWN = """INSERT INTO detection (id, image_id, source, lon, lat, motion, motion
 
 @pytest.fixture
 def restore(tmp_path):
-    def restore(*rows, script="", files=None):
+    def restore(*rows, script="", files=None, allowed=lambda _: True):
         made = tmp_path / "make.db"
         made.unlink(missing_ok=True)
         with Store(made).transaction() as db:
@@ -54,7 +54,7 @@ def restore(tmp_path):
         library = tmp_path / "library"
         service = Service(library, PLUGINS, tmp_path, pictures=False)
         now = service.plugins.now
-        backup.prepare(library, path, now, service.library.worker, service.try_out)
+        backup.prepare(library, path, now, service.library.worker, service.try_out, allowed)
         return Service(library, PLUGINS, tmp_path, pictures=False)
 
     return restore
@@ -152,6 +152,30 @@ def test_files_on_a_network_are_not_opened(restore, path):
     service = restore((IMAGE, (A, SHAPE, path)))
     found = service.library.path(A)
     assert "else.example" not in str(found) and not found.exists()
+
+
+def test_a_server_gives_no_other_files_away(restore):
+    """Whoever restores a backup could otherwise save another one that holds any file."""
+    service = restore((IMAGE, (A, SHAPE, DISK)), allowed=lambda path: path != DISK)
+    assert service.library.path(A).as_posix() != DISK
+    file = f"images/{A}/mine.zip"
+    service = restore((IMAGE, (A, SHAPE, DISK)), files={file: "x"}, allowed=lambda _: False)
+    assert service.library.path(A).name == "mine.zip"
+
+
+def test_a_backup_follows_no_link_out_of_an_image(tmp_path):
+    product = tmp_path / "product.SAFE"
+    product.mkdir()
+    (product / "band.jp2").write_text("pixels")
+    (tmp_path / "secret").write_text("key")
+    try:
+        (product / "link.jp2").symlink_to(tmp_path / "secret")
+    except OSError:
+        pytest.skip("Windows lets only some users make links")
+    with zipfile.ZipFile(tmp_path / "x.zip", "w") as file:
+        backup._pack(file, product, "images/1")
+    with zipfile.ZipFile(tmp_path / "x.zip") as file:
+        assert file.namelist() == ["images/1/product.SAFE/band.jp2"]
 
 
 def test_a_view_that_never_ends(restore):

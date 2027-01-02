@@ -123,6 +123,15 @@ def test_a_name_belongs_to_one_person(place):
             place.people.add(name, "member")
 
 
+def test_names_differ_by_more_than_capitals(place):
+    place.people.add("Élan", "member")
+    with pytest.raises(JobProblem):
+        place.people.add("élan", "member")
+    with pytest.raises(JobProblem):
+        place.people.add("E\u0301lan", "member")  # the same name, written in two characters
+    assert place.people.named("ÉLAN").name == "Élan"
+
+
 def test_a_member_cannot_change_what_counts_for_everyone(place):
     for method, path in ADMINISTRATOR:
         address = path.replace("{number}", "1").replace("{folder_id}", "1")
@@ -288,6 +297,23 @@ def test_settings_that_would_be_unsafe_are_refused(tmp_path):
 def test_a_server_knows_how_it_is_called():
     names = server.own_names()
     assert names and server.Settings(names=names).names == names
+
+
+def test_looking_at_the_server_does_not_change_its_certificate(tmp_path):
+    first, _ = own(tmp_path / "certificate", ["ships"])
+    before = first.read_bytes()
+    assert not server.answers(tmp_path, server.Settings(names=["other"], port=1025))
+    assert server.sealed_with(tmp_path, server.Settings(names=["other"])).read_bytes() == before
+
+
+def test_a_certificate_is_found_from_every_folder(tmp_path, monkeypatch):
+    sealed, key = own(tmp_path / "mine", ["ships"])
+    monkeypatch.chdir(tmp_path / "mine")
+    data = tmp_path / "data"
+    options = ["--folder", str(data), "--program", str(tmp_path / "app"), "set"]
+    server.main([*options, "--certificate", sealed.name, "--key", key.name])
+    found = server.read(data)
+    assert (found.certificate, found.key) == (sealed, key)
 
 
 def test_the_certificate_is_kept_until_the_names_change(tmp_path):

@@ -64,6 +64,8 @@ function readKey(): string {
   }
   return place.getItem('key') ?? '';
 }
+// A new personal link differs only after the #, and then the browser does not load the page again.
+if (shared) addEventListener('hashchange', () => { if (location.hash.startsWith('#key=')) location.reload(); });
 export const SIGNED = { 'x-visint-session': readKey() };
 
 export const signedIn = SIGNED['x-visint-session'] !== '';

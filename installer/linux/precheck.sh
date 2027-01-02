@@ -155,6 +155,7 @@ done
 say
 say "Graphics card"
 
+card=${card:-$(setting card)}
 if [[ $gpu == no ]]; then
     warn "Left out. The app works on the processor, which is many times slower."
 elif ! has nvidia-smi; then
@@ -204,7 +205,7 @@ say "Network and start"
 
 ours=no
 if [[ -f $folder/data/server.json ]]; then
-    before=$(sed -n 's/^ *"port": \([0-9]*\).*/\1/p' "$folder/data/server.json")
+    before=$(setting port)
     [[ -n $port && $port != "$before" ]] || { port=$before && ours=yes; }
 fi
 port=${port:-8443}

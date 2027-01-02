@@ -9,6 +9,7 @@ import json
 import logging
 import shutil
 import threading
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -482,18 +483,20 @@ def create_app(
             return shared is None or shared.people.enter(key) is not None
 
         async def stream() -> AsyncIterator[str]:
-            last, quiet = -1, 0
+            last, quiet, checked = -1, 0, time.monotonic()
             service.workflows.page_opened()
             try:
                 while not await request.is_disconnected() and not app.state.ending:
+                    if time.monotonic() - checked >= 5:
+                        checked = time.monotonic()
+                        if not await asyncio.to_thread(welcome):
+                            return
                     if service.change != last:
                         last, quiet = service.change, 0
                         content = await asyncio.to_thread(service.now)
                         yield f"data: {content.model_dump_json()}\n\n"
                     elif quiet >= 30:
                         quiet = 0
-                        if not await asyncio.to_thread(welcome):
-                            return
                         yield ": still here\n\n"
                     quiet += 1
                     await asyncio.sleep(0.5)
@@ -525,6 +528,7 @@ def create_app(
             service.plugins.now,
             service.library.worker,
             service.try_out,
+            shared.exchange.offers if shared else lambda _: True,
         )
 
     @app.post("/api/training", responses=problems)

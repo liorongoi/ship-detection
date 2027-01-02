@@ -136,10 +136,10 @@ def faults(folder: Path, program: Path, settings: Settings) -> list[str]:
     return found
 
 
-def sealing(folder: Path, settings: Settings) -> tuple[Path, Path]:
-    if settings.certificate and settings.key:
-        return settings.certificate, settings.key
-    return certificate.own(folder / "certificate", settings.names)
+def sealed_with(folder: Path, settings: Settings) -> Path | None:
+    """The certificate that the server uses, if there is one yet."""
+    found = settings.certificate or folder / "certificate" / "certificate.pem"
+    return found if found.is_file() else None
 
 
 def _keep_audit(folder: Path) -> None:
@@ -173,7 +173,10 @@ def run(folder: Path, program: Path, settings: Settings) -> bool:
         except OSError as error:
             sys.exit(f"Port {settings.port} cannot be used: {error.strerror}. Set another one.")
         listener.listen(256)
-        sealed, key = sealing(folder, settings)
+        if settings.certificate and settings.key:
+            sealed, key = settings.certificate, settings.key
+        else:
+            sealed, key = certificate.own(folder / "certificate", settings.names)
         shared = Shared(
             People(folder),
             Exchange(folder / "exchange", settings.images),
@@ -233,7 +236,9 @@ def _plugins(program: Path) -> Path:
 
 def answers(folder: Path, settings: Settings) -> bool:
     """Whether our own server answers on its port, and no other program."""
-    sealed, _ = sealing(folder, settings)
+    sealed = sealed_with(folder, settings)
+    if sealed is None:
+        return False
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False  # it is compared with the very certificate instead
     context.verify_mode = ssl.CERT_NONE
@@ -280,6 +285,9 @@ def _set(args: argparse.Namespace, folder: Path, program: Path, settings: Settin
     }
     if "images" in given:
         given["images"] = [Path(one).resolve() for one in given["images"]]
+    for name in ("certificate", "key"):  # systemd starts in another folder than this shell
+        if name in given:
+            given[name] = given[name].resolve()
     if args.own_certificate:
         given |= {"certificate": None, "key": None}
     try:
@@ -340,12 +348,13 @@ def main(given: Sequence[str] | None = None) -> None:
         elif args.command == "person":
             _person(args, folder, settings)
         else:
-            sealed, _ = sealing(folder, settings)
+            sealed = sealed_with(folder, settings)
             print(settings.model_dump_json(indent=2))
             print(f"Address: https://{settings.hosts()[0]}")
             for host in settings.hosts()[1:]:
                 print(f"Also: https://{host}")
-            print(f"Certificate, SHA-256: {certificate.fingerprint(sealed)}")
+            if sealed:
+                print(f"Certificate, SHA-256: {certificate.fingerprint(sealed)}")
     except (JobProblem, StoreError) as problem:
         sys.exit(str(problem))
 
